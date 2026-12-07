@@ -8,10 +8,14 @@ import {
   type AuthService,
 } from "./auth/index.js";
 import { requireAuth } from "./auth/middleware.js";
+import type { AppDatabase } from "./db/index.js";
+import { registerSiteRoutes } from "./routes/sites.js";
 
 export interface CreateAppOptions {
   /** 提供时启用登录鉴权；缺省时全部 API 不设防（供最小冒烟测试使用） */
   auth?: AuthConfig;
+  /** 提供时挂载业务路由（站点管理等）；缺省时仅有 ping 与鉴权端点 */
+  db?: AppDatabase;
 }
 
 /**
@@ -83,6 +87,11 @@ export function createApp(options: CreateAppOptions = {}) {
       });
       return c.json({ ok: true });
     });
+  }
+
+  if (options.db) {
+    // 业务路由：挂载在鉴权中间件之后，全部受登录保护
+    registerSiteRoutes(app, options.db);
   }
 
   return app;

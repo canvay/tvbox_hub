@@ -2,7 +2,7 @@ import { serve } from "@hono/node-server";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { createApp } from "./app.js";
-import { createDb } from "./db/index.js";
+import { createDb, migrateDb } from "./db/index.js";
 
 // 加载仓库根目录的 .env（不存在时忽略，环境变量也可由部署方直接注入）
 try {
@@ -16,7 +16,8 @@ const port = Number(process.env.PORT ?? 3100);
 // 数据库文件路径：默认写入仓库根的 data/ 目录（已 gitignore），
 // 测试环境用 ":memory:"
 const dbPath = process.env.DB_PATH ?? "data/tvbox-hub.db";
-const { db } = createDb(dbPath);
+const appDb = createDb(dbPath);
+migrateDb(appDb);
 
 // 管理员凭据：只从环境变量来，绝不硬编码。
 // 未配置时登录端点会明确返回 503，其余功能不受影响。
@@ -37,6 +38,7 @@ if (!process.env.SESSION_SECRET) {
 const SESSION_TTL_HOURS = Number(process.env.SESSION_TTL_HOURS ?? 168);
 
 const app = createApp({
+  db: appDb,
   auth: {
     username: ADMIN_USERNAME,
     password: ADMIN_PASSWORD,

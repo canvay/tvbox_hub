@@ -6,8 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] 站点 CRUD 全流程可用（spec 故事 1–6），type 为通用枚举 0/1/3/4
-- [ ] 列表支持筛选与排序（名称、类型、启停、健康）
-- [ ] 停用站点数据保留，仅不出现在后续配置输出中
-- [ ] 站点表结构落地 SQLite（Drizzle 迁移）
-- [ ] CRUD 与筛选有 seam 测试覆盖
+- [x] 站点 CRUD 全流程可用（spec 故事 1–6），type 为通用枚举 0/1/3/4
+- [x] 列表支持筛选与排序（名称、类型、启停、健康）
+- [x] 停用站点数据保留，仅不出现在后续配置输出中
+- [x] 站点表结构落地 SQLite（Drizzle 迁移）
+- [x] CRUD 与筛选有 seam 测试覆盖
+
+## Comments
+
+- 2026-12-07 完成。服务端：sites 表 + drizzle 迁移（启动时自动执行）、CRUD 路由（校验：名称 ≤100 字、URL 须 http(s)、备注 ≤500 字、type ∈ 0/1/3/4）、列表筛选（search/type/enabled/health）与排序（sort/order，SQLite 码点排序）。health 字段本票建列（恒为 unknown），票 05 测活写入。后台：站点管理页（表格+筛选栏+新增/编辑弹窗+删除 Popconfirm+启停 Switch），导航接 Menu。
+- 测试：seam 28/28（新增 11 条：CRUD/校验/筛选排序/鉴权边界）；E2E 6/6（新增 2 条站点旅程）。调试记录：① SQLite ORDER BY 为码点序非拼音序，测试预期按此修正；② AntD Select 有默认值时内部 input 被 selection-item 遮挡，E2E 旅程直接用默认类型。

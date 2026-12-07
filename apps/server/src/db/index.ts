@@ -1,7 +1,9 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate as drizzleMigrate } from "drizzle-orm/better-sqlite3/migrator";
 
 /**
  * 创建应用数据库连接。
@@ -28,4 +30,17 @@ export function createDb(path: string): AppDatabase {
   sqlite.pragma("foreign_keys = ON");
   const db = drizzle(sqlite);
   return { sqlite, db };
+}
+
+/**
+ * 迁移目录的默认路径：按模块自身位置解析，
+ * src（开发/测试）与 dist（生产构建）两种布局下都指向 apps/server/drizzle。
+ */
+export const defaultMigrationsFolder = fileURLToPath(
+  new URL("../../drizzle", import.meta.url),
+);
+
+/** 执行 drizzle 迁移（幂等，已应用的迁移自动跳过） */
+export function migrateDb({ db }: AppDatabase, folder = defaultMigrationsFolder) {
+  drizzleMigrate(db, { migrationsFolder: folder });
 }
