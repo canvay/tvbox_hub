@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 import { createDb, migrateDb } from "./db/index.js";
 
@@ -13,9 +14,20 @@ try {
 
 const port = Number(process.env.PORT ?? 3100);
 
-// 数据库文件路径：默认写入仓库根的 data/ 目录（已 gitignore），
-// 测试环境用 ":memory:"
-const dbPath = process.env.DB_PATH ?? "data/tvbox-hub.db";
+// 数据库文件路径：默认写入仓库根的 data/ 目录（已 gitignore）。
+// 按模块自身位置解析仓库根（src 与 dist 布局均上跳两级到 apps/server，再上跳一级），
+// 不依赖进程 cwd——否则 pnpm dev（cwd=apps/server）与手动启动（cwd=仓库根）
+// 会得到两个不同的数据库文件。
+// 测试环境用 ":memory:" 或显式 DB_PATH，不受此默认值影响。
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = resolve(packageRoot, "..", "..");
+// DB_PATH 支持绝对路径与相对路径：相对路径（如 .env 里的 data/tvbox-hub.db）
+// 一律按仓库根解析，与 cwd 无关；":memory:" 等特殊值原样直通
+const dbPathEnv = process.env.DB_PATH;
+const dbPath =
+  dbPathEnv === ":memory:"
+    ? dbPathEnv
+    : resolve(repoRoot, dbPathEnv ?? join("data", "tvbox-hub.db"));
 const appDb = createDb(dbPath);
 migrateDb(appDb);
 

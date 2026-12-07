@@ -20,6 +20,7 @@ function toDto(row: SiteRow): Site {
     name: row.name,
     type: row.type as SiteType,
     url: row.url,
+    portalUrl: row.portalUrl,
     remark: row.remark,
     enabled: row.enabled,
     healthStatus: row.healthStatus as HealthStatus,
@@ -32,6 +33,7 @@ interface SiteInput {
   name: string;
   type: SiteType;
   url: string;
+  portalUrl?: string;
   remark?: string;
   enabled?: boolean;
 }
@@ -67,6 +69,16 @@ function validateSiteInput(
       return { ok: false, error: "接口地址必须是 http(s):// 开头的合法 URL" };
     }
     value.url = b.url.trim();
+  }
+
+  if (b.portalUrl !== undefined) {
+    if (b.portalUrl !== null && typeof b.portalUrl !== "string") {
+      return { ok: false, error: "官网地址必须是字符串" };
+    }
+    if (b.portalUrl && !/^https?:\/\/.+/i.test(b.portalUrl.trim())) {
+      return { ok: false, error: "官网地址必须是 http(s):// 开头的合法 URL" };
+    }
+    value.portalUrl = b.portalUrl?.trim() || undefined;
   }
 
   if (b.remark !== undefined) {
@@ -150,6 +162,7 @@ export function registerSiteRoutes(app: Hono, { db }: AppDatabase) {
         name: v.value.name!,
         type: v.value.type!,
         url: v.value.url!,
+        portalUrl: v.value.portalUrl ?? null,
         remark: v.value.remark ?? null,
         enabled: v.value.enabled ?? true,
       })
@@ -170,7 +183,12 @@ export function registerSiteRoutes(app: Hono, { db }: AppDatabase) {
     }
     const [row] = await db
       .update(sites)
-      .set({ ...v.value, remark: v.value.remark ?? null, updatedAt: new Date() })
+      .set({
+        ...v.value,
+        portalUrl: v.value.portalUrl ?? null,
+        remark: v.value.remark ?? null,
+        updatedAt: new Date(),
+      })
       .where(eq(sites.id, id))
       .returning();
     if (!row) return c.json({ error: "站点不存在" }, 404);

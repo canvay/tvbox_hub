@@ -41,6 +41,8 @@ export interface Site {
   name: string;
   type: SiteType;
   url: string;
+  /** 官网/门户地址（可选，null 表示未验证） */
+  portalUrl: string | null;
   remark: string | null;
   enabled: boolean;
   healthStatus: HealthStatus;
@@ -52,6 +54,8 @@ export interface CreateSiteInput {
   name: string;
   type: SiteType;
   url: string;
+  /** 官网/门户地址（可选） */
+  portalUrl?: string;
   remark?: string;
   enabled?: boolean;
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `sites` ADD `portal_url` text;

@@ -10,6 +10,8 @@ export const sites = sqliteTable("sites", {
   /** TVBox 站点接入类型 0/1/3/4（见 shared SITE_TYPES） */
   type: integer("type").notNull(),
   url: text("url").notNull(),
+  /** 官网/门户地址（可选，供核验来源；null 表示未验证） */
+  portalUrl: text("portal_url"),
   remark: text("remark"),
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   /** unknown | ok | failed（票 05 测活写入） */

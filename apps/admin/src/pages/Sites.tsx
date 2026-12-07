@@ -40,6 +40,7 @@ interface SiteFormValues {
   name: string;
   type: SiteType;
   url: string;
+  portalUrl?: string;
   remark?: string;
   enabled: boolean;
 }
@@ -87,7 +88,7 @@ export default function Sites() {
   function openCreate() {
     setEditing(null);
     setCreating(true);
-    form.setFieldsValue({ type: 1, enabled: true, name: "", url: "", remark: "" });
+    form.setFieldsValue({ type: 1, enabled: true, name: "", url: "", portalUrl: "", remark: "" });
   }
 
   function openEdit(site: Site) {
@@ -97,6 +98,7 @@ export default function Sites() {
       name: site.name,
       type: site.type,
       url: site.url,
+      portalUrl: site.portalUrl ?? "",
       remark: site.remark ?? "",
       enabled: site.enabled,
     });
@@ -157,6 +159,20 @@ export default function Sites() {
       ),
     },
     { title: "接口地址", dataIndex: "url", ellipsis: true },
+    {
+      title: "官网地址",
+      dataIndex: "portalUrl",
+      width: 150,
+      ellipsis: true,
+      render: (v: string | null) =>
+        v ? (
+          <a href={v} target="_blank" rel="noreferrer">
+            {v.replace(/^https?:\/\//, "")}
+          </a>
+        ) : (
+          "-"
+        ),
+    },
     {
       title: "健康",
       dataIndex: "healthStatus",
@@ -290,6 +306,18 @@ export default function Sites() {
             ]}
           >
             <Input placeholder="https://example.com/api.php/provide/vod" />
+          </Form.Item>
+          <Form.Item
+            name="portalUrl"
+            label="官网地址"
+            rules={[
+              {
+                pattern: /^https?:\/\/.+/i,
+                message: "必须是 http(s):// 开头的 URL",
+              },
+            ]}
+          >
+            <Input placeholder="选填；如 https://example.com" />
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea placeholder="选填" maxLength={500} rows={2} />
