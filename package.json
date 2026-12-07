@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "pnpm --filter @tvbox-hub/shared run build && pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "test:e2e": "pnpm --filter @tvbox-hub/e2e run e2e"
   }
 }
