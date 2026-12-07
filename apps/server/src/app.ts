@@ -1,6 +1,11 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import type { PingResponse } from "@tvbox-hub/shared";
+import { asc, eq } from "drizzle-orm";
+import {
+  buildRepoConfig,
+  type PingResponse,
+  type SiteType,
+} from "@tvbox-hub/shared";
 import {
   createAuthService,
   SESSION_COOKIE,
@@ -9,6 +14,7 @@ import {
 } from "./auth/index.js";
 import { requireAuth } from "./auth/middleware.js";
 import type { AppDatabase } from "./db/index.js";
+import { sites } from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 
 export interface CreateAppOptions {
@@ -92,6 +98,27 @@ export function createApp(options: CreateAppOptions = {}) {
   if (options.db) {
     // 业务路由：挂载在鉴权中间件之后，全部受登录保护
     registerSiteRoutes(app, options.db);
+
+    // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）。
+    // 仅包含启用站点；wallpaper/版本快照在后续票中叠加。
+    app.get("/api/config/repo.json", async (c) => {
+      const { db } = options.db!;
+      const rows = await db
+        .select()
+        .from(sites)
+        .where(eq(sites.enabled, true))
+        .orderBy(asc(sites.id));
+      return c.json(
+        buildRepoConfig({
+          sites: rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            type: r.type as SiteType,
+            url: r.url,
+          })),
+        }),
+      );
+    });
   }
 
   return app;

@@ -1,0 +1,42 @@
+import { test, expect } from "@playwright/test";
+import { E2E_ADMIN } from "../playwright.config";
+
+const SITE_NAME = "e2e配置预览站";
+
+test("配置端点无需鉴权，直接返回合法单仓 JSON", async ({ request }) => {
+  const res = await request.get("/api/config/repo.json");
+  expect(res.status()).toBe(200);
+  const cfg = await res.json();
+  expect(cfg.spider).toBe("");
+  expect(Array.isArray(cfg.sites)).toBe(true);
+  expect(Array.isArray(cfg.flags)).toBe(true);
+  expect(cfg.flags.length).toBeGreaterThan(0);
+});
+
+test("配置预览：添加站点后 JSON 中出现该站点，预览页显示填入地址", async ({ page }) => {
+  // 登录
+  await page.goto("/");
+  await expect(page.getByText("请登录管理后台")).toBeVisible();
+  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+  await page.getByRole("button", { name: /登\s*录/ }).click();
+  await expect(page.getByText("服务端状态")).toBeVisible();
+
+  // 添加一个站点
+  await page.getByRole("menuitem", { name: "站点管理" }).click();
+  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByLabel("名称").fill(SITE_NAME);
+  await page
+    .getByLabel("接口地址")
+    .fill("https://cfg.example.com/api.php/provide/vod");
+  await page.getByRole("button", { name: /确\s*定/ }).click();
+  await expect(page.getByRole("row", { name: new RegExp(SITE_NAME) })).toBeVisible();
+
+  // 打开配置预览：JSON 包含站点，填入地址可见
+  await page.getByRole("menuitem", { name: "配置预览" }).click();
+  await expect(page.getByText(`当前 1 个站点`)).toBeVisible();
+  const json = await page.getByTestId("config-json").innerText();
+  expect(json).toContain(SITE_NAME);
+  expect(json).toContain("hub_");
+  await expect(page.getByText("/api/config/repo.json").first()).toBeVisible();
+});

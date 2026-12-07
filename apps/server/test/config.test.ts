@@ -1,0 +1,107 @@
+import { describe, it, expect } from "vitest";
+import { createApp } from "../src/app.js";
+import { createDb, migrateDb } from "../src/db/index.js";
+import { SESSION_COOKIE } from "../src/auth/index.js";
+import type { Site, TvboxRepoConfig } from "@tvbox-hub/shared";
+
+const authConfig = {
+  username: "admin",
+  password: "secret123",
+  secret: "test-secret",
+  ttlHours: 1,
+};
+
+async function makeApp() {
+  const appDb = createDb(":memory:");
+  migrateDb(appDb);
+  const app = createApp({ db: appDb, auth: authConfig });
+  const login = await app.request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username: "admin", password: "secret123" }),
+    headers: { "Content-Type": "application/json" },
+  });
+  const cookie = `${SESSION_COOKIE}=${login.headers.get("set-cookie")!.split(";")[0]!.split("=").slice(1).join("=")}`;
+  const req = (path: string, init?: RequestInit) =>
+    app.request(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
+    });
+  return { req };
+}
+
+async function addSite(
+  req: (path: string, init?: RequestInit) => Promise<Response>,
+  body: Record<string, unknown>,
+): Promise<Site> {
+  const res = await req("/api/sites", { method: "POST", body: JSON.stringify(body) });
+  expect(res.status).toBe(201);
+  return (await res.json()) as Site;
+}
+
+describe("GET /api/config/repo.json", () => {
+  it("无需鉴权即可访问（TVBox 客户端场景）", async () => {
+    const appDb = createDb(":memory:");
+    migrateDb(appDb);
+    const app = createApp({ db: appDb, auth: authConfig });
+    const res = await app.request("/api/config/repo.json");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+  });
+
+  it("空站点时输出合法的空单仓配置", async () => {
+    const { req } = await makeApp();
+    const res = await req("/api/config/repo.json");
+    expect(res.status).toBe(200);
+    const cfg = (await res.json()) as TvboxRepoConfig;
+    expect(cfg.spider).toBe("");
+    expect(cfg.sites).toEqual([]);
+    expect(cfg.lives).toEqual([]);
+    expect(cfg.parses).toEqual([]);
+    expect(cfg.rules).toEqual([]);
+    expect(cfg.flags.length).toBeGreaterThan(0);
+  });
+
+  it("只包含启用站点，字段映射与 key 稳定唯一", async () => {
+    const { req } = await makeApp();
+    const a = await addSite(req, {
+      name: "量子资源网",
+      type: 1,
+      url: "https://cj.lziapi.com/api.php/provide/vod/",
+    });
+    await addSite(req, {
+      name: "停用的站",
+      type: 1,
+      url: "https://disabled.example.com/api.php/provide/vod",
+      enabled: false,
+    });
+    const b = await addSite(req, {
+      name: "暴风资源",
+      type: 1,
+      url: "https://bfzy.tv/api.php/provide/vod",
+    });
+
+    const res = await req("/api/config/repo.json");
+    const cfg = (await res.json()) as TvboxRepoConfig;
+    expect(cfg.sites).toHaveLength(2);
+
+    const [first, second] = cfg.sites;
+    expect(first!.key).toBe(`hub_${a.id}`);
+    expect(first!.name).toBe("量子资源网");
+    expect(first!.type).toBe(1);
+    expect(first!.api).toBe("https://cj.lziapi.com/api.php/provide/vod/");
+    expect(first!.searchable).toBe(1);
+    expect(first!.quickSearch).toBe(1);
+    expect(first!.filterable).toBe(1);
+    expect(second!.key).toBe(`hub_${b.id}`);
+    expect(second!.name).toBe("暴风资源");
+  });
+
+  it("站点按 id 升序输出（key 与顺序稳定，TVBox 端显示顺序可预期）", async () => {
+    const { req } = await makeApp();
+    const a = await addSite(req, { name: "甲站", type: 1, url: "https://a.com/api.php/provide/vod" });
+    const b = await addSite(req, { name: "乙站", type: 1, url: "https://b.com/api.php/provide/vod" });
+    const res = await req("/api/config/repo.json");
+    const cfg = (await res.json()) as TvboxRepoConfig;
+    expect(cfg.sites.map((s) => s.key)).toEqual([`hub_${a.id}`, `hub_${b.id}`]);
+  });
+});

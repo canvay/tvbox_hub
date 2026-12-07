@@ -61,3 +61,83 @@ export interface CreateSiteInput {
 }
 
 export type UpdateSiteInput = Partial<CreateSiteInput>;
+
+/* ------------------------------------------------------------------ */
+/* TVBox 单仓配置                                                      */
+/* ------------------------------------------------------------------ */
+
+/** 单仓配置里的站点条目（TVBox sites[] 元素） */
+export interface TvboxSite {
+  key: string;
+  name: string;
+  type: number;
+  api: string;
+  searchable?: 0 | 1;
+  quickSearch?: 0 | 1;
+  filterable?: 0 | 1;
+  ext?: string;
+}
+
+/** 单仓配置里的直播组（票 09 填充） */
+export interface TvboxLive {
+  name: string;
+  type: number;
+  url: string;
+  epg?: string;
+}
+
+/** 单仓配置里的解析器（票 10 填充） */
+export interface TvboxParse {
+  name: string;
+  type: number;
+  url: string;
+}
+
+/**
+ * TVBox 单仓配置结构（以 takagen99 TVBoxOSC 事实标准为基准，
+ * 兼容 FongMi 系客户端）。
+ */
+export interface TvboxRepoConfig {
+  spider: string;
+  wallpaper?: string;
+  sites: TvboxSite[];
+  lives: TvboxLive[];
+  parses: TvboxParse[];
+  rules: unknown[];
+  flags: string[];
+}
+
+/** flags 默认值（TVBox.md 笔记中的事实标准集合） */
+export const DEFAULT_FLAGS = ["youku", "qq", "iqiyi", "m3u8"];
+
+export interface BuildRepoConfigInput {
+  /** 仅启用站点；key 由 hub_<id> 生成，保证唯一且稳定 */
+  sites: Array<Pick<Site, "id" | "name" | "type" | "url">>;
+  lives?: TvboxLive[];
+  parses?: TvboxParse[];
+  wallpaper?: string;
+}
+
+/**
+ * 由启用站点列表生成单仓配置。纯函数：不碰网络与数据库。
+ * spider 留空（v2 爬虫落地后再填），站点默认全部可搜索/快搜/筛选。
+ */
+export function buildRepoConfig(input: BuildRepoConfigInput): TvboxRepoConfig {
+  return {
+    spider: "",
+    ...(input.wallpaper ? { wallpaper: input.wallpaper } : {}),
+    sites: input.sites.map((s) => ({
+      key: `hub_${s.id}`,
+      name: s.name,
+      type: s.type,
+      api: s.url,
+      searchable: 1,
+      quickSearch: 1,
+      filterable: 1,
+    })),
+    lives: input.lives ?? [],
+    parses: input.parses ?? [],
+    rules: [],
+    flags: [...DEFAULT_FLAGS],
+  };
+}

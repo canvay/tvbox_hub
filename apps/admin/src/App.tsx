@@ -3,6 +3,7 @@ import { Button, Card, Layout, Menu, Spin, Tag, Typography } from "antd";
 import type { PingResponse } from "@tvbox-hub/shared";
 import Login from "./pages/Login";
 import Sites from "./pages/Sites";
+import Preview from "./pages/Preview";
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
@@ -11,13 +12,14 @@ const { Title, Text } = Typography;
 const MENU_ITEMS = [
   { key: "overview", label: "概览" },
   { key: "sites", label: "站点管理" },
+  { key: "preview", label: "配置预览" },
   { key: "lives", label: "直播源" },
   { key: "parses", label: "解析器" },
   { key: "versions", label: "配置版本" },
 ];
 
 type AuthState = "checking" | "anon" | "authed";
-type PageKey = "overview" | "sites" | "lives" | "parses" | "versions";
+type PageKey = "overview" | "sites" | "preview" | "lives" | "parses" | "versions";
 
 interface PingState {
   loading: boolean;
@@ -137,6 +139,7 @@ export default function App() {
             </Card>
           )}
           {page === "sites" && <Sites />}
+          {page === "preview" && <Preview />}
           {page === "lives" && <Card title="直播源">票 09 实现</Card>}
           {page === "parses" && <Card title="解析器">票 10 实现</Card>}
           {page === "versions" && <Card title="配置版本">票 06 实现</Card>}
