@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { Layout, Card, Tag, Typography, Spin } from "antd";
+import { Button, Card, Layout, Spin, Tag, Typography } from "antd";
 import type { PingResponse } from "@tvbox-hub/shared";
+import Login from "./pages/Login";
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
 
-/** 后台导航菜单（票 02 起逐步填充真实功能页） */
+/** 后台导航菜单（票 03 起逐步填充真实功能页） */
 const MENU_ITEMS = ["概览", "站点管理", "直播源", "解析器", "配置版本"];
+
+type AuthState = "checking" | "anon" | "authed";
 
 interface PingState {
   loading: boolean;
@@ -15,9 +18,19 @@ interface PingState {
 }
 
 export default function App() {
+  const [auth, setAuth] = useState<AuthState>("checking");
   const [ping, setPing] = useState<PingState>({ loading: true });
 
+  // 启动时探测登录态；ping 状态只在已登录时拉取
   useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => setAuth(res.ok ? "authed" : "anon"))
+      .catch(() => setAuth("anon"));
+  }, []);
+
+  useEffect(() => {
+    if (auth !== "authed") return;
+    setPing({ loading: true });
     fetch("/api/ping")
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -30,7 +43,31 @@ export default function App() {
           error: err instanceof Error ? err.message : String(err),
         }),
       );
-  }, []);
+  }, [auth]);
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setAuth("anon");
+  }
+
+  if (auth === "checking") {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Spin tip="正在检查登录状态…" size="large" />
+      </div>
+    );
+  }
+
+  if (auth === "anon") {
+    return <Login onLogin={() => setAuth("authed")} />;
+  }
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -45,10 +82,19 @@ export default function App() {
         ))}
       </Sider>
       <Layout>
-        <Header style={{ background: "#fff", paddingInline: 24 }}>
-          <Title level={4} style={{ margin: 0, lineHeight: "56px" }}>
+        <Header
+          style={{
+            background: "#fff",
+            paddingInline: 24,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Title level={4} style={{ margin: 0 }}>
             概览
           </Title>
+          <Button onClick={handleLogout}>退出登录</Button>
         </Header>
         <Content style={{ padding: 24 }}>
           <Card title="服务端状态" style={{ maxWidth: 480 }}>
@@ -56,8 +102,7 @@ export default function App() {
             {!ping.loading && ping.data && (
               <>
                 <p>
-                  连接状态：{" "}
-                  <Tag color="green">正常</Tag>
+                  连接状态： <Tag color="green">正常</Tag>
                 </p>
                 <Text type="secondary">
                   服务端时间：{new Date(ping.data.serverTime).toLocaleString("zh-CN")}
@@ -67,12 +112,13 @@ export default function App() {
             {!ping.loading && ping.error && (
               <>
                 <p>
-                  连接状态：{" "}
-                  <Tag color="red">异常</Tag>
+                  连接状态： <Tag color="red">异常</Tag>
                 </p>
                 <Text type="danger">{ping.error}</Text>
                 <p style={{ marginTop: 12 }}>
-                  <Text type="secondary">请确认服务端已启动（默认 http://localhost:3100）</Text>
+                  <Text type="secondary">
+                    请确认服务端已启动（默认 http://localhost:3100）
+                  </Text>
                 </p>
               </>
             )}

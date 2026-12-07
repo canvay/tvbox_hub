@@ -1,14 +1,27 @@
 import { Hono } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
 import type { PingResponse } from "@tvbox-hub/shared";
+import {
+  createAuthService,
+  SESSION_COOKIE,
+  type AuthConfig,
+  type AuthService,
+} from "./auth/index.js";
+import { requireAuth } from "./auth/middleware.js";
+
+export interface CreateAppOptions {
+  /** 提供时启用登录鉴权；缺省时全部 API 不设防（供最小冒烟测试使用） */
+  auth?: AuthConfig;
+}
 
 /**
  * 组装 Hono 应用。与启动入口分离，测试可以直接对返回的 app 实例
  * 用 app.request() 发内存请求（本项目的唯一测试 seam）。
  */
-export function createApp() {
+export function createApp(options: CreateAppOptions = {}) {
   const app = new Hono();
 
-  // 健康检查端点：管理后台用它判断服务端是否可达
+  // 公开：健康检查端点（管理后台用它判断服务端是否可达）
   app.get("/api/ping", (c) => {
     const body: PingResponse = {
       status: "ok",
@@ -16,6 +29,61 @@ export function createApp() {
     };
     return c.json(body);
   });
+
+  let auth: AuthService | null = null;
+  if (options.auth) {
+    auth = createAuthService(options.auth);
+
+    // 会话校验中间件：公开前缀（ping/auth/config）放行，其余 401
+    app.use("/api/*", requireAuth(auth));
+
+    app.post("/api/auth/login", async (c) => {
+      if (!auth!.configured) {
+        return c.json(
+          { error: "管理员账号未配置，请在服务端环境变量中设置 ADMIN_USERNAME / ADMIN_PASSWORD" },
+          503,
+        );
+      }
+      const body = await c.req
+        .json<{ username?: string; password?: string }>()
+        .catch(() => null);
+      if (!body?.username || !body?.password) {
+        return c.json({ error: "请提供用户名和密码" }, 400);
+      }
+      const token = await auth!.login(body.username, body.password);
+      if (!token) {
+        return c.json({ error: "用户名或密码错误" }, 401);
+      }
+      // secure: false —— 家庭内网走 http，HTTPS 部署时再打开
+      setCookie(c, SESSION_COOKIE, token, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+        maxAge: auth!.ttlSeconds,
+      });
+      return c.json({ ok: true });
+    });
+
+    app.get("/api/auth/me", async (c) => {
+      const token = getCookie(c, SESSION_COOKIE);
+      const payload = token ? await auth!.verifySession(token) : null;
+      if (!payload) {
+        return c.json({ error: "未登录或会话已过期" }, 401);
+      }
+      return c.json({ username: payload.sub });
+    });
+
+    app.post("/api/auth/logout", (c) => {
+      // 置空并立即过期，浏览器随即删除 cookie
+      setCookie(c, SESSION_COOKIE, "", {
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+        maxAge: 0,
+      });
+      return c.json({ ok: true });
+    });
+  }
 
   return app;
 }

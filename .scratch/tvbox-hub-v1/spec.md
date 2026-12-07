@@ -84,11 +84,16 @@ Status: ready-for-agent
 
 ## Testing Decisions
 
-- **唯一 seam：服务端 Hono app 的 HTTP API 层**。测试通过 `app.request()` 发内存请求，不启动真实监听；数据库用独立初始化的内存 SQLite；上游站点行为用 fetch mock / 本地 stub 模拟
+- **Seam 一：服务端 Hono app 的 HTTP API 层**。测试通过 `app.request()` 发内存请求，不启动真实监听；数据库用独立初始化的内存 SQLite；上游站点行为用 fetch mock / 本地 stub 模拟
 - 这条 seam 覆盖：站点 CRUD、测活（含定时触发的可测入口）、配置生成与版本回滚、配置导入解析、直播源 txt 解析/序列化、登录会话、无鉴权配置端点
 - `packages/shared` 的纯函数随 seam 间接钉死，必要时用同一套 Vitest 直接单测（不算新增 seam）
 - 好的测试只断言外部行为（HTTP 合约、输出 JSON 的结构正确性），不断言内部实现细节
-- 管理后台 React 不做组件测试，不开 E2E——后台正确性由 API seam 测试与手动使用保证
+- **Seam 二：浏览器端到端（Playwright）**（2026-12-07 经 grilling 修订，原「不开 E2E」决策正式推翻）：
+  - 独立包 `apps/e2e`，仅 Chromium，不进入 `pnpm test` 快速回路（用 `pnpm test:e2e` 触发）
+  - `webServer` 拉起**真实双服务**（vite dev + Hono 服务端，固定测试端口避免与开发端口冲突），服务端用临时 SQLite 文件 + 测试夹具凭据（写死在测试里的本地测试账号，与「真实凭据不硬编码」的规矩不冲突），测完即弃
+  - 范围 = 关键用户旅程：v1 四条（登录成功 / 登录失败提示 / 退出登录 / 未登录守卫），此后每张票交付时补 1~2 条该票核心 UI 流程；不做全页面截图回归
+  - 会话过期不在 E2E 覆盖（API seam 已钉死），服务端行为仍以 Seam 一为准
+  - 运行时机：每张票交付时自动跑（并入「完成 = 测试绿」的定义）+ 随时手动触发
 - 绿地项目，无既有测试先例；本 spec 即测试体系的开端
 
 ## Out of Scope
