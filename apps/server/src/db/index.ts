@@ -1,0 +1,31 @@
+import Database from "better-sqlite3";
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+
+/**
+ * 创建应用数据库连接。
+ * 生产环境传入数据库文件路径；测试传入 ":memory:"，每个调用得到独立隔离的内存库。
+ * 传 ":memory:" 时禁用 WAL，避免内存库上无效的日志模式。
+ */
+export interface AppDatabase {
+  /** better-sqlite3 原始连接，便于在测试中做底层断言 */
+  sqlite: Database.Database;
+  /** drizzle 实例，业务代码一律通过它访问数据 */
+  db: ReturnType<typeof drizzle>;
+}
+
+export function createDb(path: string): AppDatabase {
+  // 文件数据库：确保父目录存在，否则 better-sqlite3 打开失败
+  if (path !== ":memory:") {
+    mkdirSync(dirname(resolve(path)), { recursive: true });
+  }
+  const sqlite = new Database(path);
+  if (path !== ":memory:") {
+    sqlite.pragma("journal_mode = WAL");
+  }
+  // 外键约束在 SQLite 里默认关闭，显式打开
+  sqlite.pragma("foreign_keys = ON");
+  const db = drizzle(sqlite);
+  return { sqlite, db };
+}

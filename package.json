@@ -1,0 +1,13 @@
+{
+  "name": "tvbox-hub",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @tvbox-hub/shared run build && pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r --if-present test"
+  }
+}
