@@ -50,5 +50,11 @@ export default defineConfig({
         VITE_API_TARGET: `http://localhost:${API_PORT}`,
       },
     },
+    // maccms 形状的模拟上游（测活旅程的"可达上游"）
+    {
+      command: "node stub-upstream.mjs",
+      url: "http://localhost:3198/",
+      reuseExistingServer: false,
+    },
   ],
 });

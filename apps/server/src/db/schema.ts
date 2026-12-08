@@ -26,3 +26,24 @@ export const sites = sqliteTable("sites", {
 
 export type SiteRow = typeof sites.$inferSelect;
 export type NewSiteRow = typeof sites.$inferInsert;
+
+/**
+ * 测活记录表：每次探测一行，保留历史用于判断偶发抖动还是彻底失效。
+ * 站点删除时级联清理（保留数据的意义随站点消失）。
+ */
+export const healthChecks = sqliteTable("health_checks", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  siteId: integer("site_id")
+    .notNull()
+    .references(() => sites.id, { onDelete: "cascade" }),
+  ok: integer("ok", { mode: "boolean" }).notNull(),
+  latencyMs: integer("latency_ms"),
+  /** 失败原因（ok=false 时记录；如"超时(8s)"、"JSON 结构不符合 maccms"） */
+  reason: text("reason"),
+  checkedAt: integer("checked_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type HealthCheckRow = typeof healthChecks.$inferSelect;
+export type NewHealthCheckRow = typeof healthChecks.$inferInsert;

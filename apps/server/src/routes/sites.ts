@@ -8,7 +8,8 @@ import {
   type SiteType,
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
-import { sites, type SiteRow } from "../db/schema.js";
+import { healthChecks, sites, type SiteRow } from "../db/schema.js";
+import { performCheck } from "../health/check.js";
 
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
@@ -111,10 +112,15 @@ const SORTABLE = {
 } as const;
 
 /**
- * 站点管理路由：CRUD + 筛选排序。
+ * 站点管理路由：CRUD + 筛选排序 + 测活。
  * 挂载在 /api/* 鉴权中间件之后，无需自行处理登录态。
+ * fetchFn 可注入（测试用 stub 替代真实上游）。
  */
-export function registerSiteRoutes(app: Hono, { db }: AppDatabase) {
+export function registerSiteRoutes(
+  app: Hono,
+  { db }: AppDatabase,
+  { fetchFn = fetch }: { fetchFn?: typeof fetch } = {},
+) {
   const router = new Hono();
 
   // 列表：筛选（search/type/enabled/health）+ 排序（sort/order）
@@ -203,6 +209,87 @@ export function registerSiteRoutes(app: Hono, { db }: AppDatabase) {
     const [row] = await db.delete(sites).where(eq(sites.id, id)).returning();
     if (!row) return c.json({ error: "站点不存在" }, 404);
     return c.json({ ok: true });
+  });
+
+  /** 记录一次测活结果：写记录行 + 更新站点健康状态 */
+  async function recordResult(site: SiteRow, result: { ok: boolean; latencyMs: number; reason?: string }) {
+    await db.insert(healthChecks).values({
+      siteId: site.id,
+      ok: result.ok,
+      latencyMs: result.latencyMs,
+      reason: result.reason ?? null,
+    });
+    await db
+      .update(sites)
+      .set({ healthStatus: result.ok ? "ok" : "failed", updatedAt: new Date() })
+      .where(eq(sites.id, site.id));
+  }
+
+  // 手动测活：单站点
+  router.post("/:id/check", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的站点 id" }, 400);
+    }
+    const [site] = await db.select().from(sites).where(eq(sites.id, id));
+    if (!site) return c.json({ error: "站点不存在" }, 404);
+
+    const result = await performCheck(site.type as SiteType, site.url, fetchFn);
+    await recordResult(site, result);
+    return c.json({
+      siteId: site.id,
+      name: site.name,
+      ok: result.ok,
+      latencyMs: result.latencyMs,
+      reason: result.reason,
+    });
+  });
+
+  // 手动测活：全部站点（并行探测）
+  router.post("/check-all", async (c) => {
+    const all = await db.select().from(sites).orderBy(asc(sites.id));
+    const settled = await Promise.all(
+      all.map(async (site) => ({
+        site,
+        result: await performCheck(site.type as SiteType, site.url, fetchFn),
+      })),
+    );
+    for (const { site, result } of settled) {
+      await recordResult(site, result);
+    }
+    return c.json({
+      checked: settled.length,
+      results: settled.map(({ site, result }) => ({
+        siteId: site.id,
+        name: site.name,
+        ok: result.ok,
+        latencyMs: result.latencyMs,
+        reason: result.reason,
+      })),
+    });
+  });
+
+  // 健康记录历史（倒序，最近 50 条）
+  router.get("/:id/health-records", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的站点 id" }, 400);
+    }
+    const rows = await db
+      .select()
+      .from(healthChecks)
+      .where(eq(healthChecks.siteId, id))
+      .orderBy(desc(healthChecks.checkedAt))
+      .limit(50);
+    return c.json({
+      items: rows.map((r) => ({
+        id: r.id,
+        ok: r.ok,
+        latencyMs: r.latencyMs,
+        reason: r.reason,
+        checkedAt: r.checkedAt.toISOString(),
+      })),
+    });
   });
 
   app.route("/api/sites", router);

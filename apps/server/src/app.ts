@@ -22,6 +22,8 @@ export interface CreateAppOptions {
   auth?: AuthConfig;
   /** 提供时挂载业务路由（站点管理等）；缺省时仅有 ping 与鉴权端点 */
   db?: AppDatabase;
+  /** 注入 fetch（测活上游请求；测试用 stub 替代） */
+  fetchFn?: typeof fetch;
 }
 
 /**
@@ -97,7 +99,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
   if (options.db) {
     // 业务路由：挂载在鉴权中间件之后，全部受登录保护
-    registerSiteRoutes(app, options.db);
+    registerSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
 
     // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）。
     // 仅包含启用站点；wallpaper/版本快照在后续票中叠加。
