@@ -1,22 +1,57 @@
-// E2E 测试夹具：模拟一个 maccms V10 采集 API 上游（端口 3198）。
-// 测活旅程用它作为"可达上游"，避免测试依赖真实外网。
+// E2E 测试夹具（端口 3198）：
+// - /api.php/provide/vod → maccms 形状 JSON（测活"可达上游"）
+// - /config.json         → TVBox 单仓配置（配置导入旅程的解析源）
 // 由 playwright.config.ts 的 webServer 拉起，测试结束随进程退出。
 import { createServer } from "node:http";
 
+const MACMS_JSON = JSON.stringify({
+  code: 1,
+  msg: "数据列表",
+  page: 1,
+  pagecount: 1,
+  limit: 20,
+  total: 2,
+  list: [],
+  class: [],
+});
+
+const CONFIG_JSON = JSON.stringify({
+  spider: "",
+  sites: [
+    {
+      key: "stub_import_a",
+      name: "e2e导入站甲",
+      type: 1,
+      // 独占路径：避免与其他旅程用相同 api 而被判"已存在"跳过
+      // （stub 对除 /config.json 外的任意路径都返回 maccms JSON）
+      api: "http://localhost:3198/import-a.php/provide/vod",
+      searchable: 1,
+    },
+    {
+      key: "stub_import_b",
+      name: "e2e导入站乙",
+      type: 1,
+      api: "http://localhost:3198/api.php/provide/vod/",
+      searchable: 1,
+    },
+    {
+      // 故意非法的条目：解析时跳过并进 warnings
+      key: "stub_bad",
+      name: "e2e非法条目",
+      type: 9,
+      api: "not-a-url",
+    },
+  ],
+});
+
 createServer((req, res) => {
+  const path = (req.url ?? "").split("?")[0];
   res.setHeader("Content-Type", "application/json");
-  res.end(
-    JSON.stringify({
-      code: 1,
-      msg: "数据列表",
-      page: 1,
-      pagecount: 1,
-      limit: 20,
-      total: 2,
-      list: [],
-      class: [],
-    }),
-  );
+  if (path === "/config.json") {
+    res.end(CONFIG_JSON);
+    return;
+  }
+  res.end(MACMS_JSON);
 }).listen(3198, () => {
   console.log("stub upstream listening on http://localhost:3198");
 });

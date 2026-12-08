@@ -19,6 +19,9 @@ export const E2E_ADMIN = {
 export default defineConfig({
   testDir: "./tests",
   timeout: 30_000,
+  // 单 worker 顺序执行：部分旅程会变更全局状态（如版本回滚翻转全部站点启停），
+  // 并行会互相干扰；串行牺牲一点时长换取确定性
+  workers: 1,
   fullyParallel: true,
   use: {
     baseURL: `http://localhost:${UI_PORT}`,

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Button,
   Card,
+  Checkbox,
   Form,
   Input,
   Modal,
   Popconfirm,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Tag,
@@ -15,7 +18,12 @@ import {
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import type { LastCheckInfo, Site, SiteType } from "@tvbox-hub/shared";
+import type {
+  LastCheckInfo,
+  ParsedSiteEntry,
+  Site,
+  SiteType,
+} from "@tvbox-hub/shared";
 import { HEALTH_STATUSES, SITE_TYPES, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 
 interface HealthRecord {
@@ -71,6 +79,20 @@ export default function Sites() {
   const [recordsFor, setRecordsFor] = useState<Site | null>(null);
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
+
+  /* 导入弹窗状态 */
+  const [importOpen, setImportOpen] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [previewSites, setPreviewSites] = useState<Array<
+    ParsedSiteEntry & { existing: boolean }
+  > | null>(null);
+  const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
+  const [previewVia, setPreviewVia] = useState<string | null>(null);
+  /** 选中集合按预览列表下标记录（编辑 api 后仍保持勾选关系） */
+  const [selectedImports, setSelectedImports] = useState<Set<number>>(new Set());
+  const [importing, setImporting] = useState(false);
   const [form] = Form.useForm<SiteFormValues>();
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -226,6 +248,112 @@ export default function Sites() {
     }
   }
 
+  /* ---------------- 配置导入 ---------------- */
+
+  function resetImport() {
+    setImportUrl("");
+    setImportError(null);
+    setPreviewSites(null);
+    setPreviewWarnings([]);
+    setPreviewVia(null);
+    setSelectedImports(new Set());
+  }
+
+  /** 编辑预览条目（名称/类型/接口地址均可改后再入库） */
+  function updatePreviewEntry(index: number, patch: Partial<ParsedSiteEntry>) {
+    setPreviewSites((prev) =>
+      prev
+        ? prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry))
+        : prev,
+    );
+  }
+
+  function toggleSelected(index: number, checked: boolean) {
+    setSelectedImports((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(index);
+      else next.delete(index);
+      return next;
+    });
+  }
+
+  /** 解析远程配置为可导入条目（不落库） */
+  async function handleParse() {
+    setParsing(true);
+    setImportError(null);
+    setPreviewSites(null);
+    setSelectedImports(new Set());
+    try {
+      const res = await fetch("/api/sites/import/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: importUrl.trim() }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        sites?: Array<ParsedSiteEntry & { existing: boolean }>;
+        warnings?: string[];
+        via?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setImportError(body.error ?? `解析失败（HTTP ${res.status}）`);
+        return;
+      }
+      setPreviewSites(body.sites ?? []);
+      setPreviewWarnings(body.warnings ?? []);
+      setPreviewVia(body.via ?? null);
+      // 默认勾选所有非重复条目
+      setSelectedImports(
+        new Set(
+          (body.sites ?? [])
+            .map((s, i) => (s.existing ? -1 : i))
+            .filter((i) => i >= 0),
+        ),
+      );
+    } finally {
+      setParsing(false);
+    }
+  }
+
+  /** 执行导入：创建选中站点（按编辑后的值）并自动测活 */
+  async function handleImport() {
+    const selected = previewSites?.filter((_, i) => selectedImports.has(i)) ?? [];
+    if (selected.length === 0) {
+      messageApi.warning("请至少选择一个要导入的站点");
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await fetch("/api/sites/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sites: selected }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        imported?: number;
+        skipped?: string[];
+        checkResults?: Array<{ name: string; ok: boolean | null; reason?: string }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        messageApi.error(body.error ?? "导入失败");
+        return;
+      }
+      const okCount = (body.checkResults ?? []).filter((r) => r.ok === true).length;
+      const failCount = (body.checkResults ?? []).filter((r) => r.ok === false).length;
+      messageApi.success(
+        `已导入 ${body.imported} 个站点；测活 ${okCount} 个可用` +
+          (failCount ? `、${failCount} 个失效` : "") +
+          (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : ""),
+      );
+      setImportOpen(false);
+      resetImport();
+      await load();
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const columns: ColumnsType<Site> = [
     { title: "名称", dataIndex: "name", width: 180 },
     {
@@ -331,6 +459,14 @@ export default function Sites() {
       title="站点管理"
       extra={
         <Space>
+          <Button
+            onClick={() => {
+              resetImport();
+              setImportOpen(true);
+            }}
+          >
+            导入
+          </Button>
           <Button loading={checkingAll} onClick={() => void handleCheckAll()}>
             全部测活
           </Button>
@@ -446,8 +582,7 @@ export default function Sites() {
         onCancel={() => setRecordsFor(null)}
         footer={null}
         width={560}
-      >
-        <Table
+      >        <Table
           rowKey="id"
           size="small"
           loading={recordsLoading}
@@ -480,6 +615,120 @@ export default function Sites() {
             },
           ]}
         />
+      </Modal>
+      <Modal
+        title="从配置导入站点"
+        open={importOpen}
+        onCancel={() => setImportOpen(false)}
+        footer={
+          previewSites && previewSites.length > 0 ? (
+            <Space>
+              <Button onClick={() => setImportOpen(false)}>取消</Button>
+              <Button
+                type="primary"
+                loading={importing}
+                disabled={selectedImports.size === 0}
+                onClick={() => void handleImport()}
+              >
+                导入所选（{selectedImports.size}）
+              </Button>
+            </Space>
+          ) : null
+        }
+        width={640}
+      >
+        <Space.Compact style={{ width: "100%", marginBottom: 16 }}>
+          <Input
+            placeholder="粘贴 TVBox 配置地址（https://…/config.json）"
+            value={importUrl}
+            onChange={(e) => setImportUrl(e.target.value)}
+            onPressEnter={() => void handleParse()}
+          />
+          <Button type="primary" loading={parsing} onClick={() => void handleParse()}>
+            解析
+          </Button>
+        </Space.Compact>
+        {importError && (
+          <Alert type="error" showIcon message={importError} style={{ marginBottom: 16 }} />
+        )}
+        {previewVia && previewVia !== "直连" && (
+          <Alert
+            type="info"
+            showIcon
+            message={`直连失败，已通过 ${previewVia} 抓取`}
+            style={{ marginBottom: 16 }}
+          />
+        )}
+        {parsing && (
+          <div style={{ textAlign: "center", padding: 24 }}>
+            <Spin tip="正在抓取并解析配置…" />
+          </div>
+        )}
+        {previewWarnings.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message="部分条目已跳过"
+            description={
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {previewWarnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            }
+            style={{ marginBottom: 16 }}
+          />
+        )}
+        {previewSites && previewSites.length === 0 && (
+          <Alert type="info" message="配置中没有可导入的站点" style={{ marginBottom: 16 }} />
+        )}
+        {previewSites && previewSites.length > 0 && (
+          <div style={{ maxHeight: 420, overflow: "auto" }}>
+            {previewSites.map((s, index) => (
+              <div
+                key={index}
+                style={{
+                  border: "1px solid #f0f0f0",
+                  borderRadius: 8,
+                  padding: 10,
+                  marginBottom: 8,
+                }}
+              >
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <Checkbox
+                    checked={selectedImports.has(index)}
+                    disabled={s.existing}
+                    onChange={(e) => toggleSelected(index, e.target.checked)}
+                  />
+                  <Input
+                    value={s.name}
+                    onChange={(e) => updatePreviewEntry(index, { name: e.target.value })}
+                    placeholder="站点名称"
+                    style={{ flex: 1 }}
+                    maxLength={100}
+                  />
+                  <Select
+                    value={s.type}
+                    options={TYPE_OPTIONS}
+                    style={{ width: 140 }}
+                    onChange={(t) => updatePreviewEntry(index, { type: t })}
+                  />
+                </div>
+                <Input
+                  value={s.api}
+                  onChange={(e) => updatePreviewEntry(index, { api: e.target.value })}
+                  placeholder="接口地址"
+                  style={{ marginTop: 8 }}
+                />
+                {s.existing && (
+                  <Tag color="orange" style={{ marginTop: 8 }}>
+                    库内已有相同接口地址，不可重复导入
+                  </Tag>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </Modal>
     </Card>
   );

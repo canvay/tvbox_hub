@@ -182,3 +182,162 @@ export function planRollback(
     missingIds: versionSiteIds.filter((id) => !currentIds.has(id)),
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* 配置导入（解析公开接口为可导入站点）                                   */
+/* ------------------------------------------------------------------ */
+
+/** 解析出的单个可导入站点条目 */
+export interface ParsedSiteEntry {
+  name: string;
+  type: SiteType;
+  api: string;
+  ext?: string;
+}
+
+export interface ParseConfigResult {
+  sites: ParsedSiteEntry[];
+  /** 被跳过的条目及原因（不阻断解析） */
+  warnings: string[];
+}
+
+/**
+ * 宽松 JSON 预处理：剥离字符串外的 // 行注释与块注释、清理 } ] 前的尾逗号。
+ * 字符串内的 "//"（如 URL "https://…"）原样保留。
+ */
+function loosenJson(text: string): string {
+  // 第一遍：剥注释（字符串感知）
+  let out = "";
+  let i = 0;
+  let inString = false;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\") {
+        out += text[i + 1] ?? "";
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+
+  // 第二遍：清理 } ] 前的尾逗号（字符串感知）
+  let result = "";
+  i = 0;
+  inString = false;
+  while (i < out.length) {
+    const ch = out[i]!;
+    if (inString) {
+      result += ch;
+      if (ch === "\\") {
+        result += out[i + 1] ?? "";
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      result += ch;
+      i++;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j]!)) j++;
+      if (out[j] === "}" || out[j] === "]") {
+        i++; // 跳过尾逗号
+        continue;
+      }
+    }
+    result += ch;
+    i++;
+  }
+  return result;
+}
+
+/**
+ * 解析 TVBox 单仓配置文本，提取 sites 为可导入条目。
+ * 致命问题（非法 JSON / 无 sites 数组）抛 Error；
+ * 单条问题（类型非法、空 api 等）跳过并记入 warnings。
+ * 同 api 的条目只保留第一条（批内去重）。
+ * 社区配置常带 JS 风格注释与尾逗号，先用宽松预处理再按 JSON 解析。
+ */
+export function parseTvboxConfig(text: string): ParseConfigResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    try {
+      raw = JSON.parse(loosenJson(text));
+    } catch {
+      throw new Error("响应不是合法 JSON，请确认地址指向 TVBox 配置文件");
+    }
+  }
+  const obj = raw as { sites?: unknown; spider?: unknown };
+  if (!obj || !Array.isArray(obj.sites)) {
+    throw new Error("配置中没有 sites 数组（多仓索引或非 TVBox 配置无法导入）");
+  }
+
+  const warnings: string[] = [];
+  const seenApis = new Set<string>();
+  const sites: ParsedSiteEntry[] = [];
+
+  obj.sites.forEach((entry, index) => {
+    const s = entry as { name?: unknown; key?: unknown; type?: unknown; api?: unknown; ext?: unknown };
+    const label = typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : `第 ${index + 1} 条`;
+
+    if (!SITE_TYPES.includes(s.type as SiteType)) {
+      warnings.push(`${label}：type 必须是 ${SITE_TYPES.join("/")}，已跳过`);
+      return;
+    }
+    const type = s.type as SiteType;
+    const api = typeof s.api === "string" ? s.api.trim() : "";
+    if (!api) {
+      warnings.push(`${label}：缺少 api 字段，已跳过`);
+      return;
+    }
+    // 非 URL 形式的 api 仅允许爬虫源（csp_ 类名等）
+    if (type !== 3 && !/^https?:\/\//i.test(api)) {
+      warnings.push(`${label}：接口地址不是 http(s) URL，已跳过`);
+      return;
+    }
+    if (seenApis.has(api)) {
+      warnings.push(`${label}：接口地址重复，已跳过`);
+      return;
+    }
+    seenApis.add(api);
+    sites.push({
+      name: label,
+      type,
+      api,
+      ext: typeof s.ext === "string" ? s.ext : undefined,
+    });
+  });
+
+  return { sites, warnings };
+}

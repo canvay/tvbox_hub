@@ -3,8 +3,10 @@ import { and, asc, desc, eq, like, max, inArray, sql, type SQL } from "drizzle-o
 import {
   HEALTH_STATUSES,
   SITE_TYPES,
+  parseTvboxConfig,
   type HealthStatus,
   type LastCheckInfo,
+  type ParsedSiteEntry,
   type Site,
   type SiteType,
 } from "@tvbox-hub/shared";
@@ -322,6 +324,161 @@ export function registerSiteRoutes(
         reason: r.reason,
         checkedAt: r.checkedAt.toISOString(),
       })),
+    });
+  });
+
+  /* ---------------- 配置导入（预览 / 执行） ---------------- */
+
+  const IMPORT_TIMEOUT_MS = 10_000;
+  /**
+   * GitHub raw 直连在部分网络下被阻断，社区惯例是加镜像前缀抓取。
+   * 仅对 raw.githubusercontent.com 的地址回退，镜像列表按需增删。
+   */
+  const GH_RAW_HOST = "raw.githubusercontent.com";
+  const GH_MIRRORS = ["https://gh-proxy.org/"];
+
+  interface FetchResult {
+    text: string;
+    /** 实际使用的来源标签（"直连" 或镜像名），用于前端提示 */
+    via: string;
+  }
+
+  async function fetchConfigText(url: string): Promise<FetchResult> {
+    const attempts: Array<{ label: string; url: string }> = [
+      { label: "直连", url },
+    ];
+    if (url.includes(GH_RAW_HOST)) {
+      for (const mirror of GH_MIRRORS) {
+        attempts.push({ label: `镜像 ${new URL(mirror).host}`, url: mirror + url });
+      }
+    }
+    const errors: string[] = [];
+    for (const attempt of attempts) {
+      try {
+        const res = await fetchFn(attempt.url, {
+          signal: AbortSignal.timeout(IMPORT_TIMEOUT_MS),
+          headers: { "User-Agent": "Mozilla/5.0 (TVBox Hub import)" },
+        });
+        if (!res.ok) {
+          errors.push(`${attempt.label}: HTTP ${res.status}`);
+          continue;
+        }
+        return { text: await res.text(), via: attempt.label };
+      } catch (err) {
+        const name = (err as { name?: string }).name;
+        const reason =
+          name === "TimeoutError" || name === "AbortError"
+            ? `超时（${IMPORT_TIMEOUT_MS / 1000}s）`
+            : String((err as Error).message ?? err).slice(0, 60);
+        errors.push(`${attempt.label}: ${reason}`);
+      }
+    }
+    throw new Error(`所有来源均失败 → ${errors.join("；")}`);
+  }
+
+  // 预览：抓取远程配置并解析，不落库；existing 标记库内已存在的 api（前端据此勾掉重复）
+  router.post("/import/preview", async (c) => {
+    const body = await c.req.json<{ url?: string }>().catch(() => null);
+    const url = body?.url?.trim();
+    if (!url || !/^https?:\/\/.+/i.test(url)) {
+      return c.json({ error: "请提供 http(s):// 开头的配置地址" }, 400);
+    }
+
+    let fetched: FetchResult;
+    try {
+      fetched = await fetchConfigText(url);
+    } catch (err) {
+      return c.json({ error: `抓取失败：${(err as Error).message}` }, 502);
+    }
+
+    let parsed;
+    try {
+      parsed = parseTvboxConfig(fetched.text);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 422);
+    }
+
+    const existingUrls = new Set(
+      (await db.select({ url: sites.url }).from(sites)).map((r) => r.url),
+    );
+    return c.json({
+      sites: parsed.sites.map((s) => ({ ...s, existing: existingUrls.has(s.api) })),
+      warnings: parsed.warnings,
+      via: fetched.via,
+    });
+  });
+
+  // 执行导入：创建选中站点并逐个自动测活（type 3 无法探测则保持未知）
+  router.post("/import", async (c) => {
+    const body = await c.req.json<{ sites?: unknown }>().catch(() => null);
+    if (!body || !Array.isArray(body.sites)) {
+      return c.json({ error: "请提供要导入的站点列表" }, 400);
+    }
+    if (body.sites.length === 0) {
+      return c.json({ error: "未选择任何站点" }, 400);
+    }
+
+    // 服务端二次校验（不信任前端数据），跳过重复
+    const existingUrls = new Set(
+      (await db.select({ url: sites.url }).from(sites)).map((r) => r.url),
+    );
+    const toImport: ParsedSiteEntry[] = [];
+    const skipped: string[] = [];
+    for (const raw of body.sites as Array<Record<string, unknown>>) {
+      const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
+      const api = typeof raw.api === "string" && raw.api.trim() ? raw.api.trim() : null;
+      const type = raw.type as SiteType;
+      if (!name || !api || !SITE_TYPES.includes(type)) {
+        skipped.push(`${name ?? api ?? "未知条目"}：数据不完整`);
+        continue;
+      }
+      if (existingUrls.has(api)) {
+        skipped.push(`${name}：接口地址已存在`);
+        continue;
+      }
+      existingUrls.add(api); // 批内也去重
+      toImport.push({ name, type, api, ext: typeof raw.ext === "string" ? raw.ext : undefined });
+    }
+
+    const inserted: SiteRow[] = [];
+    for (const entry of toImport) {
+      const [row] = await db
+        .insert(sites)
+        .values({
+          name: entry.name,
+          type: entry.type,
+          url: entry.api,
+          remark: "导入",
+        })
+        .returning();
+      inserted.push(row!);
+    }
+
+    // 导入即自动测活（并行；type 3 跳过并保持 unknown）
+    const checkResults = await Promise.all(
+      inserted.map(async (site) => {
+        if (site.type === 3) {
+          return { name: site.name, ok: null as boolean | null, reason: "爬虫源无法探测" };
+        }
+        const result = await performCheck(site.type as SiteType, site.url, fetchFn);
+        await db.insert(healthChecks).values({
+          siteId: site.id,
+          ok: result.ok,
+          latencyMs: result.latencyMs,
+          reason: result.reason ?? null,
+        });
+        await db
+          .update(sites)
+          .set({ healthStatus: result.ok ? "ok" : "failed" })
+          .where(eq(sites.id, site.id));
+        return { name: site.name, ok: result.ok, reason: result.reason };
+      }),
+    );
+
+    return c.json({
+      imported: inserted.length,
+      skipped,
+      checkResults,
     });
   });
 
