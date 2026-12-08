@@ -4,7 +4,11 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** wontfix
+
+## Comments
+
+- 2026-12-08 用户决定**搁置**本功能线（非永久放弃）：手动测活与保留策略已就绪，重启时把 Status 改回 ready-for-agent 即可，实现只剩定时器壳。
 
 - [ ] 定时任务按配置间隔自动测活全部站点（spec 故事 9）
 - [ ] 间隔可在后台调整

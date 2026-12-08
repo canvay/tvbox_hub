@@ -151,3 +151,34 @@ export function buildRepoConfig(input: BuildRepoConfigInput): TvboxRepoConfig {
     flags: [...DEFAULT_FLAGS],
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* 配置版本与回滚（动态服务模式）                                        */
+/* ------------------------------------------------------------------ */
+
+/** 回滚计划：纯计算，不碰数据库 */
+export interface RollbackPlan {
+  /** 需要重新启用的站点（在快照中启用、当前已停用） */
+  enableIds: number[];
+  /** 需要停用的站点（快照中不存在、当前启用——含快照之后新增的站） */
+  disableIds: number[];
+  /** 快照中有、但现在已被删除的站点（无法恢复，仅提示） */
+  missingIds: number[];
+}
+
+/**
+ * 计算把站点启停状态恢复到快照时刻的动作集合。
+ * 快照以启用站点 id 集合表达（站点名/URL 等以当前数据为准，不回滚改名）。
+ */
+export function planRollback(
+  currentSites: Array<Pick<Site, "id" | "enabled">>,
+  versionSiteIds: number[],
+): RollbackPlan {
+  const target = new Set(versionSiteIds);
+  const currentIds = new Set(currentSites.map((s) => s.id));
+  return {
+    enableIds: currentSites.filter((s) => target.has(s.id) && !s.enabled).map((s) => s.id),
+    disableIds: currentSites.filter((s) => !target.has(s.id) && s.enabled).map((s) => s.id),
+    missingIds: versionSiteIds.filter((id) => !currentIds.has(id)),
+  };
+}

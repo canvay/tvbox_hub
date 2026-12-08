@@ -47,3 +47,20 @@ export const healthChecks = sqliteTable("health_checks", {
 
 export type HealthCheckRow = typeof healthChecks.$inferSelect;
 export type NewHealthCheckRow = typeof healthChecks.$inferInsert;
+
+/**
+ * 配置版本快照表（动态服务模式）：config_json 是生成时刻的完整配置存档，
+ * enabled_site_ids（JSON 数组）用于回滚时恢复站点启停集合。
+ * 回滚不改动本表的历史行——每次回滚前会把当前状态另存为新快照。
+ */
+export const configVersions = sqliteTable("config_versions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  configJson: text("config_json").notNull(),
+  enabledSiteIds: text("enabled_site_ids").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type ConfigVersionRow = typeof configVersions.$inferSelect;
+export type NewConfigVersionRow = typeof configVersions.$inferInsert;

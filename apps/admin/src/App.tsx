@@ -4,6 +4,7 @@ import type { PingResponse } from "@tvbox-hub/shared";
 import Login from "./pages/Login";
 import Sites from "./pages/Sites";
 import Preview from "./pages/Preview";
+import Versions from "./pages/Versions";
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
@@ -142,7 +143,7 @@ export default function App() {
           {page === "preview" && <Preview />}
           {page === "lives" && <Card title="直播源">票 09 实现</Card>}
           {page === "parses" && <Card title="解析器">票 10 实现</Card>}
-          {page === "versions" && <Card title="配置版本">票 06 实现</Card>}
+          {page === "versions" && <Versions />}
         </Content>
       </Layout>
     </Layout>
