@@ -142,9 +142,14 @@ describe("测活端点", () => {
     expect(body.ok).toBe(true);
     expect(body.latencyMs).toBeGreaterThanOrEqual(0);
 
-    // 站点列表健康状态变为 ok
+    // 站点列表健康状态变为 ok，且带最近测活信息
     const list = (await (await req("/api/sites?health=ok")).json()) as { items: Site[] };
-    expect(list.items.some((s) => s.id === site.id)).toBe(true);
+    const listed = list.items.find((s) => s.id === site.id);
+    expect(listed).toBeTruthy();
+    expect(listed!.lastCheck).not.toBeNull();
+    expect(listed!.lastCheck!.ok).toBe(true);
+    expect(listed!.lastCheck!.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(new Date(listed!.lastCheck!.checkedAt).toISOString()).toBeTruthy();
 
     // 记录可查询
     const records = (await (await req(`/api/sites/${site.id}/health-records`)).json()) as {
@@ -201,5 +206,26 @@ describe("测活端点", () => {
   it("不存在的站点测活返回 404", async () => {
     const res = await req("/api/sites/99999/check", { method: "POST" });
     expect(res.status).toBe(404);
+  });
+
+  it("测活记录每站点滚动保留 10 条", async () => {
+    // 轮流返回可/败，保证 12 条记录内容可区分
+    let flip = false;
+    const { req: req4, addSite: add4 } = await makeApp(async (input) => {
+      return flip ? okFetch(input) : new Response("err", { status: 500 });
+    });
+    const site = await add4({ name: "高频站", type: 1, url: "https://flip.example.com/api.php/provide/vod" });
+    for (let i = 0; i < 12; i++) {
+      flip = i % 2 === 0;
+      const res = await req4(`/api/sites/${site.id}/check`, { method: "POST" });
+      expect(res.status).toBe(200);
+    }
+    const records = (await (await req4(`/api/sites/${site.id}/health-records`)).json()) as {
+      items: Array<{ ok: boolean; checkedAt: string }>;
+    };
+    expect(records.items).toHaveLength(10);
+    // 最新的在前（第 12 次 i=11 为奇数 → 失败），最早的 2 条被挤出
+    expect(records.items[0]!.ok).toBe(false);
+    expect(records.items[9]!.ok).toBe(true);
   });
 });

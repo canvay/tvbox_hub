@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, like, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, like, max, inArray, sql, type SQL } from "drizzle-orm";
 import {
   HEALTH_STATUSES,
   SITE_TYPES,
   type HealthStatus,
+  type LastCheckInfo,
   type Site,
   type SiteType,
 } from "@tvbox-hub/shared";
@@ -14,8 +15,8 @@ import { performCheck } from "../health/check.js";
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
 
-/** 行 → API 传输形态（时间转 ISO 字符串） */
-function toDto(row: SiteRow): Site {
+/** 行 → API 传输形态（时间转 ISO 字符串）；lastCheck 由调用方注入 */
+function toDto(row: SiteRow, lastCheck: LastCheckInfo | null = null): Site {
   return {
     id: row.id,
     name: row.name,
@@ -25,6 +26,7 @@ function toDto(row: SiteRow): Site {
     remark: row.remark,
     enabled: row.enabled,
     healthStatus: row.healthStatus as HealthStatus,
+    lastCheck,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -155,7 +157,30 @@ export function registerSiteRoutes(
       .where(conds.length ? and(...conds) : undefined)
       .orderBy(order(SORTABLE[sortKey]));
 
-    return c.json({ items: rows.map(toDto) });
+    // 每个站点最近一次测活记录（按 id 最大者即最新），无记录的站点 lastCheck 为 null
+    const latestIds = await db
+      .select({ id: max(healthChecks.id) })
+      .from(healthChecks)
+      .groupBy(healthChecks.siteId);
+    const lastCheckMap = new Map<number, LastCheckInfo>();
+    if (latestIds.length) {
+      const latest = await db
+        .select()
+        .from(healthChecks)
+        .where(inArray(healthChecks.id, latestIds.map((r) => r.id!)));
+      for (const r of latest) {
+        lastCheckMap.set(r.siteId, {
+          ok: r.ok,
+          latencyMs: r.latencyMs,
+          reason: r.reason,
+          checkedAt: r.checkedAt.toISOString(),
+        });
+      }
+    }
+
+    return c.json({
+      items: rows.map((row) => toDto(row, lastCheckMap.get(row.id) ?? null)),
+    });
   });
 
   router.post("/", async (c) => {
@@ -211,7 +236,10 @@ export function registerSiteRoutes(
     return c.json({ ok: true });
   });
 
-  /** 记录一次测活结果：写记录行 + 更新站点健康状态 */
+  /** 每站点保留的测活记录条数（滚动裁剪，老记录被最新挤出） */
+  const RETENTION_PER_SITE = 10;
+
+  /** 记录一次测活结果：写记录行 + 更新站点健康状态 + 裁剪超量旧记录 */
   async function recordResult(site: SiteRow, result: { ok: boolean; latencyMs: number; reason?: string }) {
     await db.insert(healthChecks).values({
       siteId: site.id,
@@ -223,6 +251,11 @@ export function registerSiteRoutes(
       .update(sites)
       .set({ healthStatus: result.ok ? "ok" : "failed", updatedAt: new Date() })
       .where(eq(sites.id, site.id));
+    await db.run(sql`DELETE FROM health_checks
+      WHERE site_id = ${site.id}
+        AND id NOT IN (
+          SELECT id FROM health_checks WHERE site_id = ${site.id} ORDER BY id DESC LIMIT ${RETENTION_PER_SITE}
+        )`);
   }
 
   // 手动测活：单站点

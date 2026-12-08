@@ -11,11 +11,22 @@ import {
   Switch,
   Table,
   Tag,
+  Typography,
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import type { Site, SiteType } from "@tvbox-hub/shared";
+import type { LastCheckInfo, Site, SiteType } from "@tvbox-hub/shared";
 import { HEALTH_STATUSES, SITE_TYPES, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
+
+interface HealthRecord {
+  id: number;
+  ok: boolean;
+  latencyMs: number | null;
+  reason: string | null;
+  checkedAt: string;
+}
+
+const { Text } = Typography;
 
 const HEALTH_LABELS: Record<string, { label: string; color: string }> = {
   unknown: { label: "未测", color: "default" },
@@ -55,6 +66,11 @@ export default function Sites() {
 
   const [editing, setEditing] = useState<Site | null>(null);
   const [creating, setCreating] = useState(false);
+  const [checkingAll, setCheckingAll] = useState(false);
+  const [checkingId, setCheckingId] = useState<number | null>(null);
+  const [recordsFor, setRecordsFor] = useState<Site | null>(null);
+  const [records, setRecords] = useState<HealthRecord[]>([]);
+  const [recordsLoading, setRecordsLoading] = useState(false);
   const [form] = Form.useForm<SiteFormValues>();
   const [messageApi, contextHolder] = message.useMessage();
 
@@ -146,6 +162,70 @@ export default function Sites() {
     await load();
   }
 
+  /** 单站测活：完成后刷新列表并提示结果 */
+  async function handleCheck(site: Site) {
+    setCheckingId(site.id);
+    try {
+      const res = await fetch(`/api/sites/${site.id}/check`, { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        latencyMs?: number;
+        reason?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        messageApi.error(body.error ?? "测活失败");
+        return;
+      }
+      if (body.ok) {
+        messageApi.success(`${site.name}：可用（${body.latencyMs}ms）`);
+      } else {
+        messageApi.warning(`${site.name}：失效（${body.reason ?? "未知原因"}）`);
+      }
+      await load();
+    } finally {
+      setCheckingId(null);
+    }
+  }
+
+  /** 全部测活：并行探测所有站点 */
+  async function handleCheckAll() {
+    setCheckingAll(true);
+    try {
+      const res = await fetch("/api/sites/check-all", { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as {
+        checked?: number;
+        results?: Array<{ name: string; ok: boolean; reason?: string }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        messageApi.error(body.error ?? "全部测活失败");
+        return;
+      }
+      const failed = (body.results ?? []).filter((r) => !r.ok);
+      messageApi.success(
+        `已测活 ${body.checked} 个站点，${(body.results ?? []).length - failed.length} 个可用` +
+          (failed.length ? `，${failed.length} 个失效` : ""),
+      );
+      await load();
+    } finally {
+      setCheckingAll(false);
+    }
+  }
+
+  /** 打开健康记录弹窗 */
+  async function openRecords(site: Site) {
+    setRecordsFor(site);
+    setRecordsLoading(true);
+    try {
+      const res = await fetch(`/api/sites/${site.id}/health-records`);
+      const body = (await res.json().catch(() => ({}))) as { items?: HealthRecord[] };
+      setRecords(body.items ?? []);
+    } finally {
+      setRecordsLoading(false);
+    }
+  }
+
   const columns: ColumnsType<Site> = [
     { title: "名称", dataIndex: "name", width: 180 },
     {
@@ -174,12 +254,29 @@ export default function Sites() {
         ),
     },
     {
+      title: "最近测活",
+      dataIndex: "lastCheck",
+      width: 100,
+      render: (v: LastCheckInfo | null) => {
+        if (!v) return <Text type="secondary">从未测过</Text>;
+        return <Text type="secondary" style={{ fontSize: 12 }}>{v.latencyMs !== null ? `${v.latencyMs}ms` : "-"}</Text>;
+      },
+    },
+    {
       title: "健康",
       dataIndex: "healthStatus",
       width: 80,
-      render: (h: string) => {
+      render: (h: string, record) => {
         const meta = HEALTH_LABELS[h] ?? HEALTH_LABELS.unknown!;
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+        return (
+          <Tag
+            color={meta.color}
+            style={{ cursor: "pointer" }}
+            onClick={() => void openRecords(record)}
+          >
+            {meta.label}
+          </Tag>
+        );
       },
     },
     {
@@ -199,9 +296,20 @@ export default function Sites() {
     },
     {
       title: "操作",
-      width: 130,
+      width: 180,
       render: (_, record) => (
-        <Space>
+        <Space size={0}>
+          <Button
+            size="small"
+            type="link"
+            loading={checkingId === record.id}
+            onClick={() => void handleCheck(record)}
+          >
+            测活
+          </Button>
+          <Button size="small" type="link" onClick={() => void openRecords(record)}>
+            记录
+          </Button>
           <Button size="small" type="link" onClick={() => openEdit(record)}>
             编辑
           </Button>
@@ -222,9 +330,14 @@ export default function Sites() {
     <Card
       title="站点管理"
       extra={
-        <Button type="primary" onClick={openCreate}>
-          添加站点
-        </Button>
+        <Space>
+          <Button loading={checkingAll} onClick={() => void handleCheckAll()}>
+            全部测活
+          </Button>
+          <Button type="primary" onClick={openCreate}>
+            添加站点
+          </Button>
+        </Space>
       }
     >
       {contextHolder}
@@ -326,6 +439,47 @@ export default function Sites() {
             <Switch />
           </Form.Item>
         </Form>
+      </Modal>
+      <Modal
+        title={recordsFor ? `测活记录：${recordsFor.name}` : "测活记录"}
+        open={recordsFor !== null}
+        onCancel={() => setRecordsFor(null)}
+        footer={null}
+        width={560}
+      >
+        <Table
+          rowKey="id"
+          size="small"
+          loading={recordsLoading}
+          dataSource={records}
+          pagination={{ pageSize: 8, hideOnSinglePage: true }}
+          columns={[
+            {
+              title: "时间",
+              dataIndex: "checkedAt",
+              render: (v: string) => new Date(v).toLocaleString("zh-CN"),
+            },
+            {
+              title: "结果",
+              dataIndex: "ok",
+              width: 70,
+              render: (ok: boolean) =>
+                ok ? <Tag color="green">可用</Tag> : <Tag color="red">失效</Tag>,
+            },
+            {
+              title: "延迟",
+              dataIndex: "latencyMs",
+              width: 90,
+              render: (v: number | null) => (v === null ? "-" : `${v}ms`),
+            },
+            {
+              title: "原因",
+              dataIndex: "reason",
+              ellipsis: true,
+              render: (v: string | null) => v ?? "-",
+            },
+          ]}
+        />
       </Modal>
     </Card>
   );

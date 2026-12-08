@@ -33,8 +33,9 @@ test("配置预览：添加站点后 JSON 中出现该站点，预览页显示�
   await expect(page.getByRole("row", { name: new RegExp(SITE_NAME) })).toBeVisible();
 
   // 打开配置预览：JSON 包含站点，填入地址可见
+  // （并行旅程共用同一临时库，站点计数不固定，只断言格式）
   await page.getByRole("menuitem", { name: "配置预览" }).click();
-  await expect(page.getByText(`当前 1 个站点`)).toBeVisible();
+  await expect(page.getByText(/当前 \d+ 个站点/)).toBeVisible();
   const json = await page.getByTestId("config-json").innerText();
   expect(json).toContain(SITE_NAME);
   expect(json).toContain("hub_");

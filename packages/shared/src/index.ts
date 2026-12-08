@@ -35,6 +35,14 @@ export const SITE_TYPE_LABELS: Record<SiteType, string> = {
 export const HEALTH_STATUSES = ["unknown", "ok", "failed"] as const;
 export type HealthStatus = (typeof HEALTH_STATUSES)[number];
 
+/** 站点最近一次测活结果（列表展示用；从未测过为 null） */
+export interface LastCheckInfo {
+  ok: boolean;
+  latencyMs: number | null;
+  reason: string | null;
+  checkedAt: string;
+}
+
 /** 站点实体（API 传输形态，时间为 ISO 字符串） */
 export interface Site {
   id: number;
@@ -46,6 +54,8 @@ export interface Site {
   remark: string | null;
   enabled: boolean;
   healthStatus: HealthStatus;
+  /** 最近一次测活结果（null 表示从未测过） */
+  lastCheck: LastCheckInfo | null;
   createdAt: string;
   updatedAt: string;
 }
