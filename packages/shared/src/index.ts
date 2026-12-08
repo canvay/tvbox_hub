@@ -341,3 +341,106 @@ export function parseTvboxConfig(text: string): ParseConfigResult {
 
   return { sites, warnings };
 }
+
+/* ------------------------------------------------------------------ */
+/* 直播源（txt 格式解析 / 序列化 / lives 输出）                           */
+/* ------------------------------------------------------------------ */
+
+/** 直播频道（API 传输形态，urls 为多路容错地址） */
+export interface LiveChannel {
+  id: number;
+  name: string;
+  urls: string[];
+  enabled: boolean;
+}
+
+/** 直播频道分组（含频道列表） */
+export interface LiveGroup {
+  id: number;
+  name: string;
+  enabled: boolean;
+  channels: LiveChannel[];
+}
+
+/** txt 解析出的分组（未入库的中间形态） */
+export interface ParsedLiveGroup {
+  name: string;
+  channels: Array<{ name: string; urls: string[] }>;
+}
+
+export interface ParseLiveTxtResult {
+  groups: ParsedLiveGroup[];
+  warnings: string[];
+}
+
+/**
+ * 解析 TVBox 直播源 txt 格式：
+ *   分组名,#genre#
+ *   频道名,url1#url2     （# 分隔多路容错地址）
+ * - 同分组内同名频道多行出现时合并地址（社区惯例：一行一路源）
+ * - 非法行跳过并记入 warnings
+ */
+export function parseLiveTxt(text: string): ParseLiveTxtResult {
+  const warnings: string[] = [];
+  const groups: ParsedLiveGroup[] = [];
+  let current: ParsedLiveGroup | null = null;
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    const genre = line.match(/^(.+?)\s*,\s*#genre#\s*$/i);
+    if (genre) {
+      const name = genre[1]!.trim();
+      current = groups.find((g) => g.name === name) ?? null;
+      if (!current) {
+        current = { name, channels: [] };
+        groups.push(current);
+      }
+      continue;
+    }
+
+    const channel = line.match(/^([^,#]+?)\s*,\s*(.+)$/);
+    if (channel) {
+      const name = channel[1]!.trim();
+      const urls = channel[2]!
+        .split("#")
+        .map((u) => u.trim())
+        .filter((u) => u && /^https?:\/\//i.test(u));
+      if (urls.length === 0) {
+        warnings.push(`${name}：无有效 http(s) 地址，已跳过`);
+        continue;
+      }
+      if (!current) {
+        warnings.push(`${name}：频道出现在任何分组之前，已跳过`);
+        continue;
+      }
+      const existing = current.channels.find((ch) => ch.name === name);
+      if (existing) {
+        for (const u of urls) {
+          if (!existing.urls.includes(u)) existing.urls.push(u);
+        }
+      } else {
+        current.channels.push({ name, urls });
+      }
+      continue;
+    }
+
+    warnings.push(`无法识别的行已跳过：${line.slice(0, 40)}`);
+  }
+
+  return { groups, warnings };
+}
+
+/** 序列化为 txt 格式（分组间空行分隔） */
+export function serializeLiveTxt(groups: ParsedLiveGroup[]): string {
+  return (
+    groups
+      .map(
+        (g) =>
+          `${g.name},#genre#\n` +
+          g.channels.map((ch) => `${ch.name},${ch.urls.join("#")}`).join("\n"),
+      )
+      .join("\n\n") + (groups.length ? "\n" : "")
+  );
+}

@@ -64,3 +64,39 @@ export const configVersions = sqliteTable("config_versions", {
 
 export type ConfigVersionRow = typeof configVersions.$inferSelect;
 export type NewConfigVersionRow = typeof configVersions.$inferInsert;
+
+/** 直播频道分组：启用状态控制整组是否进入 live.txt 输出 */
+export const liveGroups = sqliteTable("live_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type LiveGroupRow = typeof liveGroups.$inferSelect;
+export type NewLiveGroupRow = typeof liveGroups.$inferInsert;
+
+/** 直播频道：urls 存 JSON 数组（多路容错地址），启用状态控制是否输出 */
+export const liveChannels = sqliteTable("live_channels", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  groupId: integer("group_id")
+    .notNull()
+    .references(() => liveGroups.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  urls: text("urls").notNull(), // JSON 数组字符串
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type LiveChannelRow = typeof liveChannels.$inferSelect;
+export type NewLiveChannelRow = typeof liveChannels.$inferInsert;

@@ -17,6 +17,7 @@ import type { AppDatabase } from "./db/index.js";
 import { sites } from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 import { registerConfigVersionRoutes } from "./routes/config-versions.js";
+import { buildEnabledTxt, registerLiveRoutes } from "./routes/lives.js";
 
 export interface CreateAppOptions {
   /** 提供时启用登录鉴权；缺省时全部 API 不设防（供最小冒烟测试使用） */
@@ -102,6 +103,39 @@ export function createApp(options: CreateAppOptions = {}) {
     // 业务路由：挂载在鉴权中间件之后，全部受登录保护
     registerSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerConfigVersionRoutes(app, options.db);
+    registerLiveRoutes(app, options.db);
+
+    // 直播 txt 公开输出（TVBox lives 指向的地址）
+    app.get("/api/config/live.txt", async (c) => {
+      const txt = await buildEnabledTxt(options.db!.db);
+      return c.text(txt);
+    });
+
+    // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）。
+    // 仅包含启用站点；有启用的直播频道时 lives 指向 live.txt。
+    app.get("/api/config/repo.json", async (c) => {
+      const { db } = options.db!;
+      const rows = await db
+        .select()
+        .from(sites)
+        .where(eq(sites.enabled, true))
+        .orderBy(asc(sites.id));
+      const liveTxt = await buildEnabledTxt(options.db!.db);
+      const lives = liveTxt.trim()
+        ? [{ name: "直播", type: 0, url: new URL("/api/config/live.txt", c.req.url).href }]
+        : [];
+      return c.json(
+        buildRepoConfig({
+          sites: rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            type: r.type as SiteType,
+            url: r.url,
+          })),
+          lives,
+        }),
+      );
+    });
 
     // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）。
     // 仅包含启用站点；wallpaper/版本快照在后续票中叠加。

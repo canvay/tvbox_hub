@@ -11,7 +11,7 @@ import { SESSION_COOKIE } from "./index.js";
  * 注意：/api/config/ 其余子路径（版本管理等）受登录保护。
  */
 const PUBLIC_PREFIXES = ["/api/ping", "/api/auth/"];
-const PUBLIC_PATHS = ["/api/config/repo.json"];
+const PUBLIC_PATHS = ["/api/config/repo.json", "/api/config/live.txt"];
 
 function isPublic(path: string): boolean {
   return (
