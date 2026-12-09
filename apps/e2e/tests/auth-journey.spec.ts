@@ -19,6 +19,17 @@ test("登录成功：进入概览并看到服务端状态正常", async ({ page 
   await expect(page.getByText("服务端状态")).toBeVisible();
   await expect(page.getByText("正常", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+
+  // 概览统计面板（票 22）：四组统计卡片与刷新入口
+  // 限定 main 内——「配置版本」与侧栏导航同名，不限定会命中两个元素
+  const main = page.locator("main");
+  await expect(main.getByText("站点健康")).toBeVisible();
+  await expect(main.getByText("内容规模")).toBeVisible();
+  await expect(main.getByText("配置方案")).toBeVisible();
+  await expect(main.getByText("配置版本")).toBeVisible();
+  await expect(main.getByRole("button", { name: /刷\s*新/ })).toBeVisible();
+  // 新库空态：站点健康计数为 0、从未测活
+  await expect(main.getByText("从未测过")).toBeVisible();
 });
 
 test("登录失败：错误密码显示提示并留在登录页", async ({ page }) => {

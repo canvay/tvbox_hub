@@ -10,8 +10,8 @@ import {
   Layers,
   Settings2,
 } from "lucide-react";
-import type { PingResponse } from "@tvbox-hub/shared";
 import Login from "./pages/Login";
+import Overview from "./pages/Overview";
 import Sites from "./pages/Sites";
 import Preview from "./pages/Preview";
 import Versions from "./pages/Versions";
@@ -20,8 +20,6 @@ import Parses from "./pages/Parses";
 import Profiles from "./pages/ConfigManagement";
 import SettingsPools from "./pages/SettingsPools";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -40,40 +38,16 @@ const NAV_ITEMS = [
 type AuthState = "checking" | "anon" | "authed";
 type PageKey = (typeof NAV_ITEMS)[number]["key"];
 
-interface PingState {
-  loading: boolean;
-  data?: PingResponse;
-  error?: string;
-}
-
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [page, setPage] = useState<PageKey>("overview");
-  const [ping, setPing] = useState<PingState>({ loading: true });
 
-  // 启动时探测登录态；ping 状态只在已登录时拉取
+  // 启动时探测登录态
   useEffect(() => {
     fetch("/api/auth/me")
       .then((res) => setAuth(res.ok ? "authed" : "anon"))
       .catch(() => setAuth("anon"));
   }, []);
-
-  useEffect(() => {
-    if (auth !== "authed") return;
-    setPing({ loading: true });
-    fetch("/api/ping")
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<PingResponse>;
-      })
-      .then((data) => setPing({ loading: false, data }))
-      .catch((err: unknown) =>
-        setPing({
-          loading: false,
-          error: err instanceof Error ? err.message : String(err),
-        }),
-      );
-  }, [auth]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -142,37 +116,7 @@ export default function App() {
           </Button>
         </header>
         <main className="flex-1 px-6 py-5">
-          {page === "overview" && (
-            <Card className="max-w-md">
-              <CardHeader>
-                <CardTitle>服务端状态</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm">
-                {ping.loading && <Spinner />}
-                {!ping.loading && ping.data && (
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2">
-                      连接状态：<Badge variant="ok">正常</Badge>
-                    </div>
-                    <p className="text-muted-foreground">
-                      服务端时间：{new Date(ping.data.serverTime).toLocaleString("zh-CN")}
-                    </p>
-                  </div>
-                )}
-                {!ping.loading && ping.error && (
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2">
-                      连接状态：<Badge variant="danger">异常</Badge>
-                    </div>
-                    <p className="text-danger">{ping.error}</p>
-                    <p className="text-muted-foreground">
-                      请确认服务端已启动（默认 http://localhost:3100）
-                    </p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
+          {page === "overview" && <Overview />}
           {page === "sites" && <Sites />}
           {page === "preview" && <Preview />}
           {page === "lives" && <Lives />}
