@@ -1,25 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { Info, Copy, Download, Plus, Upload } from "lucide-react";
 import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Col,
-  Form,
-  Input,
-  List,
-  Modal,
-  Popconfirm,
-  Row,
-  Space,
-  Switch,
-  Tag,
-  Typography,
-  message,
-} from "antd";
-import type { LiveGroup } from "@tvbox-hub/shared";
-
-const { Text, Paragraph } = Typography;
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Spinner } from "@/components/ui/spinner";
 
 interface LiveChannel {
   id: number;
@@ -35,23 +40,25 @@ interface LiveGroupLocal {
 
 /**
  * 直播源管理：分组/频道维护 + txt 导入导出。
- * 启用的分组与频道输出到 /api/config/live.txt（TVBox lives 指向它）。
+ * 加入方案的频道输出到 /api/config/live.txt（TVBox lives 指向它）。
  */
 export default function Lives() {
   const [groups, setGroups] = useState<LiveGroupLocal[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
-  const [messageApi, contextHolder] = message.useMessage();
 
   /* 分组弹窗 */
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<LiveGroupLocal | null>(null);
-  const [groupForm] = Form.useForm<{ name: string }>();
+  const [groupName, setGroupName] = useState("");
+  const [groupError, setGroupError] = useState<string | null>(null);
 
   /* 频道弹窗 */
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [editingChannel, setEditingChannel] = useState<LiveChannel | null>(null);
-  const [channelForm] = Form.useForm<{ name: string; urlsText: string }>();
+  const [channelName, setChannelName] = useState("");
+  const [urlsText, setUrlsText] = useState("");
+  const [channelError, setChannelError] = useState<string | null>(null);
 
   /* txt 导入/导出弹窗 */
   const [txtModalOpen, setTxtModalOpen] = useState(false);
@@ -59,6 +66,10 @@ export default function Lives() {
   const [importText, setImportText] = useState("");
   const [importingTxt, setImportingTxt] = useState(false);
   const [exportText, setExportText] = useState("");
+
+  /* 删除确认 */
+  const [deleteGroup, setDeleteGroup] = useState<LiveGroupLocal | null>(null);
+  const [deleteChannel, setDeleteChannel] = useState<LiveChannel | null>(null);
 
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
 
@@ -76,30 +87,41 @@ export default function Lives() {
           : (body.items[0]?.id ?? null),
       );
     } catch (err) {
-      messageApi.error(err instanceof Error ? err.message : "加载直播源失败");
+      toast.error(err instanceof Error ? err.message : "加载直播源失败");
     } finally {
       setLoading(false);
     }
-  }, [messageApi]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function handleSaveGroup() {
-    const { name } = await groupForm.validateFields();
+  function openGroupModal(group: LiveGroupLocal | null) {
+    setEditingGroup(group);
+    setGroupName(group?.name ?? "");
+    setGroupError(null);
+    setGroupModalOpen(true);
+  }
+
+  async function handleSaveGroup(e: FormEvent) {
+    e.preventDefault();
+    if (!groupName.trim()) {
+      setGroupError("请输入分组名称");
+      return;
+    }
     const url = editingGroup ? `/api/lives/${editingGroup.id}` : "/api/lives";
     const res = await fetch(url, {
       method: editingGroup ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name: groupName.trim() }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      messageApi.error(body.error ?? "保存失败");
+      setGroupError(body.error ?? "保存失败");
       return;
     }
-    messageApi.success(editingGroup ? "分组已更新" : "分组已添加");
+    toast.success(editingGroup ? "分组已更新" : "分组已添加");
     setGroupModalOpen(false);
     setEditingGroup(null);
     await load();
@@ -108,28 +130,32 @@ export default function Lives() {
   async function handleDeleteGroup(group: LiveGroupLocal) {
     const res = await fetch(`/api/lives/${group.id}`, { method: "DELETE" });
     if (!res.ok) {
-      messageApi.error("删除失败");
+      toast.error("删除失败");
       return;
     }
-    messageApi.success("分组已删除");
+    toast.success("分组已删除");
     await load();
   }
 
   function openChannelModal(channel: LiveChannel | null) {
     setEditingChannel(channel);
-    channelForm.setFieldsValue({
-      name: channel?.name ?? "",
-      urlsText: channel?.urls.join("\n") ?? "",
-    });
+    setChannelName(channel?.name ?? "");
+    setUrlsText(channel?.urls.join("\n") ?? "");
+    setChannelError(null);
     setChannelModalOpen(true);
   }
 
-  async function handleSaveChannel() {
-    const { name, urlsText } = await channelForm.validateFields();
-    const urls = urlsText
-      .split(/\r?\n/)
-      .map((u) => u.trim())
-      .filter(Boolean);
+  async function handleSaveChannel(e: FormEvent) {
+    e.preventDefault();
+    if (!channelName.trim()) {
+      setChannelError("请输入频道名称");
+      return;
+    }
+    const urls = urlsText.split(/\r?\n/).map((u) => u.trim()).filter(Boolean);
+    if (urls.length === 0) {
+      setChannelError("请至少输入一个地址");
+      return;
+    }
     if (!activeGroupId) return;
     const url = editingChannel
       ? `/api/lives/channels/${editingChannel.id}`
@@ -137,14 +163,14 @@ export default function Lives() {
     const res = await fetch(url, {
       method: editingChannel ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, urls }),
+      body: JSON.stringify({ name: channelName.trim(), urls }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      messageApi.error(body.error ?? "保存失败");
+      setChannelError(body.error ?? "保存失败");
       return;
     }
-    messageApi.success(editingChannel ? "频道已更新" : "频道已添加");
+    toast.success(editingChannel ? "频道已更新" : "频道已添加");
     setChannelModalOpen(false);
     setEditingChannel(null);
     await load();
@@ -153,14 +179,14 @@ export default function Lives() {
   async function handleDeleteChannel(channel: LiveChannel) {
     const res = await fetch(`/api/lives/channels/${channel.id}`, { method: "DELETE" });
     if (!res.ok) {
-      messageApi.error("删除失败");
+      toast.error("删除失败");
       return;
     }
-    messageApi.success("频道已删除");
+    toast.success("频道已删除");
     await load();
   }
 
-  function openImport() {
+  async function openImport() {
     setTxtMode("import");
     setImportText("");
     setTxtModalOpen(true);
@@ -189,10 +215,10 @@ export default function Lives() {
         error?: string;
       };
       if (!res.ok) {
-        messageApi.error(body.error ?? "导入失败");
+        toast.error(body.error ?? "导入失败");
         return;
       }
-      messageApi.success(
+      toast.success(
         `导入完成：新建 ${body.groupsCreated} 个分组、${body.channelsCreated} 个频道` +
           (body.urlsMerged ? `，合并 ${body.urlsMerged} 路地址` : "") +
           (body.warnings?.length ? `；${body.warnings.length} 行跳过` : ""),
@@ -205,232 +231,274 @@ export default function Lives() {
   }
 
   return (
-    <Card
-      title="直播源"
-      extra={
-        <Space>
-          <Button onClick={openImport}>导入 TXT</Button>
-          <Button onClick={() => void openExport()}>导出 TXT</Button>
-          <Button
-            type="primary"
-            onClick={() => {
-              setEditingGroup(null);
-              groupForm.setFieldsValue({ name: "" });
-              setGroupModalOpen(true);
-            }}
-          >
+    <Card>
+      <CardHeader>
+        <CardTitle>直播源</CardTitle>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => void openImport()}>
+            <Upload />
+            导入 TXT
+          </Button>
+          <Button variant="ghost" onClick={() => void openExport()}>
+            <Download />
+            导出 TXT
+          </Button>
+          <Button onClick={() => openGroupModal(null)}>
+            <Plus />
             添加分组
           </Button>
-        </Space>
-      }
-    >
-      {contextHolder}
-      <Alert
-        type="info"
-        showIcon
-        message="启用的分组与频道会输出到直播地址（repo.json 的 lives 自动指向它），停用的仅保留数据。"
-        style={{ marginBottom: 16 }}
-      />
-      <Row gutter={16}>
-        <Col span={7}>
-          <List
-            loading={loading}
-            dataSource={groups}
-            locale={{ emptyText: "还没有分组" }}
-            renderItem={(g) => (
-              <List.Item
-                style={{
-                  cursor: "pointer",
-                  background: g.id === activeGroupId ? "#e6f4ff" : undefined,
-                  paddingInline: 12,
-                  borderRadius: 6,
-                }}
-                onClick={() => setActiveGroupId(g.id)}
-                actions={[
-                  <Popconfirm
-                    key="del"
-                    title="删除分组及其全部频道？"
-                    onConfirm={(e) => {
-                      e?.stopPropagation();
-                      void handleDeleteGroup(g);
-                    }}
-                    onCancel={(e) => e?.stopPropagation()}
-                  >
-                    <Button
-                      size="small"
-                      type="link"
-                      danger
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      删除
-                    </Button>
-                  </Popconfirm>,
-                ]}
-              >
-                <List.Item.Meta
-                  title={
-                    <span>
-                      {g.name}{" "}
-                      <Text type="secondary" style={{ fontWeight: 400 }}>
-                        {" "}
-                        {g.channels.length} 个频道
-                      </Text>
-                    </span>
-                  }
-                />
-              </List.Item>
-            )}
-          />
-        </Col>
-        <Col span={17}>
-          {activeGroup ? (
-            <Card
-              size="small"
-              title={`频道：${activeGroup.name}`}
-              extra={
-                <Button
-                  size="small"
-                  onClick={() => openChannelModal(null)}
-                >
-                  添加频道
-                </Button>
-              }
-            >
-              <List
-                dataSource={activeGroup.channels}
-                locale={{ emptyText: "该分组还没有频道" }}
-                renderItem={(ch) => (
-                  <List.Item
-                    actions={[
-                      <Button key="edit" size="small" type="link" onClick={() => openChannelModal(ch)}>
-                        编辑
-                      </Button>,
-                      <Popconfirm key="del" title="删除该频道？" onConfirm={() => void handleDeleteChannel(ch)}>
-                        <Button size="small" type="link" danger>
-                          删除
-                        </Button>
-                      </Popconfirm>,
-                    ]}
-                  >
-                    <List.Item.Meta
-                      title={<span>{ch.name}</span>}
-                      description={
-                        <Paragraph style={{ marginBottom: 0 }} ellipsis={{ rows: 1 }}>
-                          <Text type="secondary" style={{ fontSize: 12 }}>
-                            {ch.urls.length} 路地址：{ch.urls.join("  |  ")}
-                          </Text>
-                        </Paragraph>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Alert variant="info" className="mb-4">
+          <Info />
+          <AlertDescription>
+            加入方案的频道会输出到直播地址（repo.json 的 lives 自动指向它），未加入的仅保留数据。
+          </AlertDescription>
+        </Alert>
+        {loading ? (
+          <Spinner />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-[minmax(0,7fr)_minmax(0,17fr)]">
+            {/* 分组列表 */}
+            <div>
+              {groups.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">还没有分组</p>
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {groups.map((g) => (
+                    <li
+                      key={g.id}
+                      className="flex cursor-pointer items-center justify-between gap-2 rounded-base px-3 py-2 hover:bg-muted"
+                      style={
+                        g.id === activeGroupId
+                          ? { background: "var(--accent)" }
+                          : undefined
                       }
-                    />
-                  </List.Item>
-                )}
-              />
-            </Card>
-          ) : (
-            <Card size="small">
-              <Text type="secondary">选择左侧分组，或先添加分组</Text>
-            </Card>
-          )}
-        </Col>
-      </Row>
+                      onClick={() => setActiveGroupId(g.id)}
+                    >
+                      <div className="min-w-0">
+                        <span className="font-medium">{g.name}</span>
+                        <span className="ml-1.5 text-xs text-muted-foreground">
+                          {g.channels.length} 个频道
+                        </span>
+                      </div>
+                      <Button
+                        variant="link-danger"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteGroup(g);
+                        }}
+                      >
+                        删除
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {/* 频道列表 */}
+            <div className="rounded-lg border border-border">
+              {activeGroup ? (
+                <div>
+                  <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+                    <span className="text-sm font-semibold">频道：{activeGroup.name}</span>
+                    <Button variant="secondary" size="sm" onClick={() => openChannelModal(null)}>
+                      添加频道
+                    </Button>
+                  </div>
+                  {activeGroup.channels.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">该分组还没有频道</p>
+                  ) : (
+                    <ul className="divide-y divide-border">
+                      {activeGroup.channels.map((ch) => (
+                        <li key={ch.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                          <div className="min-w-0">
+                            <div className="font-medium">{ch.name}</div>
+                            <div className="truncate text-xs text-muted-foreground">
+                              {ch.urls.length} 路地址：{ch.urls.join("  |  ")}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 gap-0.5">
+                            <Button variant="link" size="sm" onClick={() => openChannelModal(ch)}>
+                              编辑
+                            </Button>
+                            <Button variant="link-danger" size="sm" onClick={() => setDeleteChannel(ch)}>
+                              删除
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  选择左侧分组，或先添加分组
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </CardContent>
 
       {/* 分组弹窗 */}
-      <Modal
-        title={editingGroup ? "编辑分组" : "添加分组"}
-        open={groupModalOpen}
-        onOk={() => void handleSaveGroup()}
-        onCancel={() => {
-          setGroupModalOpen(false);
-          setEditingGroup(null);
-        }}
-        destroyOnHidden
-      >
-        <Form form={groupForm} layout="vertical">
-          <Form.Item name="name" label="分组名称" rules={[{ required: true, message: "请输入分组名称" }]}>
-            <Input placeholder="如：央视频道" maxLength={50} />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <Dialog open={groupModalOpen} onOpenChange={(open) => { setGroupModalOpen(open); if (!open) setEditingGroup(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingGroup ? "编辑分组" : "添加分组"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveGroup} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="group-name">分组名称</Label>
+              <Input
+                id="group-name"
+                placeholder="如：央视频道"
+                maxLength={50}
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+              />
+              {groupError && <p className="text-xs text-danger">{groupError}</p>}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setGroupModalOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit">确定</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* 频道弹窗 */}
-      <Modal
-        title={editingChannel ? "编辑频道" : "添加频道"}
-        open={channelModalOpen}
-        onOk={() => void handleSaveChannel()}
-        onCancel={() => {
-          setChannelModalOpen(false);
-          setEditingChannel(null);
-        }}
-        destroyOnHidden
-      >
-        <Form form={channelForm} layout="vertical">
-          <Form.Item name="name" label="频道名称" rules={[{ required: true, message: "请输入频道名称" }]}>
-            <Input placeholder="如：CCTV-1" maxLength={50} />
-          </Form.Item>
-          <Form.Item
-            name="urlsText"
-            label="播放地址（每行一路，多路容错自动切换）"
-            rules={[{ required: true, message: "请至少输入一个地址" }]}
-          >
-            <Input.TextArea rows={4} placeholder={"http://a.example.com/cctv1.m3u8\nhttp://b.example.com/cctv1.m3u8"} />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <Dialog open={channelModalOpen} onOpenChange={(open) => { setChannelModalOpen(open); if (!open) setEditingChannel(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingChannel ? "编辑频道" : "添加频道"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveChannel} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="channel-name">频道名称</Label>
+              <Input
+                id="channel-name"
+                placeholder="如：CCTV-1"
+                maxLength={50}
+                value={channelName}
+                onChange={(e) => setChannelName(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="channel-urls">播放地址（每行一路，多路容错自动切换）</Label>
+              <Textarea
+                id="channel-urls"
+                rows={4}
+                placeholder={"http://a.example.com/cctv1.m3u8\nhttp://b.example.com/cctv1.m3u8"}
+                value={urlsText}
+                onChange={(e) => setUrlsText(e.target.value)}
+              />
+              {channelError && <p className="text-xs text-danger">{channelError}</p>}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setChannelModalOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit">确定</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* txt 导入/导出弹窗 */}
-      <Modal
-        title={txtMode === "import" ? "导入直播源 TXT" : "导出直播源 TXT"}
-        open={txtModalOpen}
-        onCancel={() => setTxtModalOpen(false)}
-        footer={
-          txtMode === "import" ? (
-            <Space>
-              <Button onClick={() => setTxtModalOpen(false)}>取消</Button>
-              <Button type="primary" loading={importingTxt} onClick={() => void handleImportTxt()}>
-                导入
-              </Button>
-            </Space>
-          ) : null
-        }
-        width={640}
-      >
-        {txtMode === "import" ? (
-          <>
-            <Alert
-              type="info"
-              showIcon
-              message="txt 格式：分组行「分组名,#genre#」，频道行「频道名,地址1#地址2」。同名分组归并、同频道地址合并。"
-              style={{ marginBottom: 12 }}
-            />
-            <Input.TextArea
-              rows={12}
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              placeholder={"央视频道,#genre#\nCCTV-1,http://a.example.com/cctv1.m3u8"}
-            />
-          </>
-        ) : (
-          <>
-            <Paragraph copyable={{ text: exportText }}>
-              <Text type="secondary">点击图标复制全部内容（含停用的分组/频道）</Text>
-            </Paragraph>
-            <pre
-              style={{
-                background: "#f6f8fa",
-                padding: 16,
-                borderRadius: 8,
-                maxHeight: 420,
-                overflow: "auto",
-                fontSize: 12,
-                whiteSpace: "pre-wrap",
-                wordBreak: "break-all",
+      <Dialog open={txtModalOpen} onOpenChange={setTxtModalOpen}>
+        <DialogContent className="w-[min(92vw,40rem)]">
+          <DialogHeader>
+            <DialogTitle>{txtMode === "import" ? "导入直播源 TXT" : "导出直播源 TXT"}</DialogTitle>
+          </DialogHeader>
+          {txtMode === "import" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleImportTxt();
               }}
+              className="flex flex-col gap-3"
             >
-              {exportText}
-            </pre>
-          </>
-        )}
-      </Modal>
+              <Alert variant="info">
+                <Info />
+                <AlertDescription>
+                  txt 格式：分组行「分组名,#genre#」，频道行「频道名,地址1#地址2」。同名分组归并、同频道地址合并。
+                </AlertDescription>
+              </Alert>
+              <Textarea
+                rows={12}
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                placeholder={"央视频道,#genre#\nCCTV-1,http://a.example.com/cctv1.m3u8"}
+              />
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setTxtModalOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit" disabled={importingTxt}>
+                  导入
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between text-sm text-muted-foreground">
+                <span>含全部（含未加入方案的）分组/频道，备份用途</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(exportText);
+                    toast.success("已复制全部内容");
+                  }}
+                >
+                  <Copy />
+                  复制
+                </Button>
+              </div>
+              <pre
+                className="max-h-96 overflow-auto rounded-base bg-muted p-4 text-xs leading-relaxed break-all whitespace-pre-wrap"
+              >
+                {exportText}
+              </pre>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 删除确认 */}
+      <AlertDialog open={deleteGroup !== null} onOpenChange={(open) => !open && setDeleteGroup(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除分组及其全部频道？</AlertDialogTitle>
+            <AlertDialogDescription>
+              删除后{deleteGroup ? `「${deleteGroup.name}」` : ""}下的所有频道一并清除。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleDeleteGroup(deleteGroup!)}>确定</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={deleteChannel !== null} onOpenChange={(open) => !open && setDeleteChannel(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除该频道？</AlertDialogTitle>
+            <AlertDialogDescription>
+              删除后{deleteChannel ? `「${deleteChannel.name}」` : ""}将从所有方案成员中移除。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleDeleteChannel(deleteChannel!)}>确定</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

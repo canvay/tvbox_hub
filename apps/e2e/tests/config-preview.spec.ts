@@ -23,7 +23,7 @@ test("配置预览：添加站点并加入默认方案后，JSON 中出现该站
   await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 添加一个站点
-  await page.getByRole("menuitem", { name: "站点管理" }).click();
+  await page.getByRole("link", { name: "站点管理" }).click();
   await page.getByRole("button", { name: "添加站点" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page
@@ -47,7 +47,7 @@ test("配置预览：添加站点并加入默认方案后，JSON 中出现该站
 
   // 打开配置预览：JSON 包含站点，填入地址可见
   // （串行旅程共用同一临时库，站点计数不固定，只断言格式）
-  await page.getByRole("menuitem", { name: "配置预览" }).click();
+  await page.getByRole("link", { name: "配置预览" }).click();
   await expect(page.getByText(/当前 \d+ 个站点/)).toBeVisible();
   const json = await page.getByTestId("config-json").innerText();
   expect(json).toContain(SITE_NAME);

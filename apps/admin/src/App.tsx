@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Layout, Menu, Spin, Tag, Typography } from "antd";
+import { LogOut, MonitorPlay, Database, Eye, Tv, Puzzle, History } from "lucide-react";
 import type { PingResponse } from "@tvbox-hub/shared";
 import Login from "./pages/Login";
 import Sites from "./pages/Sites";
@@ -7,22 +7,24 @@ import Preview from "./pages/Preview";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
 import Parses from "./pages/Parses";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 
-const { Header, Sider, Content } = Layout;
-const { Title, Text } = Typography;
-
-/** 后台导航：票 09/10/06 逐步填充直播源、解析器、配置版本页 */
-const MENU_ITEMS = [
-  { key: "overview", label: "概览" },
-  { key: "sites", label: "站点管理" },
-  { key: "preview", label: "配置预览" },
-  { key: "lives", label: "直播源" },
-  { key: "parses", label: "解析器" },
-  { key: "versions", label: "配置版本" },
-];
+/** 后台导航：票 09/10/06/13/14 逐步填充直播源、解析器、配置版本、方案页 */
+const NAV_ITEMS = [
+  { key: "overview", label: "概览", icon: MonitorPlay },
+  { key: "sites", label: "站点管理", icon: Database },
+  { key: "preview", label: "配置预览", icon: Eye },
+  { key: "lives", label: "直播源", icon: Tv },
+  { key: "parses", label: "解析器", icon: Puzzle },
+  { key: "versions", label: "配置版本", icon: History },
+] as const;
 
 type AuthState = "checking" | "anon" | "authed";
-type PageKey = "overview" | "sites" | "preview" | "lives" | "parses" | "versions";
+type PageKey = (typeof NAV_ITEMS)[number]["key"];
 
 interface PingState {
   loading: boolean;
@@ -66,15 +68,8 @@ export default function App() {
 
   if (auth === "checking") {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Spin tip="正在检查登录状态…" size="large" />
+      <div className="flex min-h-screen items-center justify-center">
+        <Spinner text="正在检查登录状态…" />
       </div>
     );
   }
@@ -83,62 +78,85 @@ export default function App() {
     return <Login onLogin={() => setAuth("authed")} />;
   }
 
+  const active = NAV_ITEMS.find((m) => m.key === page)!;
+
   return (
-    <Layout style={{ minHeight: "100vh" }}>
-      <Sider theme="dark">
-        <div style={{ color: "#fff", padding: 20, fontWeight: 600, fontSize: 16 }}>
-          TVBox Hub
+    <div className="flex min-h-screen">
+      {/* 固定窄侧栏（基调 A：白底 + 细分割线） */}
+      <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-surface px-2.5 py-3.5">
+        <div className="flex items-center gap-2 px-2 pb-3.5">
+          <div className="flex size-7 items-center justify-center rounded-base bg-primary font-bold text-primary-foreground" style={{ fontFamily: "Space Grotesk, system-ui, sans-serif", fontSize: 11 }}>
+            TV
+          </div>
+          <div className="text-sm font-bold">TVBox Hub</div>
         </div>
-        <Menu
-          theme="dark"
-          mode="inline"
-          selectedKeys={[page]}
-          onClick={(e) => setPage(e.key as PageKey)}
-          items={MENU_ITEMS}
-        />
-      </Sider>
-      <Layout>
-        <Header
-          style={{
-            background: "#fff",
-            paddingInline: 24,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Title level={4} style={{ margin: 0 }}>
-            {MENU_ITEMS.find((m) => m.key === page)?.label}
-          </Title>
-          <Button onClick={handleLogout}>退出登录</Button>
-        </Header>
-        <Content style={{ padding: 24 }}>
+        <nav className="flex flex-col gap-0.5" aria-label="主导航">
+          {NAV_ITEMS.map((item) => (
+            <a
+              key={item.key}
+              href="#"
+              onClick={(e) => {
+                e.preventDefault();
+                setPage(item.key);
+              }}
+              className={cn(
+                "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                page === item.key && "bg-accent font-semibold text-accent-foreground",
+              )}
+            >
+              <item.icon className="size-4 shrink-0" />
+              {item.label}
+            </a>
+          ))}
+        </nav>
+        <div className="flex-1" />
+        <div className="flex items-center gap-2.5 border-t border-border px-2.5 pt-3 text-xs text-muted-foreground">
+          <div className="flex size-6 items-center justify-center rounded-full border border-border-strong bg-muted text-[11px] font-bold">
+            A
+          </div>
+          admin
+        </div>
+      </aside>
+
+      {/* 主区：页头 + 内容 */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-border bg-surface px-6 py-3">
+          <h1 className="text-base font-bold tracking-tight">{active.label}</h1>
+          <Button variant="secondary" onClick={() => void handleLogout()}>
+            <LogOut />
+            退出登录
+          </Button>
+        </header>
+        <main className="flex-1 px-6 py-5">
           {page === "overview" && (
-            <Card title="服务端状态" style={{ maxWidth: 480 }}>
-              {ping.loading && <Spin />}
-              {!ping.loading && ping.data && (
-                <>
-                  <p>
-                    连接状态： <Tag color="green">正常</Tag>
-                  </p>
-                  <Text type="secondary">
-                    服务端时间：{new Date(ping.data.serverTime).toLocaleString("zh-CN")}
-                  </Text>
-                </>
-              )}
-              {!ping.loading && ping.error && (
-                <>
-                  <p>
-                    连接状态： <Tag color="red">异常</Tag>
-                  </p>
-                  <Text type="danger">{ping.error}</Text>
-                  <p style={{ marginTop: 12 }}>
-                    <Text type="secondary">
+            <Card className="max-w-md">
+              <CardHeader>
+                <CardTitle>服务端状态</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm">
+                {ping.loading && <Spinner />}
+                {!ping.loading && ping.data && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      连接状态：<Badge variant="ok">正常</Badge>
+                    </div>
+                    <p className="text-muted-foreground">
+                      服务端时间：{new Date(ping.data.serverTime).toLocaleString("zh-CN")}
+                    </p>
+                  </div>
+                )}
+                {!ping.loading && ping.error && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      连接状态：<Badge variant="danger">异常</Badge>
+                    </div>
+                    <p className="text-danger">{ping.error}</p>
+                    <p className="text-muted-foreground">
                       请确认服务端已启动（默认 http://localhost:3100）
-                    </Text>
-                  </p>
-                </>
-              )}
+                    </p>
+                  </div>
+                )}
+              </CardContent>
             </Card>
           )}
           {page === "sites" && <Sites />}
@@ -146,8 +164,8 @@ export default function App() {
           {page === "lives" && <Lives />}
           {page === "parses" && <Parses />}
           {page === "versions" && <Versions />}
-        </Content>
-      </Layout>
-    </Layout>
+        </main>
+      </div>
+    </div>
   );
 }

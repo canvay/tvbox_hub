@@ -1,29 +1,47 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  Typography,
-  message,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
-import type {
-  LastCheckInfo,
-  ParsedSiteEntry,
-  Site,
-  SiteType,
-} from "@tvbox-hub/shared";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { CircleAlert, Info, TriangleAlert, Download, Plus, Zap } from "lucide-react";
+import type { LastCheckInfo, ParsedSiteEntry, Site, SiteType } from "@tvbox-hub/shared";
 import { HEALTH_STATUSES, SITE_TYPES, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { Spinner } from "@/components/ui/spinner";
 
 interface HealthRecord {
   id: number;
@@ -33,46 +51,44 @@ interface HealthRecord {
   checkedAt: string;
 }
 
-const { Text } = Typography;
-
-const HEALTH_LABELS: Record<string, { label: string; color: string }> = {
-  unknown: { label: "未测", color: "default" },
-  ok: { label: "可用", color: "green" },
-  failed: { label: "失效", color: "red" },
+const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
+  unknown: { label: "未测", variant: "default" },
+  ok: { label: "可用", variant: "ok" },
+  failed: { label: "失效", variant: "danger" },
 };
 
-const TYPE_COLORS: Record<SiteType, string> = {
-  0: "purple",
-  1: "blue",
-  3: "orange",
-  4: "cyan",
-};
-
-/** 类型筛选选项：全部 + 四种类型 */
 const TYPE_OPTIONS = SITE_TYPES.map((t) => ({
-  value: t,
+  value: String(t),
   label: `${t} · ${SITE_TYPE_LABELS[t]}`,
 }));
 
-interface SiteFormValues {
+const URL_PATTERN = /^https?:\/\/.+/i;
+
+interface SiteFormState {
   name: string;
-  type: SiteType;
+  type: string;
   url: string;
-  portalUrl?: string;
-  remark?: string;
+  portalUrl: string;
+  remark: string;
 }
+
+const EMPTY_FORM: SiteFormState = { name: "", type: "1", url: "", portalUrl: "", remark: "" };
 
 export default function Sites() {
   const [items, setItems] = useState<Site[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<SiteType | undefined>();
-  const [healthFilter, setHealthFilter] = useState<string | undefined>();
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [healthFilter, setHealthFilter] = useState<string>("all");
 
   const [editing, setEditing] = useState<Site | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<SiteFormState>(EMPTY_FORM);
+  const [formErrors, setFormErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
+  const [saving, setSaving] = useState(false);
   const [checkingAll, setCheckingAll] = useState(false);
   const [checkingId, setCheckingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
   const [recordsFor, setRecordsFor] = useState<Site | null>(null);
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
@@ -82,22 +98,18 @@ export default function Sites() {
   const [importUrl, setImportUrl] = useState("");
   const [parsing, setParsing] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [previewSites, setPreviewSites] = useState<Array<
-    ParsedSiteEntry & { existing: boolean }
-  > | null>(null);
+  const [previewSites, setPreviewSites] = useState<Array<ParsedSiteEntry & { existing: boolean }> | null>(null);
   const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
   const [previewVia, setPreviewVia] = useState<string | null>(null);
   /** 选中集合按预览列表下标记录（编辑 api 后仍保持勾选关系） */
   const [selectedImports, setSelectedImports] = useState<Set<number>>(new Set());
   const [importing, setImporting] = useState(false);
-  const [form] = Form.useForm<SiteFormValues>();
-  const [messageApi, contextHolder] = message.useMessage();
 
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
     if (search) p.set("search", search);
-    if (typeFilter !== undefined) p.set("type", String(typeFilter));
-    if (healthFilter) p.set("health", healthFilter);
+    if (typeFilter !== "all") p.set("type", typeFilter);
+    if (healthFilter !== "all") p.set("health", healthFilter);
     return p.toString();
   }, [search, typeFilter, healthFilter]);
 
@@ -109,60 +121,88 @@ export default function Sites() {
       const body = (await res.json()) as { items: Site[] };
       setItems(body.items);
     } catch (err) {
-      messageApi.error(err instanceof Error ? err.message : "加载站点列表失败");
+      toast.error(err instanceof Error ? err.message : "加载站点列表失败");
     } finally {
       setLoading(false);
     }
-  }, [queryParams, messageApi]);
+  }, [queryParams]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  /* ---------------- 新增 / 编辑 ---------------- */
+
   function openCreate() {
     setEditing(null);
-    setCreating(true);
-    form.setFieldsValue({ type: 1, name: "", url: "", portalUrl: "", remark: "" });
+    setForm(EMPTY_FORM);
+    setFormErrors({});
+    setFormOpen(true);
   }
 
   function openEdit(site: Site) {
     setEditing(site);
-    setCreating(false);
-    form.setFieldsValue({
+    setForm({
       name: site.name,
-      type: site.type,
+      type: String(site.type),
       url: site.url,
       portalUrl: site.portalUrl ?? "",
       remark: site.remark ?? "",
     });
+    setFormErrors({});
+    setFormOpen(true);
   }
 
-  async function handleSave() {
-    const values = await form.validateFields();
-    const url = editing ? `/api/sites/${editing.id}` : "/api/sites";
-    const res = await fetch(url, {
-      method: editing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      messageApi.error(body.error ?? "保存失败");
-      return;
+  function validateForm(): boolean {
+    const errors: typeof formErrors = {};
+    if (!form.name.trim()) errors.name = "请输入站点名称";
+    if (!form.url.trim()) errors.url = "请输入接口地址";
+    else if (!URL_PATTERN.test(form.url.trim())) errors.url = "必须是 http(s):// 开头的 URL";
+    if (form.portalUrl.trim() && !URL_PATTERN.test(form.portalUrl.trim())) {
+      errors.portalUrl = "必须是 http(s):// 开头的 URL";
     }
-    messageApi.success(editing ? "站点已更新" : "站点已添加");
-    setCreating(false);
-    setEditing(null);
-    await load();
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  }
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    if (!validateForm()) return;
+    setSaving(true);
+    try {
+      const url = editing ? `/api/sites/${editing.id}` : "/api/sites";
+      const res = await fetch(url, {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          type: Number(form.type),
+          url: form.url.trim(),
+          portalUrl: form.portalUrl.trim() || undefined,
+          remark: form.remark.trim() || undefined,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error(body.error ?? "保存失败");
+        return;
+      }
+      toast.success(editing ? "站点已更新" : "站点已添加");
+      setFormOpen(false);
+      setEditing(null);
+      await load();
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleDelete(site: Site) {
     const res = await fetch(`/api/sites/${site.id}`, { method: "DELETE" });
     if (!res.ok) {
-      messageApi.error("删除失败");
+      toast.error("删除失败");
       return;
     }
-    messageApi.success("站点已删除");
+    toast.success("站点已删除");
     await load();
   }
 
@@ -178,13 +218,13 @@ export default function Sites() {
         error?: string;
       };
       if (!res.ok) {
-        messageApi.error(body.error ?? "测活失败");
+        toast.error(body.error ?? "测活失败");
         return;
       }
       if (body.ok) {
-        messageApi.success(`${site.name}：可用（${body.latencyMs}ms）`);
+        toast.success(`${site.name}：可用（${body.latencyMs}ms）`);
       } else {
-        messageApi.warning(`${site.name}：失效（${body.reason ?? "未知原因"}）`);
+        toast.warning(`${site.name}：失效（${body.reason ?? "未知原因"}）`);
       }
       await load();
     } finally {
@@ -203,11 +243,11 @@ export default function Sites() {
         error?: string;
       };
       if (!res.ok) {
-        messageApi.error(body.error ?? "全部测活失败");
+        toast.error(body.error ?? "全部测活失败");
         return;
       }
       const failed = (body.results ?? []).filter((r) => !r.ok);
-      messageApi.success(
+      toast.success(
         `已测活 ${body.checked} 个站点，${(body.results ?? []).length - failed.length} 个可用` +
           (failed.length ? `，${failed.length} 个失效` : ""),
       );
@@ -244,9 +284,7 @@ export default function Sites() {
   /** 编辑预览条目（名称/类型/接口地址均可改后再入库） */
   function updatePreviewEntry(index: number, patch: Partial<ParsedSiteEntry>) {
     setPreviewSites((prev) =>
-      prev
-        ? prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry))
-        : prev,
+      prev ? prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) : prev,
     );
   }
 
@@ -286,11 +324,7 @@ export default function Sites() {
       setPreviewVia(body.via ?? null);
       // 默认勾选所有非重复条目
       setSelectedImports(
-        new Set(
-          (body.sites ?? [])
-            .map((s, i) => (s.existing ? -1 : i))
-            .filter((i) => i >= 0),
-        ),
+        new Set((body.sites ?? []).map((s, i) => (s.existing ? -1 : i)).filter((i) => i >= 0)),
       );
     } finally {
       setParsing(false);
@@ -301,7 +335,7 @@ export default function Sites() {
   async function handleImport() {
     const selected = previewSites?.filter((_, i) => selectedImports.has(i)) ?? [];
     if (selected.length === 0) {
-      messageApi.warning("请至少选择一个要导入的站点");
+      toast.warning("请至少选择一个要导入的站点");
       return;
     }
     setImporting(true);
@@ -318,12 +352,12 @@ export default function Sites() {
         error?: string;
       };
       if (!res.ok) {
-        messageApi.error(body.error ?? "导入失败");
+        toast.error(body.error ?? "导入失败");
         return;
       }
       const okCount = (body.checkResults ?? []).filter((r) => r.ok === true).length;
       const failCount = (body.checkResults ?? []).filter((r) => r.ok === false).length;
-      messageApi.success(
+      toast.success(
         `已导入 ${body.imported} 个站点；测活 ${okCount} 个可用` +
           (failCount ? `、${failCount} 个失效` : "") +
           (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : ""),
@@ -336,360 +370,410 @@ export default function Sites() {
     }
   }
 
-  const columns: ColumnsType<Site> = [
-    { title: "名称", dataIndex: "name", width: 180 },
-    {
-      title: "类型",
-      dataIndex: "type",
-      width: 110,
-      render: (t: SiteType) => (
-        <Tag color={TYPE_COLORS[t]}>
-          {t} · {SITE_TYPE_LABELS[t]}
-        </Tag>
-      ),
-    },
-    { title: "接口地址", dataIndex: "url", ellipsis: true },
-    {
-      title: "官网地址",
-      dataIndex: "portalUrl",
-      width: 150,
-      ellipsis: true,
-      render: (v: string | null) =>
-        v ? (
-          <a href={v} target="_blank" rel="noreferrer">
-            {v.replace(/^https?:\/\//, "")}
-          </a>
-        ) : (
-          "-"
-        ),
-    },
-    {
-      title: "最近测活",
-      dataIndex: "lastCheck",
-      width: 100,
-      render: (v: LastCheckInfo | null) => {
-        if (!v) return <Text type="secondary">从未测过</Text>;
-        return <Text type="secondary" style={{ fontSize: 12 }}>{v.latencyMs !== null ? `${v.latencyMs}ms` : "-"}</Text>;
-      },
-    },
-    {
-      title: "健康",
-      dataIndex: "healthStatus",
-      width: 80,
-      render: (h: string, record) => {
-        const meta = HEALTH_LABELS[h] ?? HEALTH_LABELS.unknown!;
-        return (
-          <Tag
-            color={meta.color}
-            style={{ cursor: "pointer" }}
-            onClick={() => void openRecords(record)}
-          >
-            {meta.label}
-          </Tag>
-        );
-      },
-    },
-    {
-      title: "备注",
-      dataIndex: "remark",
-      width: 160,
-      ellipsis: true,
-      render: (v: string | null) => v ?? "-",
-    },
-    {
-      title: "操作",
-      width: 180,
-      render: (_, record) => (
-        <Space size={0}>
-          <Button
-            size="small"
-            type="link"
-            loading={checkingId === record.id}
-            onClick={() => void handleCheck(record)}
-          >
-            测活
-          </Button>
-          <Button size="small" type="link" onClick={() => void openRecords(record)}>
-            记录
-          </Button>
-          <Button size="small" type="link" onClick={() => openEdit(record)}>
-            编辑
-          </Button>
-          <Popconfirm
-            title="确认删除该站点？"
-            onConfirm={() => void handleDelete(record)}
-          >
-            <Button size="small" type="link" danger>
-              删除
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
-
   return (
-    <Card
-      title="站点管理"
-      extra={
-        <Space>
+    <Card>
+      <CardHeader>
+        <CardTitle>站点管理</CardTitle>
+        <div className="flex flex-wrap gap-2">
           <Button
+            variant="ghost"
             onClick={() => {
               resetImport();
               setImportOpen(true);
             }}
           >
+            <Download />
             导入
           </Button>
-          <Button loading={checkingAll} onClick={() => void handleCheckAll()}>
+          <Button variant="secondary" disabled={checkingAll} onClick={() => void handleCheckAll()}>
+            <Zap />
             全部测活
           </Button>
-          <Button type="primary" onClick={openCreate}>
+          <Button onClick={openCreate}>
+            <Plus />
             添加站点
           </Button>
-        </Space>
-      }
-    >
-      {contextHolder}
-      <Space wrap style={{ marginBottom: 16 }}>
-        <Input.Search
-          allowClear
-          placeholder="按名称搜索"
-          style={{ width: 220 }}
-          onSearch={setSearch}
-        />
-        <Select
-          allowClear
-          placeholder="类型"
-          style={{ width: 150 }}
-          options={TYPE_OPTIONS}
-          value={typeFilter}
-          onChange={setTypeFilter}
-        />
-        <Select
-          allowClear
-          placeholder="健康"
-          style={{ width: 120 }}
-          options={HEALTH_STATUSES.map((h) => ({
-            value: h,
-            label: HEALTH_LABELS[h]!.label,
-          }))}
-          value={healthFilter}
-          onChange={setHealthFilter}
-        />
-      </Space>
-      <Table
-        rowKey="id"
-        columns={columns}
-        dataSource={items}
-        loading={loading}
-        pagination={{ hideOnSinglePage: true, showTotal: (n) => `共 ${n} 个站点` }}
-      />
-      <Modal
-        title={editing ? "编辑站点" : "添加站点"}
-        open={creating || editing !== null}
-        onOk={() => void handleSave()}
-        onCancel={() => {
-          setCreating(false);
-          setEditing(null);
-        }}
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name="name"
-            label="名称"
-            rules={[{ required: true, message: "请输入站点名称" }]}
-          >
-            <Input placeholder="如：示例采集站" maxLength={100} />
-          </Form.Item>
-          <Form.Item name="type" label="类型" rules={[{ required: true }]}>
-            <Select options={TYPE_OPTIONS} />
-          </Form.Item>
-          <Form.Item
-            name="url"
-            label="接口地址"
-            rules={[
-              { required: true, message: "请输入接口地址" },
-              {
-                pattern: /^https?:\/\/.+/i,
-                message: "必须是 http(s):// 开头的 URL",
-              },
-            ]}
-          >
-            <Input placeholder="https://example.com/api.php/provide/vod" />
-          </Form.Item>
-          <Form.Item
-            name="portalUrl"
-            label="官网地址"
-            rules={[
-              {
-                pattern: /^https?:\/\/.+/i,
-                message: "必须是 http(s):// 开头的 URL",
-              },
-            ]}
-          >
-            <Input placeholder="选填；如 https://example.com" />
-          </Form.Item>
-          <Form.Item name="remark" label="备注">
-            <Input.TextArea placeholder="选填" maxLength={500} rows={2} />
-          </Form.Item>
-        </Form>
-      </Modal>
-      <Modal
-        title={recordsFor ? `测活记录：${recordsFor.name}` : "测活记录"}
-        open={recordsFor !== null}
-        onCancel={() => setRecordsFor(null)}
-        footer={null}
-        width={560}
-      >        <Table
-          rowKey="id"
-          size="small"
-          loading={recordsLoading}
-          dataSource={records}
-          pagination={{ pageSize: 8, hideOnSinglePage: true }}
-          columns={[
-            {
-              title: "时间",
-              dataIndex: "checkedAt",
-              render: (v: string) => new Date(v).toLocaleString("zh-CN"),
-            },
-            {
-              title: "结果",
-              dataIndex: "ok",
-              width: 70,
-              render: (ok: boolean) =>
-                ok ? <Tag color="green">可用</Tag> : <Tag color="red">失效</Tag>,
-            },
-            {
-              title: "延迟",
-              dataIndex: "latencyMs",
-              width: 90,
-              render: (v: number | null) => (v === null ? "-" : `${v}ms`),
-            },
-            {
-              title: "原因",
-              dataIndex: "reason",
-              ellipsis: true,
-              render: (v: string | null) => v ?? "-",
-            },
-          ]}
-        />
-      </Modal>
-      <Modal
-        title="从配置导入站点"
-        open={importOpen}
-        onCancel={() => setImportOpen(false)}
-        footer={
-          previewSites && previewSites.length > 0 ? (
-            <Space>
-              <Button onClick={() => setImportOpen(false)}>取消</Button>
-              <Button
-                type="primary"
-                loading={importing}
-                disabled={selectedImports.size === 0}
-                onClick={() => void handleImport()}
-              >
+        </div>
+      </CardHeader>
+      <CardContent>
+        {/* 筛选区 */}
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Input
+            placeholder="按名称搜索"
+            className="w-56"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <SelectTrigger className="w-44" aria-label="类型筛选">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部类型</SelectItem>
+              {TYPE_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={healthFilter} onValueChange={setHealthFilter}>
+            <SelectTrigger className="w-32" aria-label="健康筛选">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部健康</SelectItem>
+              {HEALTH_STATUSES.map((h) => (
+                <SelectItem key={h} value={h}>
+                  {HEALTH_LABELS[h]!.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {loading ? (
+          <Spinner />
+        ) : items.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">还没有站点——点右上角「添加站点」</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>名称</TableHead>
+                <TableHead>类型</TableHead>
+                <TableHead>接口地址</TableHead>
+                <TableHead>官网地址</TableHead>
+                <TableHead>最近测活</TableHead>
+                <TableHead>健康</TableHead>
+                <TableHead>备注</TableHead>
+                <TableHead>操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((site) => {
+                const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
+                return (
+                  <TableRow key={site.id}>
+                    <TableCell className="max-w-44 truncate font-medium">{site.name}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline">
+                        {site.type} · {SITE_TYPE_LABELS[site.type]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
+                      {site.url}
+                    </TableCell>
+                    <TableCell className="max-w-40 truncate">
+                      {site.portalUrl ? (
+                        <a
+                          href={site.portalUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-foreground underline underline-offset-4 hover:text-primary"
+                        >
+                          {site.portalUrl.replace(/^https?:\/\//, "")}
+                        </a>
+                      ) : (
+                        <span className="text-subtle">-</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="tabular-nums text-xs text-muted-foreground">
+                      {site.lastCheck
+                        ? site.lastCheck.latencyMs !== null
+                          ? `${site.lastCheck.latencyMs}ms`
+                          : "-"
+                        : "从未测过"}
+                    </TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        onClick={() => void openRecords(site)}
+                        title="查看测活记录"
+                      >
+                        <Badge variant={health.variant}>{health.label}</Badge>
+                      </button>
+                    </TableCell>
+                    <TableCell className="max-w-40 truncate text-muted-foreground">
+                      {site.remark ?? "-"}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex gap-0.5">
+                        <Button variant="link" size="sm" disabled={checkingId === site.id} onClick={() => void handleCheck(site)}>
+                          测活
+                        </Button>
+                        <Button variant="link" size="sm" onClick={() => void openRecords(site)}>
+                          记录
+                        </Button>
+                        <Button variant="link" size="sm" onClick={() => openEdit(site)}>
+                          编辑
+                        </Button>
+                        <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
+                          删除
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个站点</p>}
+      </CardContent>
+
+      {/* 新增 / 编辑弹窗 */}
+      <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editing ? "编辑站点" : "添加站点"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSave} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="site-name">名称</Label>
+              <Input
+                id="site-name"
+                placeholder="如：示例采集站"
+                maxLength={100}
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+              {formErrors.name && <p className="text-xs text-danger">{formErrors.name}</p>}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="site-type">类型</Label>
+              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+                <SelectTrigger id="site-type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TYPE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="site-url">接口地址</Label>
+              <Input
+                id="site-url"
+                placeholder="https://example.com/api.php/provide/vod"
+                value={form.url}
+                onChange={(e) => setForm({ ...form, url: e.target.value })}
+              />
+              {formErrors.url && <p className="text-xs text-danger">{formErrors.url}</p>}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="site-portal">官网地址</Label>
+              <Input
+                id="site-portal"
+                placeholder="选填；如 https://example.com"
+                value={form.portalUrl}
+                onChange={(e) => setForm({ ...form, portalUrl: e.target.value })}
+              />
+              {formErrors.portalUrl && <p className="text-xs text-danger">{formErrors.portalUrl}</p>}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="site-remark">备注</Label>
+              <Textarea
+                id="site-remark"
+                placeholder="选填"
+                rows={2}
+                maxLength={500}
+                value={form.remark}
+                onChange={(e) => setForm({ ...form, remark: e.target.value })}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" disabled={saving}>
+                确定
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 删除确认 */}
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除该站点？</AlertDialogTitle>
+            <AlertDialogDescription>
+              删除后{deleteTarget ? `「${deleteTarget.name}」` : ""}的测活记录一并清除，且从所有方案成员中移除。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 测活记录 */}
+      <Dialog open={recordsFor !== null} onOpenChange={(open) => !open && setRecordsFor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{recordsFor ? `测活记录：${recordsFor.name}` : "测活记录"}</DialogTitle>
+          </DialogHeader>
+          {recordsLoading ? (
+            <Spinner />
+          ) : records.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">还没有测活记录</p>
+          ) : (
+            <div className="max-h-96 overflow-y-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>时间</TableHead>
+                    <TableHead>结果</TableHead>
+                    <TableHead>延迟</TableHead>
+                    <TableHead>原因</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {records.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {new Date(r.checkedAt).toLocaleString("zh-CN")}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={r.ok ? "ok" : "danger"}>{r.ok ? "可用" : "失效"}</Badge>
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {r.latencyMs === null ? "-" : `${r.latencyMs}ms`}
+                      </TableCell>
+                      <TableCell className="max-w-48 truncate text-muted-foreground">
+                        {r.reason ?? "-"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 配置导入 */}
+      <Dialog open={importOpen} onOpenChange={(open) => !open && setImportOpen(false)}>
+        <DialogContent className="w-[min(92vw,40rem)]">
+          <DialogHeader>
+            <DialogTitle>从配置导入站点</DialogTitle>
+          </DialogHeader>
+          <div className="flex gap-2">
+            <Input
+              placeholder="粘贴 TVBox 配置地址（https://…/config.json）"
+              value={importUrl}
+              onChange={(e) => setImportUrl(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void handleParse()}
+            />
+            <Button disabled={parsing} onClick={() => void handleParse()}>
+              解析
+            </Button>
+          </div>
+          {importError && (
+            <Alert variant="danger">
+              <CircleAlert />
+              <AlertDescription>{importError}</AlertDescription>
+            </Alert>
+          )}
+          {previewVia && previewVia !== "直连" && (
+            <Alert variant="info">
+              <Info />
+              <AlertDescription>直连失败，已通过 {previewVia} 抓取</AlertDescription>
+            </Alert>
+          )}
+          {parsing && <Spinner text="正在抓取并解析配置…" />}
+          {previewWarnings.length > 0 && (
+            <Alert variant="warning">
+              <TriangleAlert />
+              <div>
+                <AlertTitle>部分条目已跳过</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc pl-4">
+                    {previewWarnings.map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </div>
+            </Alert>
+          )}
+          {previewSites && previewSites.length === 0 && (
+            <Alert variant="info">
+              <Info />
+              <AlertDescription>配置中没有可导入的站点</AlertDescription>
+            </Alert>
+          )}
+          {previewSites && previewSites.length > 0 && (
+            <div className="max-h-80 overflow-y-auto">
+              <div className="flex flex-col gap-2">
+                {previewSites.map((s, index) => (
+                  <div key={index} className="rounded-base border border-border p-2.5">
+                    <div className="flex gap-2">
+                      <Checkbox
+                        checked={selectedImports.has(index)}
+                        disabled={s.existing}
+                        onCheckedChange={(checked) => toggleSelected(index, checked === true)}
+                        aria-label={`选择 ${s.name}`}
+                      />
+                      <Input
+                        value={s.name}
+                        onChange={(e) => updatePreviewEntry(index, { name: e.target.value })}
+                        placeholder="站点名称"
+                        className="flex-1"
+                        maxLength={100}
+                      />
+                      <Select
+                        value={String(s.type)}
+                        onValueChange={(t) => updatePreviewEntry(index, { type: Number(t) as SiteType })}
+                      >
+                        <SelectTrigger className="w-40" aria-label="导入类型">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {TYPE_OPTIONS.map((o) => (
+                            <SelectItem key={o.value} value={o.value}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Input
+                      value={s.api}
+                      onChange={(e) => updatePreviewEntry(index, { api: e.target.value })}
+                      placeholder="接口地址"
+                      className="mt-2"
+                    />
+                    {s.existing && (
+                      <Badge variant="warning" className="mt-2">
+                        库内已有相同接口地址，不可重复导入
+                      </Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {previewSites && previewSites.length > 0 && (
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setImportOpen(false)}>
+                取消
+              </Button>
+              <Button disabled={importing || selectedImports.size === 0} onClick={() => void handleImport()}>
                 导入所选（{selectedImports.size}）
               </Button>
-            </Space>
-          ) : null
-        }
-        width={640}
-      >
-        <Space.Compact style={{ width: "100%", marginBottom: 16 }}>
-          <Input
-            placeholder="粘贴 TVBox 配置地址（https://…/config.json）"
-            value={importUrl}
-            onChange={(e) => setImportUrl(e.target.value)}
-            onPressEnter={() => void handleParse()}
-          />
-          <Button type="primary" loading={parsing} onClick={() => void handleParse()}>
-            解析
-          </Button>
-        </Space.Compact>
-        {importError && (
-          <Alert type="error" showIcon message={importError} style={{ marginBottom: 16 }} />
-        )}
-        {previewVia && previewVia !== "直连" && (
-          <Alert
-            type="info"
-            showIcon
-            message={`直连失败，已通过 ${previewVia} 抓取`}
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        {parsing && (
-          <div style={{ textAlign: "center", padding: 24 }}>
-            <Spin tip="正在抓取并解析配置…" />
-          </div>
-        )}
-        {previewWarnings.length > 0 && (
-          <Alert
-            type="warning"
-            showIcon
-            message="部分条目已跳过"
-            description={
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {previewWarnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            }
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        {previewSites && previewSites.length === 0 && (
-          <Alert type="info" message="配置中没有可导入的站点" style={{ marginBottom: 16 }} />
-        )}
-        {previewSites && previewSites.length > 0 && (
-          <div style={{ maxHeight: 420, overflow: "auto" }}>
-            {previewSites.map((s, index) => (
-              <div
-                key={index}
-                style={{
-                  border: "1px solid #f0f0f0",
-                  borderRadius: 8,
-                  padding: 10,
-                  marginBottom: 8,
-                }}
-              >
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <Checkbox
-                    checked={selectedImports.has(index)}
-                    disabled={s.existing}
-                    onChange={(e) => toggleSelected(index, e.target.checked)}
-                  />
-                  <Input
-                    value={s.name}
-                    onChange={(e) => updatePreviewEntry(index, { name: e.target.value })}
-                    placeholder="站点名称"
-                    style={{ flex: 1 }}
-                    maxLength={100}
-                  />
-                  <Select
-                    value={s.type}
-                    options={TYPE_OPTIONS}
-                    style={{ width: 140 }}
-                    onChange={(t) => updatePreviewEntry(index, { type: t })}
-                  />
-                </div>
-                <Input
-                  value={s.api}
-                  onChange={(e) => updatePreviewEntry(index, { api: e.target.value })}
-                  placeholder="接口地址"
-                  style={{ marginTop: 8 }}
-                />
-                {s.existing && (
-                  <Tag color="orange" style={{ marginTop: 8 }}>
-                    库内已有相同接口地址，不可重复导入
-                  </Tag>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Modal>
+            </DialogFooter>
+          )}
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

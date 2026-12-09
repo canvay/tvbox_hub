@@ -23,7 +23,7 @@ test("版本旅程：入方案成员→生成版本→移出成员→回滚→�
   await login(page);
 
   // 添加站点并加入默认方案
-  await page.getByRole("menuitem", { name: "站点管理" }).click();
+  await page.getByRole("link", { name: "站点管理" }).click();
   await page.getByRole("button", { name: "添加站点" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page
@@ -47,7 +47,7 @@ test("版本旅程：入方案成员→生成版本→移出成员→回滚→�
   });
 
   // 生成版本
-  await page.getByRole("menuitem", { name: "配置版本" }).click();
+  await page.getByRole("link", { name: "配置版本" }).click();
   await page.getByRole("button", { name: "生成版本" }).click();
   await expect(
     page.getByRole("row", { name: /#\d+/ }).first(),
@@ -63,7 +63,7 @@ test("版本旅程：入方案成员→生成版本→移出成员→回滚→�
   });
 
   // 回滚到最新快照（数据行第一行；表头行也是 role=row，需排除）
-  await page.getByRole("menuitem", { name: "配置版本" }).click();
+  await page.getByRole("link", { name: "配置版本" }).click();
   await page.getByRole("row", { name: /#\d+/ }).first().getByRole("button", { name: "回滚" }).click();
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByText(/已回滚/)).toBeVisible();
@@ -75,7 +75,7 @@ test("版本旅程：入方案成员→生成版本→移出成员→回滚→�
   expect(cfg.sites.some((s) => s.name === SITE_NAME)).toBe(true);
 
   // 查看手动快照（列表倒序：第一行是回滚自动快照；第二行才是）内容包含站点名
-  await page.getByRole("menuitem", { name: "配置版本" }).click();
+  await page.getByRole("link", { name: "配置版本" }).click();
   await page.getByRole("row", { name: /#\d+/ }).nth(1).getByRole("button", { name: "查看" }).click();
   const json = await page.getByTestId("version-json").innerText();
   expect(json).toContain(SITE_NAME);

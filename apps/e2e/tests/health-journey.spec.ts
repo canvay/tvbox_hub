@@ -9,7 +9,7 @@ async function gotoSitesPage(page: import("@playwright/test").Page) {
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
-  await page.getByRole("menuitem", { name: "站点管理" }).click();
+  await page.getByRole("link", { name: "站点管理" }).click();
   await expect(page.getByRole("button", { name: "添加站点" })).toBeVisible();
 }
 

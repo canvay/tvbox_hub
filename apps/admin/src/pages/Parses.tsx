@@ -1,49 +1,62 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  Button,
-  Card,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Switch,
-  Table,
-  Tag,
-  message,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { Plus } from "lucide-react";
 import type { Parse, ParseType } from "@tvbox-hub/shared";
 import { PARSE_TYPES, PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
-
-const TYPE_COLORS: Record<ParseType, string> = {
-  0: "blue",
-  1: "cyan",
-  2: "purple",
-  3: "orange",
-  4: "geekblue",
-};
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Spinner } from "@/components/ui/spinner";
 
 const TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
-  value: t,
+  value: String(t),
   label: `${t} · ${PARSE_TYPE_LABELS[t]}`,
 }));
 
-interface ParseFormValues {
+interface ParseFormState {
   name: string;
-  type: ParseType;
+  type: string;
   url: string;
 }
 
-/** 解析器管理：启用的解析器进入 repo.json 的 parses 输出 */
+const EMPTY_FORM: ParseFormState = { name: "", type: "0", url: "" };
+
+/** 解析器管理：加入方案的解析器进入 repo.json 的 parses 输出 */
 export default function Parses() {
   const [items, setItems] = useState<Parse[]>([]);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState<Parse | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [form] = Form.useForm<ParseFormValues>();
-  const [messageApi, contextHolder] = message.useMessage();
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<ParseFormState>(EMPTY_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Parse | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -53,11 +66,11 @@ export default function Parses() {
       const body = (await res.json()) as { items: Parse[] };
       setItems(body.items);
     } catch (err) {
-      messageApi.error(err instanceof Error ? err.message : "加载解析器列表失败");
+      toast.error(err instanceof Error ? err.message : "加载解析器列表失败");
     } finally {
       setLoading(false);
     }
-  }, [messageApi]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -65,31 +78,41 @@ export default function Parses() {
 
   function openCreate() {
     setEditing(null);
-    setCreating(true);
-    form.setFieldsValue({ type: 0, name: "", url: "" });
+    setForm(EMPTY_FORM);
+    setFormError(null);
+    setFormOpen(true);
   }
 
   function openEdit(parse: Parse) {
     setEditing(parse);
-    setCreating(false);
-    form.setFieldsValue({ name: parse.name, type: parse.type, url: parse.url });
+    setForm({ name: parse.name, type: String(parse.type), url: parse.url });
+    setFormError(null);
+    setFormOpen(true);
   }
 
-  async function handleSave() {
-    const values = await form.validateFields();
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    if (!form.name.trim()) {
+      setFormError("请输入解析器名称");
+      return;
+    }
+    if (!form.url.trim()) {
+      setFormError("请输入解析地址");
+      return;
+    }
     const url = editing ? `/api/parses/${editing.id}` : "/api/parses";
     const res = await fetch(url, {
       method: editing ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values),
+      body: JSON.stringify({ name: form.name.trim(), type: Number(form.type), url: form.url.trim() }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      messageApi.error(body.error ?? "保存失败");
+      setFormError(body.error ?? "保存失败");
       return;
     }
-    messageApi.success(editing ? "解析器已更新" : "解析器已添加");
-    setCreating(false);
+    toast.success(editing ? "解析器已更新" : "解析器已添加");
+    setFormOpen(false);
     setEditing(null);
     await load();
   }
@@ -97,83 +120,137 @@ export default function Parses() {
   async function handleDelete(parse: Parse) {
     const res = await fetch(`/api/parses/${parse.id}`, { method: "DELETE" });
     if (!res.ok) {
-      messageApi.error("删除失败");
+      toast.error("删除失败");
       return;
     }
-    messageApi.success("解析器已删除");
+    toast.success("解析器已删除");
     await load();
   }
 
-  const columns: ColumnsType<Parse> = [
-    { title: "名称", dataIndex: "name", width: 200 },
-    {
-      title: "类型",
-      dataIndex: "type",
-      width: 160,
-      render: (t: ParseType) => (
-        <Tag color={TYPE_COLORS[t]}>
-          {t} · {PARSE_TYPE_LABELS[t]}
-        </Tag>
-      ),
-    },
-    { title: "解析地址", dataIndex: "url", ellipsis: true },
-    {
-      title: "操作",
-      width: 130,
-      render: (_, record) => (
-        <Space>
-          <Button size="small" type="link" onClick={() => openEdit(record)}>
-            编辑
-          </Button>
-          <Popconfirm title="确认删除该解析器？" onConfirm={() => void handleDelete(record)}>
-            <Button size="small" type="link" danger>
-              删除
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
-
   return (
-    <Card
-      title="解析器"
-      extra={
-        <Button type="primary" onClick={openCreate}>
+    <Card>
+      <CardHeader>
+        <CardTitle>解析器</CardTitle>
+        <Button onClick={openCreate}>
+          <Plus />
           添加解析器
         </Button>
-      }
-    >
-      {contextHolder}
-      <Table
-        rowKey="id"
-        columns={columns}
-        dataSource={items}
-        loading={loading}
-        pagination={{ hideOnSinglePage: true, showTotal: (n) => `共 ${n} 个解析器` }}
-      />
-      <Modal
-        title={editing ? "编辑解析器" : "添加解析器"}
-        open={creating || editing !== null}
-        onOk={() => void handleSave()}
-        onCancel={() => {
-          setCreating(false);
-          setEditing(null);
-        }}
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: "请输入解析器名称" }]}>
-            <Input placeholder="如：Json并发" maxLength={50} />
-          </Form.Item>
-          <Form.Item name="type" label="类型" rules={[{ required: true }]}>
-            <Select options={TYPE_OPTIONS} />
-          </Form.Item>
-          <Form.Item name="url" label="解析地址" rules={[{ required: true, message: "请输入解析地址" }]}>
-            <Input placeholder="http(s) 地址；聚合解析可填 Serial / Demo" maxLength={200} />
-          </Form.Item>
-        </Form>
-      </Modal>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <Spinner />
+        ) : items.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            还没有解析器——点右上角「添加解析器」
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>名称</TableHead>
+                <TableHead>类型</TableHead>
+                <TableHead>解析地址</TableHead>
+                <TableHead>操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((parse) => (
+                <TableRow key={parse.id}>
+                  <TableCell className="font-medium">{parse.name}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline">
+                      {parse.type} · {PARSE_TYPE_LABELS[parse.type]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
+                    {parse.url}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-0.5">
+                      <Button variant="link" size="sm" onClick={() => openEdit(parse)}>
+                        编辑
+                      </Button>
+                      <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(parse)}>
+                        删除
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个解析器</p>}
+      </CardContent>
+
+      {/* 新增 / 编辑弹窗 */}
+      <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editing ? "编辑解析器" : "添加解析器"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSave} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="parse-name">名称</Label>
+              <Input
+                id="parse-name"
+                placeholder="如：Json并发"
+                maxLength={50}
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="parse-type">类型</Label>
+              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+                <SelectTrigger id="parse-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TYPE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="parse-url">解析地址</Label>
+              <Input
+                id="parse-url"
+                placeholder="http(s) 地址；聚合解析可填 Serial / Demo"
+                maxLength={200}
+                value={form.url}
+                onChange={(e) => setForm({ ...form, url: e.target.value })}
+              />
+              {formError && <p className="text-xs text-danger">{formError}</p>}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit">确定</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 删除确认 */}
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除该解析器？</AlertDialogTitle>
+            <AlertDialogDescription>
+              删除后{deleteTarget ? `「${deleteTarget.name}」` : ""}将从所有方案成员中移除。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

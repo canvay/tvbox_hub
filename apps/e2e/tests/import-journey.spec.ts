@@ -10,7 +10,7 @@ test("导入旅程：解析配置、勾选导入、站点自动测活", async ({
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("menuitem", { name: "站点管理" }).click();
+  await page.getByRole("link", { name: "站点管理" }).click();
   // antd 两字按钮自动插空格（「导 入」），用正则匹配
   await page.getByRole("button", { name: /导\s*入/ }).click();
 

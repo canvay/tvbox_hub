@@ -10,13 +10,13 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("menuitem", { name: "直播源" }).click();
+  await page.getByRole("link", { name: "直播源" }).click();
 
   // 添加分组（断言限定左侧列表，避免与右侧卡片标题 strict mode 冲突）
   await page.getByRole("button", { name: "添加分组" }).click();
   await page.getByLabel("分组名称").fill("e2e直播组");
   await page.getByRole("button", { name: /确\s*定/ }).click();
-  const groupItem = page.locator(".ant-list-item", { hasText: "e2e直播组" });
+  const groupItem = page.locator("li", { hasText: "e2e直播组" });
   await expect(groupItem).toBeVisible();
 
   // 添加频道
@@ -26,7 +26,7 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
     .getByLabel(/播放地址/)
     .fill("http://localhost:3198/live-a.m3u8");
   await page.getByRole("button", { name: /确\s*定/ }).click();
-  const channelItem = page.locator(".ant-list-item", { hasText: "e2e频道甲" });
+  const channelItem = page.locator("li", { hasText: "e2e频道甲" });
   await expect(channelItem).toBeVisible();
 
   // 频道入池不入方案 → live.txt 先不含
@@ -84,9 +84,9 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
   await expect(page.getByText(/导入完成：新建 1 个分组/)).toBeVisible();
 
   // 新分组与频道可选中查看
-  const importedGroupItem = page.locator(".ant-list-item", { hasText: "e2e导入直播组" });
+  const importedGroupItem = page.locator("li", { hasText: "e2e导入直播组" });
   await importedGroupItem.click();
-  const importedChannelItem = page.locator(".ant-list-item", { hasText: "e2e导入频道" });
+  const importedChannelItem = page.locator("li", { hasText: "e2e导入频道" });
   await expect(importedChannelItem).toBeVisible();
 
   // 导出 TXT 包含全部内容（与方案成员无关，备份用途）

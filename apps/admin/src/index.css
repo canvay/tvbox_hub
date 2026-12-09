@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/*
+ * 主题：候选 A「锌灰极简」—— 纯中性灰阶、零彩度，主按钮近黑。
+ * 只做浅色（票 18 决定）；CSS 变量结构对齐 shadcn 惯例，
+ * 将来加深色只需在 @media (prefers-color-scheme: dark) 里重定义这组变量。
+ */
+:root {
+  --background: #fafafa;
+  --surface: #ffffff;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --foreground: #18181b;
+  --subtle-foreground: #a1a1aa;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --accent: #f0f0f2;
+  --accent-foreground: #18181b;
+  --ok: #15803d;
+  --ok-soft: #e7f6ec;
+  --danger: #b91c1c;
+  --danger-soft: #fdecec;
+  --warning-soft: #fdf3e0;
+  --warning: #92700c;
+  --ring: #a1a1aa;
+  --radius: 0.25rem;
+}
+
+/* 把变量映射进 Tailwind v4 的工具色板 */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-foreground: var(--foreground);
+  --color-subtle: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-ring: var(--ring);
+  --radius-base: var(--radius);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family:
+      system-ui,
+      "Segoe UI",
+      "PingFang SC",
+      "Microsoft YaHei",
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-size: 14px;
+  }
+  /* 数字列对齐（延迟毫秒等） */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
