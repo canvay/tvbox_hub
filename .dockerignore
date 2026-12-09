@@ -1,0 +1,23 @@
+# 依赖与构建产物在镜像内重新安装/构建
+node_modules
+**/node_modules
+**/dist
+apps/e2e/playwright-report
+apps/e2e/test-results
+
+# 本地数据、密钥与仓库元数据
+data
+*.db
+*.db-journal
+*.sqlite
+.env
+.env.local
+.env.*
+!.env.example
+.git
+.gitignore
+.scratch
+
+# 编辑器与系统
+.DS_Store
+Thumbs.db

@@ -49,6 +49,10 @@ if (!process.env.SESSION_SECRET) {
 
 const SESSION_TTL_HOURS = Number(process.env.SESSION_TTL_HOURS ?? 168);
 
+// 后台构建产物：单镜像部署时由服务端托管（ADMIN_DIST 可覆盖；
+// 相对路径按仓库根解析）。本地开发通常由 Vite 提供，目录不存在时自动跳过。
+const staticDir = resolve(repoRoot, process.env.ADMIN_DIST ?? join("apps", "admin", "dist"));
+
 const app = createApp({
   db: appDb,
   auth: {
@@ -57,6 +61,7 @@ const app = createApp({
     secret: SESSION_SECRET,
     ttlHours: SESSION_TTL_HOURS,
   },
+  staticDir,
 });
 
 serve({ fetch: app.fetch, port }, (info) => {

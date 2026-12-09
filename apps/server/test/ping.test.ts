@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb } from "../src/db/index.js";
@@ -18,6 +21,23 @@ describe("测试 seam：Hono app 内存请求", () => {
     const app = createApp();
     const res = await app.request("/api/nothing");
     expect(res.status).toBe(404);
+  });
+
+  it("提供 staticDir 时托管后台产物，API 路由不受影响", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tvbox-admin-"));
+    try {
+      writeFileSync(join(dir, "index.html"), "<html><body>TVBox Hub Admin</body></html>");
+      const app = createApp({ staticDir: dir });
+
+      const page = await app.request("/");
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain("TVBox Hub Admin");
+
+      // API 优先于静态资源
+      expect((await app.request("/api/ping")).status).toBe(200);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

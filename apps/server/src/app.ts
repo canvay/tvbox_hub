@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { existsSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { type PingResponse } from "@tvbox-hub/shared";
 import {
@@ -31,6 +33,8 @@ export interface CreateAppOptions {
   db?: AppDatabase;
   /** 注入 fetch（测活上游请求；测试用 stub 替代） */
   fetchFn?: typeof fetch;
+  /** 后台构建产物目录（生产/单镜像部署时托管；未提供或不存在则不挂静态路由） */
+  staticDir?: string;
 }
 
 /**
@@ -148,6 +152,12 @@ export function createApp(options: CreateAppOptions = {}) {
       const liveTxtUrl = new URL(`/api/config/p/${slug}.txt`, c.req.url).href;
       return c.json(await renderRepoConfig(db, { profileId: profile.id, liveTxtUrl }));
     });
+  }
+
+  // 单镜像部署：同一服务端托管后台静态产物（开发时后台由 Vite 提供）
+  // 目录不存在时跳过，避免本地未构建 admin 时报根路径错
+  if (options.staticDir && existsSync(options.staticDir)) {
+    app.use("/*", serveStatic({ root: options.staticDir }));
   }
 
   return app;
