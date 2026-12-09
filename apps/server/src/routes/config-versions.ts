@@ -5,6 +5,9 @@ import type { AppDatabase } from "../db/index.js";
 import { configVersions, sites } from "../db/schema.js";
 import { getDefaultMembers, setDefaultMembers } from "../profiles/membership.js";
 
+/** 版本上限（票 17）：只保留最近 10 个，最旧的自动挤出 */
+export const VERSION_LIMIT = 10;
+
 /**
  * 配置版本管理路由（挂载在 /api/config-versions/*，受登录保护）。
  * 版本仅作用于默认方案：快照 = 默认方案成员站点集合 + 生成的配置存档；
@@ -34,6 +37,23 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
     return { config, memberIds: members.siteIds };
   }
 
+  /** 裁剪到上限：按 id 倒序保留最新的 10 个，其余删除 */
+  async function pruneVersions() {
+    // 表内行数天然很小（写路径总在裁剪），全量取 id 后再切比 OFFSET 更稳妥
+    const ordered = await db
+      .select({ id: configVersions.id })
+      .from(configVersions)
+      .orderBy(desc(configVersions.id));
+    const stale = ordered.slice(VERSION_LIMIT);
+    if (stale.length === 0) return;
+    await db.delete(configVersions).where(
+      inArray(
+        configVersions.id,
+        stale.map((r) => r.id),
+      ),
+    );
+  }
+
   async function insertSnapshot(configJson: string, memberIds: number[]) {
     const [row] = await db
       .insert(configVersions)
@@ -42,6 +62,8 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
         enabledSiteIds: JSON.stringify(memberIds),
       })
       .returning();
+    // 生成与回滚自动快照共用此入口，两条写路径都遵守上限
+    await pruneVersions();
     return row!;
   }
 
@@ -62,7 +84,7 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
       .select()
       .from(configVersions)
       .orderBy(desc(configVersions.id))
-      .limit(100);
+      .limit(VERSION_LIMIT);
     return c.json({
       items: rows.map((r) => ({
         id: r.id,

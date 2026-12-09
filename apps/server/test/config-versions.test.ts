@@ -158,6 +158,28 @@ describe("配置版本端点（仅默认方案）", () => {
     expect(body.missingIds).toEqual([d.id]);
   });
 
+  it("版本上限：超过 10 个时自动挤出最旧的", async () => {
+    const { req } = await makeApp();
+    const ids: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      const meta = (await (
+        await req("/api/config-versions/generate", { method: "POST" })
+      ).json()) as VersionMeta;
+      ids.push(meta.id);
+    }
+
+    const list = (await (await req("/api/config-versions")).json()) as { items: VersionMeta[] };
+    expect(list.items).toHaveLength(10);
+    expect(list.items.map((v) => v.id)).toEqual(ids.slice(-10).reverse());
+
+    // 最旧的两个已被挤出（详情与回滚一并 404）
+    expect((await req(`/api/config-versions/${ids[0]}`)).status).toBe(404);
+    expect(
+      (await req(`/api/config-versions/${ids[0]}/rollback`, { method: "POST" })).status,
+    ).toBe(404);
+    expect((await req(`/api/config-versions/${ids[2]}`)).status).toBe(200);
+  });
+
   it("不存在的版本返回 404", async () => {
     expect((await req("/api/config-versions/99999")).status).toBe(404);
     expect(
