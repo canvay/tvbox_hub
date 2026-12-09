@@ -1,28 +1,66 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Copy, RefreshCw } from "lucide-react";
+import { Copy, Info, RefreshCw } from "lucide-react";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Info } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
-/**
- * 配置预览：展示当前将输出给 TVBox 的单仓配置 JSON 与填入地址。
- * 方案选择器在票 15 叠加。
- */
+interface ProfileListItem {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+/** 配置预览：选择方案，展示其输出 JSON 与填入地址（票 15：方案选择器） */
 export default function Preview() {
+  const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
+  /** "default" = 默认方案（固定地址），其余为方案 id */
+  const [selected, setSelected] = useState<string>("default");
   const [config, setConfig] = useState<TvboxRepoConfig | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const configUrl = `${window.location.origin}/api/config/repo.json`;
+  const currentProfile = profiles.find((p) => String(p.id) === selected) ?? null;
+
+  /** 当前选中方案的输出地址（展示/复制用） */
+  const configUrl =
+    currentProfile && currentProfile.slug !== "default"
+      ? `${window.location.origin}/api/config/p/${currentProfile.slug}.json`
+      : `${window.location.origin}/api/config/repo.json`;
+
+  /** 当前选中方案的输出路径（本页同源拉取用） */
+  const configPath =
+    currentProfile && currentProfile.slug !== "default"
+      ? `/api/config/p/${currentProfile.slug}.json`
+      : "/api/config/repo.json";
+
+  const loadProfiles = useCallback(async () => {
+    const res = await fetch("/api/profiles");
+    if (!res.ok) return;
+    const body = (await res.json()) as { items: ProfileListItem[] };
+    setProfiles(body.items);
+    // 当前选中方案被删时回落到默认方案
+    setSelected((prev) =>
+      prev === "default" || body.items.some((p) => String(p.id) === prev)
+        ? prev
+        : "default",
+    );
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/config/repo.json");
+      const res = await fetch(configPath);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setConfig((await res.json()) as TvboxRepoConfig);
     } catch (err) {
@@ -30,7 +68,11 @@ export default function Preview() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [configPath]);
+
+  useEffect(() => {
+    void loadProfiles();
+  }, [loadProfiles]);
 
   useEffect(() => {
     void load();
@@ -57,6 +99,24 @@ export default function Preview() {
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5 md:w-72">
+          <Label htmlFor="preview-profile">选择方案</Label>
+          <Select value={selected} onValueChange={setSelected}>
+            <SelectTrigger id="preview-profile">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">默认方案（repo.json）</SelectItem>
+              {profiles
+                .filter((p) => p.slug !== "default")
+                .map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.name}（p/{p.slug}.json）
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </div>
         <Alert variant="info">
           <Info />
           <AlertDescription>

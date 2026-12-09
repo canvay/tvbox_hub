@@ -336,6 +336,28 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
   });
 });
 
+describe("设置项池只读选项（票 15 编辑器数据源）", () => {
+  it("返回 flags 池 value 与空 wallpapers/spiderJars", async () => {
+    const { req } = await makeApp();
+    const res = await req("/api/profiles/pool-options");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      flagValues: string[];
+      wallpapers: unknown[];
+      spiderJars: unknown[];
+    };
+    // 迁移 0007 预置的四个 flags
+    expect(body.flagValues).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
+    expect(body.wallpapers).toEqual([]);
+    expect(body.spiderJars).toEqual([]);
+  });
+
+  it("未登录 401", async () => {
+    const { rawApp } = await makeApp();
+    expect((await rawApp("/api/profiles/pool-options")).status).toBe(401);
+  });
+});
+
 describe("默认方案成员端点兼容（票 13 形状）", () => {
   it("default 与数字 id 两种寻址等价，set-replace 后含 flagValues", async () => {
     const { req, addSite } = await makeApp();

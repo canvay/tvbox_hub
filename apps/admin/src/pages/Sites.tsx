@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { CircleAlert, Info, TriangleAlert, Download, Plus, Zap } from "lucide-react";
+import { CircleAlert, FolderOpen, Info, TriangleAlert, Download, Plus, Zap } from "lucide-react";
 import type { LastCheckInfo, ParsedSiteEntry, Site, SiteType } from "@tvbox-hub/shared";
 import { HEALTH_STATUSES, SITE_TYPES, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import {
@@ -51,6 +51,12 @@ interface HealthRecord {
   checkedAt: string;
 }
 
+interface SiteGroupLite {
+  id: number;
+  name: string;
+  siteCount: number;
+}
+
 const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
   unknown: { label: "未测", variant: "default" },
   ok: { label: "可用", variant: "ok" },
@@ -70,16 +76,25 @@ interface SiteFormState {
   url: string;
   portalUrl: string;
   remark: string;
+  /** "none" = 未分组 */
+  groupId: string;
 }
 
-const EMPTY_FORM: SiteFormState = { name: "", type: "1", url: "", portalUrl: "", remark: "" };
+const EMPTY_FORM: SiteFormState = { name: "", type: "1", url: "", portalUrl: "", remark: "", groupId: "none" };
 
 export default function Sites() {
   const [items, setItems] = useState<Site[]>([]);
+  const [groups, setGroups] = useState<SiteGroupLite[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [healthFilter, setHealthFilter] = useState<string>("all");
+
+  /* 分组管理弹窗状态 */
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [renameDrafts, setRenameDrafts] = useState<Record<number, string>>({});
+  const [deleteGroupTarget, setDeleteGroupTarget] = useState<SiteGroupLite | null>(null);
 
   const [editing, setEditing] = useState<Site | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -131,6 +146,18 @@ export default function Sites() {
     void load();
   }, [load]);
 
+  const loadGroups = useCallback(async () => {
+    const res = await fetch("/api/site-groups");
+    if (res.ok) {
+      const body = (await res.json()) as { items: SiteGroupLite[] };
+      setGroups(body.items);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadGroups();
+  }, [loadGroups]);
+
   /* ---------------- 新增 / 编辑 ---------------- */
 
   function openCreate() {
@@ -148,6 +175,7 @@ export default function Sites() {
       url: site.url,
       portalUrl: site.portalUrl ?? "",
       remark: site.remark ?? "",
+      groupId: String(site.groupId ?? "none"),
     });
     setFormErrors({});
     setFormOpen(true);
@@ -180,6 +208,7 @@ export default function Sites() {
           url: form.url.trim(),
           portalUrl: form.portalUrl.trim() || undefined,
           remark: form.remark.trim() || undefined,
+          groupId: form.groupId === "none" ? null : Number(form.groupId),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -204,6 +233,55 @@ export default function Sites() {
     }
     toast.success("站点已删除");
     await load();
+  }
+
+  /* ---------------- 站点分组管理 ---------------- */
+
+  async function handleAddGroup() {
+    if (!newGroupName.trim()) {
+      toast.error("分组名称不能为空");
+      return;
+    }
+    const res = await fetch("/api/site-groups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newGroupName.trim() }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      toast.error(body.error ?? "添加失败");
+      return;
+    }
+    toast.success("分组已添加");
+    setNewGroupName("");
+    await loadGroups();
+  }
+
+  async function handleRenameGroup(group: SiteGroupLite) {
+    const name = (renameDrafts[group.id] ?? group.name).trim();
+    if (!name || name === group.name) return;
+    const res = await fetch(`/api/site-groups/${group.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      toast.error(body.error ?? "改名失败");
+      return;
+    }
+    toast.success("分组已改名");
+    await Promise.all([loadGroups(), load()]);
+  }
+
+  async function handleDeleteGroup(group: SiteGroupLite) {
+    const res = await fetch(`/api/site-groups/${group.id}`, { method: "DELETE" });
+    if (!res.ok) {
+      toast.error("删除失败");
+      return;
+    }
+    toast.success("分组已删除，站点回到未分组");
+    await Promise.all([loadGroups(), load()]);
   }
 
   /** 单站测活：完成后刷新列表并提示结果 */
@@ -385,6 +463,10 @@ export default function Sites() {
             <Download />
             导入
           </Button>
+          <Button variant="ghost" onClick={() => setGroupModalOpen(true)}>
+            <FolderOpen />
+            管理分组
+          </Button>
           <Button variant="secondary" disabled={checkingAll} onClick={() => void handleCheckAll()}>
             <Zap />
             全部测活
@@ -442,6 +524,7 @@ export default function Sites() {
               <TableRow>
                 <TableHead>名称</TableHead>
                 <TableHead>类型</TableHead>
+                <TableHead>分组</TableHead>
                 <TableHead>接口地址</TableHead>
                 <TableHead>官网地址</TableHead>
                 <TableHead>最近测活</TableHead>
@@ -460,6 +543,11 @@ export default function Sites() {
                       <Badge variant="outline">
                         {site.type} · {SITE_TYPE_LABELS[site.type]}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {site.groupId !== null
+                        ? (groups.find((g) => g.id === site.groupId)?.name ?? `#${site.groupId}`)
+                        : "未分组"}
                     </TableCell>
                     <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
                       {site.url}
@@ -557,6 +645,22 @@ export default function Sites() {
               </Select>
             </div>
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="site-group">分组</Label>
+              <Select value={form.groupId} onValueChange={(v) => setForm({ ...form, groupId: v })}>
+                <SelectTrigger id="site-group" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">未分组</SelectItem>
+                  {groups.map((g) => (
+                    <SelectItem key={g.id} value={String(g.id)}>
+                      {g.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="site-url">接口地址</Label>
               <Input
                 id="site-url"
@@ -611,6 +715,75 @@ export default function Sites() {
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 分组管理弹窗 */}
+      <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>管理站点分组</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex gap-2">
+              <Input
+                placeholder="新分组名称"
+                maxLength={50}
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void handleAddGroup()}
+              />
+              <Button variant="secondary" onClick={() => void handleAddGroup()}>
+                添加分组
+              </Button>
+            </div>
+            {groups.length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">还没有分组</p>
+            ) : (
+              <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+                {groups.map((g) => (
+                  <li key={g.id} className="flex items-center gap-2 rounded-base px-1 py-1">
+                    <Input
+                      className="h-8 flex-1"
+                      defaultValue={g.name}
+                      maxLength={50}
+                      onChange={(e) =>
+                        setRenameDrafts((prev) => ({ ...prev, [g.id]: e.target.value }))
+                      }
+                    />
+                    <span className="shrink-0 text-xs text-muted-foreground">{g.siteCount} 个站点</span>
+                    <Button variant="link" size="sm" onClick={() => void handleRenameGroup(g)}>
+                      改名
+                    </Button>
+                    <Button variant="link-danger" size="sm" onClick={() => setDeleteGroupTarget(g)}>
+                      删除
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 分组删除确认 */}
+      <AlertDialog
+        open={deleteGroupTarget !== null}
+        onOpenChange={(open) => !open && setDeleteGroupTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除该分组？</AlertDialogTitle>
+            <AlertDialogDescription>
+              分组内的站点不会被删除，回到未分组。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleDeleteGroup(deleteGroupTarget!)}>
+              确定
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

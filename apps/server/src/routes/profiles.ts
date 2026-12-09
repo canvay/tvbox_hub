@@ -25,6 +25,18 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
   const isIdArray = (a: unknown) =>
     Array.isArray(a) && a.every((n) => Number.isInteger(n) && n > 0);
 
+  // 设置项池只读选项（方案编辑器的搭配区用；池的增删改在票 16 的「配置设置」页）
+  router.get("/pool-options", async (c) => {
+    const flags = await db.select().from(flagItems).orderBy(asc(flagItems.id));
+    const wpRows = await db.select().from(wallpapers).orderBy(asc(wallpapers.id));
+    const jarRows = await db.select().from(spiderJars).orderBy(asc(spiderJars.id));
+    return c.json({
+      flagValues: flags.map((f) => f.value),
+      wallpapers: wpRows.map((w) => ({ id: w.id, name: w.name, url: w.url })),
+      spiderJars: jarRows.map((j) => ({ id: j.id, name: j.name, url: j.url })),
+    });
+  });
+
   // 方案列表（按创建序，默认方案在最前）
   router.get("/", async (c) => {
     const rows = await db.select().from(profiles).orderBy(asc(profiles.id));

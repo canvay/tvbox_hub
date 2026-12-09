@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LogOut, MonitorPlay, Database, Eye, Tv, Puzzle, History } from "lucide-react";
+import { LogOut, MonitorPlay, Database, Eye, Tv, Puzzle, History, Layers } from "lucide-react";
 import type { PingResponse } from "@tvbox-hub/shared";
 import Login from "./pages/Login";
 import Sites from "./pages/Sites";
@@ -7,6 +7,7 @@ import Preview from "./pages/Preview";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
 import Parses from "./pages/Parses";
+import Profiles from "./pages/Profiles";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { key: "preview", label: "配置预览", icon: Eye },
   { key: "lives", label: "直播源", icon: Tv },
   { key: "parses", label: "解析器", icon: Puzzle },
+  { key: "profiles", label: "配置方案", icon: Layers },
   { key: "versions", label: "配置版本", icon: History },
 ] as const;
 
@@ -163,6 +165,7 @@ export default function App() {
           {page === "preview" && <Preview />}
           {page === "lives" && <Lives />}
           {page === "parses" && <Parses />}
+          {page === "profiles" && <Profiles />}
           {page === "versions" && <Versions />}
         </main>
       </div>
