@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CircleAlert, Download, Info, Plus, RefreshCw, Trash2, TriangleAlert, Zap } from "lucide-react";
+import {
+  ChevronDown,
+  CircleAlert,
+  Download,
+  Info,
+  Plus,
+  RefreshCw,
+  Trash2,
+  TriangleAlert,
+  Zap,
+} from "lucide-react";
 import type {
   BatchSiteCheckResultItem,
   ExternalConfig,
+  ParsedLiveEntry,
+  ParsedParseEntry,
   ParsedSiteEntry,
-  SiteType,
 } from "@tvbox-hub/shared";
-import { SITE_TYPES, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
+import { PARSE_TYPE_LABELS, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,24 +43,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Spinner } from "@/components/ui/spinner";
-
-const TYPE_OPTIONS = SITE_TYPES.map((t) => ({
-  value: String(t),
-  label: `${t} · ${SITE_TYPE_LABELS[t]}`,
-}));
+import { cn } from "@/lib/utils";
 
 const URL_PATTERN = /^https?:\/\/.+/i;
 
 type PreviewEntry = ParsedSiteEntry & { existing: boolean };
+type PreviewLive = ParsedLiveEntry & { groupExists: boolean };
+type PreviewParse = ParsedParseEntry & { existing: boolean };
 
 interface SourceFormState {
   name: string;
@@ -59,27 +61,62 @@ interface SourceFormState {
 
 const EMPTY_SOURCE_FORM: SourceFormState = { name: "", url: "", remark: "" };
 
-/* ---------------- 解析导入对话框 ---------------- */
-
-function ImportDialog({
+/** 可折叠区块标题（票 23）：chevron 指示 + 条目数 + 已选数 */
+function SectionHeader({
+  label,
+  count,
+  selectedCount,
   open,
+  onToggle,
+}: {
+  label: string;
+  count: number;
+  selectedCount: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex w-full cursor-pointer items-center gap-2 rounded-base px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      <ChevronDown
+        className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")}
+      />
+      <span className="text-sm font-semibold text-muted-foreground">
+        {label}（{count}）
+      </span>
+      <span className="ml-auto text-xs tabular-nums text-muted-foreground">已选 {selectedCount}</span>
+    </button>
+  );
+}
+
+/* ---------------- 解析导入子页（票 22：替代弹窗，全宽展示三区块） ---------------- */
+
+function ImportView({
   initialUrl,
-  onClose,
+  onBack,
   onSourcesChanged,
 }: {
-  open: boolean;
   initialUrl: string;
-  onClose: () => void;
+  onBack: () => void;
   onSourcesChanged: () => void;
 }) {
-  const [url, setUrl] = useState("");
+  // 子页每次进入都是全新挂载，状态天然重置
+  const [url, setUrl] = useState(initialUrl);
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewEntry[] | null>(null);
+  const [previewLives, setPreviewLives] = useState<PreviewLive[] | null>(null);
+  const [previewParses, setPreviewParses] = useState<PreviewParse[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [via, setVia] = useState<string | null>(null);
-  /** 选中集合按预览列表下标记录（编辑后仍保持勾选关系） */
+  /** 三类选中集合均按各自预览列表下标记录（编辑后仍保持勾选关系） */
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selectedLives, setSelectedLives] = useState<Set<number>>(new Set());
+  const [selectedParses, setSelectedParses] = useState<Set<number>>(new Set());
   /** 站点级测活结果：下标 → 结果（临时展示，不落库） */
   const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
   const [checkingAll, setCheckingAll] = useState(false);
@@ -88,35 +125,22 @@ function ImportDialog({
   const [importing, setImporting] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [savingSource, setSavingSource] = useState(false);
+  /* 三区块折叠状态（默认展开） */
+  const [openSites, setOpenSites] = useState(true);
+  const [openLives, setOpenLives] = useState(true);
+  const [openParses, setOpenParses] = useState(true);
 
-  /* 每次打开重置，带入初始地址 */
-  useEffect(() => {
-    if (open) {
-      setUrl(initialUrl);
-      setParseError(null);
-      setPreview(null);
-      setWarnings([]);
-      setVia(null);
-      setSelected(new Set());
-      setChecks({});
-      setSearch("");
-      setSaveName("");
-    }
-  }, [open, initialUrl]);
-
-  function patchEntry(index: number, patch: Partial<ParsedSiteEntry>) {
-    setPreview((prev) =>
-      prev ? prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) : prev,
-    );
-  }
-
-  function toggle(index: number, checked: boolean) {
-    setSelected((prev) => {
+  function toggleIn(setter: typeof setSelected, index: number, checked: boolean) {
+    setter((prev) => {
       const next = new Set(prev);
       if (checked) next.add(index);
       else next.delete(index);
       return next;
     });
+  }
+
+  function toggle(index: number, checked: boolean) {
+    toggleIn(setSelected, index, checked);
   }
 
   const visibleIndexes = (preview ?? []).map((_, i) => i).filter((i) => {
@@ -125,6 +149,25 @@ function ImportDialog({
     const entry = preview![i]!;
     return entry.name.toLowerCase().includes(q) || entry.api.toLowerCase().includes(q);
   });
+
+  const visibleLiveIndexes = (previewLives ?? []).map((_, i) => i).filter((i) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const entry = previewLives![i]!;
+    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+  });
+
+  const visibleParseIndexes = (previewParses ?? []).map((_, i) => i).filter((i) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const entry = previewParses![i]!;
+    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+  });
+
+  const totalSelected = selected.size + selectedLives.size + selectedParses.size;
+  const totalEntries =
+    (preview?.length ?? 0) + (previewLives?.length ?? 0) + (previewParses?.length ?? 0);
+  const hasAnyEntries = preview !== null && totalEntries > 0;
 
   /** 站点级批量测活：给定的预览下标集合（不落库，仅对话框内展示） */
   async function runChecks(indexes: number[], single?: number) {
@@ -166,7 +209,11 @@ function ImportDialog({
     setParsing(true);
     setParseError(null);
     setPreview(null);
+    setPreviewLives(null);
+    setPreviewParses(null);
     setSelected(new Set());
+    setSelectedLives(new Set());
+    setSelectedParses(new Set());
     setChecks({});
     try {
       const res = await fetch("/api/sites/import/preview", {
@@ -176,6 +223,8 @@ function ImportDialog({
       });
       const body = (await res.json().catch(() => ({}))) as {
         sites?: Array<ParsedSiteEntry & { existing: boolean }>;
+        lives?: Array<ParsedLiveEntry & { groupExists: boolean }>;
+        parses?: Array<ParsedParseEntry & { existing: boolean }>;
         warnings?: string[];
         via?: string;
         error?: string;
@@ -184,12 +233,19 @@ function ImportDialog({
         setParseError(body.error ?? `解析失败（HTTP ${res.status}）`);
         return;
       }
-      setPreview(body.sites ?? []);
+      const sites = body.sites ?? [];
+      const lives = body.lives ?? [];
+      const parseEntries = body.parses ?? [];
+      setPreview(sites);
+      setPreviewLives(lives);
+      setPreviewParses(parseEntries);
       setWarnings(body.warnings ?? []);
       setVia(body.via ?? null);
-      // 默认勾选非重复条目；已存在的默认不勾（勾选即覆盖更新）
-      setSelected(
-        new Set((body.sites ?? []).map((s, i) => (s.existing ? -1 : i)).filter((i) => i >= 0)),
+      // 默认勾选：站点/解析器取非重复条目（已存在的勾选即覆盖更新），直播全部勾选
+      setSelected(new Set(sites.map((s, i) => (s.existing ? -1 : i)).filter((i) => i >= 0)));
+      setSelectedLives(new Set(lives.map((_, i) => i)));
+      setSelectedParses(
+        new Set(parseEntries.map((p, i) => (p.existing ? -1 : i)).filter((i) => i >= 0)),
       );
     } finally {
       setParsing(false);
@@ -197,9 +253,11 @@ function ImportDialog({
   }
 
   async function handleImport() {
-    const picked = [...selected];
-    if (picked.length === 0) {
-      toast.warning("请至少选择一个要导入的站点");
+    const pickedSites = [...selected];
+    const pickedLives = [...selectedLives];
+    const pickedParses = [...selectedParses];
+    if (totalSelected === 0) {
+      toast.warning("请至少选择一个要导入的条目");
       return;
     }
     setImporting(true);
@@ -209,12 +267,26 @@ function ImportDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           // 已存在且被勾选 = 覆盖更新（更新名称/类型，分组与测活历史保留）
-          sites: picked.map((i) => ({ ...preview![i]!, overwrite: preview![i]!.existing })),
+          ...(pickedSites.length
+            ? { sites: pickedSites.map((i) => ({ ...preview![i]!, overwrite: preview![i]!.existing })) }
+            : {}),
+          ...(pickedLives.length ? { lives: pickedLives.map((i) => previewLives![i]!) } : {}),
+          ...(pickedParses.length
+            ? {
+                parses: pickedParses.map((i) => ({
+                  ...previewParses![i]!,
+                  overwrite: previewParses![i]!.existing,
+                })),
+              }
+            : {}),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         imported?: number;
         updated?: number;
+        livesImported?: number;
+        parsesImported?: number;
+        parsesUpdated?: number;
         skipped?: string[];
         error?: string;
       };
@@ -222,12 +294,17 @@ function ImportDialog({
         toast.error(body.error ?? "导入失败");
         return;
       }
+      const parts: string[] = [];
+      if (body.imported) parts.push(`站点 ${body.imported}`);
+      if (body.updated) parts.push(`更新站点 ${body.updated}`);
+      if (body.livesImported) parts.push(`直播分组 ${body.livesImported}`);
+      if (body.parsesImported) parts.push(`解析器 ${body.parsesImported}`);
+      if (body.parsesUpdated) parts.push(`更新解析器 ${body.parsesUpdated}`);
       toast.success(
-        `已导入 ${body.imported ?? 0} 个站点` +
-          (body.updated ? `、更新 ${body.updated} 个已有站点` : "") +
+        `已导入 ${parts.join("、") || "0 个条目"}` +
           (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : ""),
       );
-      onClose();
+      onBack();
     } finally {
       setImporting(false);
     }
@@ -264,11 +341,14 @@ function ImportDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-[min(94vw,46rem)]">
-        <DialogHeader>
-          <DialogTitle>从配置导入站点</DialogTitle>
-        </DialogHeader>
+    <Card>
+      <CardHeader>
+        <CardTitle>从配置导入</CardTitle>
+        <Button variant="secondary" onClick={onBack}>
+          返回列表
+        </Button>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
         <div className="flex gap-2">
           <Input
             placeholder="粘贴 TVBox 配置地址（https://…/config.json）"
@@ -308,15 +388,15 @@ function ImportDialog({
             </div>
           </Alert>
         )}
-        {preview && preview.length === 0 && (
+        {!hasAnyEntries && preview !== null && !parsing && (
           <Alert variant="info">
             <Info />
-            <AlertDescription>配置中没有可导入的站点</AlertDescription>
+            <AlertDescription>配置中没有可导入的条目</AlertDescription>
           </Alert>
         )}
-        {preview && preview.length > 0 && (
+        {hasAnyEntries && (
           <>
-            {/* 工具行：搜索过滤 + 全选/反选 + 批量测活 */}
+            {/* 工具行：搜索过滤（作用于全部区块）+ 全选/反选 + 站点批量测活 */}
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 placeholder="按名称或地址过滤"
@@ -327,110 +407,252 @@ function ImportDialog({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => setSelected(new Set(visibleIndexes))}
+                onClick={() => {
+                  setSelected(new Set(visibleIndexes));
+                  setSelectedLives(new Set(visibleLiveIndexes));
+                  setSelectedParses(new Set(visibleParseIndexes));
+                }}
               >
                 全选
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() =>
-                  setSelected((prev) => {
+                onClick={() => {
+                  const invert = (prev: Set<number>, visible: number[]) => {
                     const next = new Set<number>();
-                    for (const i of visibleIndexes) if (!prev.has(i)) next.add(i);
+                    for (const i of visible) if (!prev.has(i)) next.add(i);
                     return next;
-                  })
-                }
+                  };
+                  setSelected((prev) => invert(prev, visibleIndexes));
+                  setSelectedLives((prev) => invert(prev, visibleLiveIndexes));
+                  setSelectedParses((prev) => invert(prev, visibleParseIndexes));
+                }}
               >
                 反选
               </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={checkingAll}
-                onClick={() => void runChecks(preview.map((_, i) => i))}
-              >
-                <Zap />
-                全部测活
-              </Button>
+              {preview!.length > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={checkingAll}
+                  onClick={() => void runChecks(preview!.map((_, i) => i))}
+                >
+                  <Zap />
+                  站点测活
+                </Button>
+              )}
               <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                已选 {selected.size}/{preview.length}
+                已选 {totalSelected}/{totalEntries}
               </span>
             </div>
-            <div className="max-h-80 overflow-y-auto">
-              <div className="flex flex-col gap-2">
-                {visibleIndexes.map((index) => {
-                  const entry = preview[index]!;
-                  const check = checks[index];
-                  return (
-                    <div key={index} className="rounded-base border border-border p-2.5">
-                      <div className="flex flex-wrap gap-2">
-                        <Checkbox
-                          checked={selected.has(index)}
-                          onCheckedChange={(checked) => toggle(index, checked === true)}
-                          aria-label={`选择 ${entry.name}`}
-                        />
-                        <Input
-                          value={entry.name}
-                          onChange={(e) => patchEntry(index, { name: e.target.value })}
-                          placeholder="站点名称"
-                          className="w-44 flex-1"
-                          maxLength={100}
-                        />
-                        <Select
-                          value={String(entry.type)}
-                          onValueChange={(t) => patchEntry(index, { type: Number(t) as SiteType })}
-                        >
-                          <SelectTrigger className="w-40" aria-label="导入类型">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {TYPE_OPTIONS.map((o) => (
-                              <SelectItem key={o.value} value={o.value}>
-                                {o.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Button
-                          variant="link"
-                          size="sm"
-                          className="shrink-0"
-                          disabled={checkingOne === index}
-                          onClick={() => void runChecks([index], index)}
-                        >
-                          测活
-                        </Button>
-                      </div>
-                      <Input
-                        value={entry.api}
-                        onChange={(e) => patchEntry(index, { api: e.target.value })}
-                        placeholder="接口地址"
-                        className="mt-2 font-mono text-xs"
-                      />
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {entry.existing && (
-                          <Badge variant="warning">已存在 · 勾选后将覆盖更新名称与类型</Badge>
-                        )}
-                        {check &&
-                          (check.ok ? (
-                            <Badge variant="ok">可用 {check.latencyMs}ms</Badge>
-                          ) : (
-                            <Badge variant="danger" title={check.reason ?? undefined}>
-                              失效：{check.reason}
-                            </Badge>
-                          ))}
-                      </div>
+            <div className="flex flex-col gap-3">
+              {/* 站点区块（只读 + 可折叠） */}
+              {preview!.length > 0 && (
+                <section className="rounded-base border border-border">
+                  <SectionHeader
+                    label="站点"
+                    count={preview!.length}
+                    selectedCount={selected.size}
+                    open={openSites}
+                    onToggle={() => setOpenSites((o) => !o)}
+                  />
+                  {openSites && (
+                    <div className="border-t border-border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-10">选择</TableHead>
+                            <TableHead>名称</TableHead>
+                            <TableHead>类型</TableHead>
+                            <TableHead>接口地址</TableHead>
+                            <TableHead>标记</TableHead>
+                            <TableHead className="w-16">操作</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {visibleIndexes.map((index) => {
+                            const entry = preview![index]!;
+                            const check = checks[index];
+                            return (
+                              <TableRow key={index}>
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selected.has(index)}
+                                    onCheckedChange={(checked) => toggle(index, checked === true)}
+                                    aria-label={`选择 ${entry.name}`}
+                                  />
+                                </TableCell>
+                                <TableCell className="max-w-44 truncate font-medium">
+                                  {entry.name}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">
+                                    {entry.type} · {SITE_TYPE_LABELS[entry.type]}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
+                                  {entry.api}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {entry.existing && (
+                                      <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                    )}
+                                    {check &&
+                                      (check.ok ? (
+                                        <Badge variant="ok">可用 {check.latencyMs}ms</Badge>
+                                      ) : (
+                                        <Badge variant="danger" title={check.reason ?? undefined}>
+                                          失效：{check.reason}
+                                        </Badge>
+                                      ))}
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    variant="link"
+                                    size="sm"
+                                    disabled={checkingOne === index}
+                                    onClick={() => void runChecks([index], index)}
+                                  >
+                                    测活
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
                     </div>
-                  );
-                })}
-              </div>
+                  )}
+                </section>
+              )}
+              {/* 直播区块（只读 + 可折叠）：一条 = 一个分组 + 一条频道（TXT 源地址） */}
+              {previewLives!.length > 0 && (
+                <section className="rounded-base border border-border">
+                  <SectionHeader
+                    label="直播"
+                    count={previewLives!.length}
+                    selectedCount={selectedLives.size}
+                    open={openLives}
+                    onToggle={() => setOpenLives((o) => !o)}
+                  />
+                  {openLives && (
+                    <div className="border-t border-border">
+                      <p className="px-3 pt-2 text-xs text-subtle">
+                        每条落为一个分组 + 一条频道；频道展开用「直播源」页 TXT 导入
+                      </p>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-10">选择</TableHead>
+                            <TableHead>分组名</TableHead>
+                            <TableHead>源地址</TableHead>
+                            <TableHead>标记</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {visibleLiveIndexes.map((index) => {
+                            const entry = previewLives![index]!;
+                            return (
+                              <TableRow key={index}>
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selectedLives.has(index)}
+                                    onCheckedChange={(checked) =>
+                                      toggleIn(setSelectedLives, index, checked === true)
+                                    }
+                                    aria-label={`选择直播 ${entry.name}`}
+                                  />
+                                </TableCell>
+                                <TableCell className="max-w-44 truncate font-medium">
+                                  {entry.name}
+                                </TableCell>
+                                <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
+                                  {entry.url}
+                                </TableCell>
+                                <TableCell>
+                                  {entry.groupExists && (
+                                    <Badge variant="warning">同名分组已存在 · 导入将并入该组</Badge>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </section>
+              )}
+              {/* 解析器区块（只读 + 可折叠） */}
+              {previewParses!.length > 0 && (
+                <section className="rounded-base border border-border">
+                  <SectionHeader
+                    label="解析器"
+                    count={previewParses!.length}
+                    selectedCount={selectedParses.size}
+                    open={openParses}
+                    onToggle={() => setOpenParses((o) => !o)}
+                  />
+                  {openParses && (
+                    <div className="border-t border-border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-10">选择</TableHead>
+                            <TableHead>名称</TableHead>
+                            <TableHead>类型</TableHead>
+                            <TableHead>地址</TableHead>
+                            <TableHead>标记</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {visibleParseIndexes.map((index) => {
+                            const entry = previewParses![index]!;
+                            return (
+                              <TableRow key={index}>
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selectedParses.has(index)}
+                                    onCheckedChange={(checked) =>
+                                      toggleIn(setSelectedParses, index, checked === true)
+                                    }
+                                    aria-label={`选择解析器 ${entry.name}`}
+                                  />
+                                </TableCell>
+                                <TableCell className="max-w-44 truncate font-medium">
+                                  {entry.name}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">
+                                    {entry.type} · {PARSE_TYPE_LABELS[entry.type]}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
+                                  {entry.url}
+                                </TableCell>
+                                <TableCell>
+                                  {entry.existing && (
+                                    <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
           </>
         )}
-        <DialogFooter className="flex-col items-stretch gap-3 sm:flex-col sm:items-stretch">
-          {/* 保存为外部源：可选动作 */}
-          <div className="flex items-center gap-2 border-t border-border pt-3">
+        {/* 底部：保存为外部源（可选动作）+ 操作按钮 */}
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
+          <div className="flex items-center gap-2">
             <Label htmlFor="import-save-name" className="shrink-0 text-xs text-muted-foreground">
               保存为外部源
             </Label>
@@ -452,16 +674,16 @@ function ImportDialog({
             </Button>
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={onClose}>
-              取消
+            <Button variant="secondary" onClick={onBack}>
+              返回列表
             </Button>
-            <Button disabled={importing || selected.size === 0} onClick={() => void handleImport()}>
-              导入所选（{selected.size}）
+            <Button disabled={importing || totalSelected === 0} onClick={() => void handleImport()}>
+              导入所选（{totalSelected}）
             </Button>
           </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -478,9 +700,8 @@ export default function ExternalConfigs() {
   const [deleteTarget, setDeleteTarget] = useState<ExternalConfig | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
 
-  /* 解析导入对话框：initialUrl 有值 = 从记录导入；null = 从地址导入（不保存直接用） */
-  const [importOpen, setImportOpen] = useState(false);
-  const [importUrl, setImportUrl] = useState<string | null>(null);
+  /* 解析导入子页：非 null 时整页渲染导入视图；"" = 从地址导入（不保存直接用），有值 = 从记录导入 */
+  const [importView, setImportView] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/external-configs");
@@ -601,18 +822,23 @@ export default function ExternalConfigs() {
     );
   }
 
+  /* 解析导入子页（整页替换列表视图） */
+  if (importView !== null) {
+    return (
+      <ImportView
+        initialUrl={importView}
+        onBack={() => setImportView(null)}
+        onSourcesChanged={() => void load()}
+      />
+    );
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>外部配置源</CardTitle>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setImportUrl(null);
-              setImportOpen(true);
-            }}
-          >
+          <Button variant="ghost" onClick={() => setImportView("")}>
             <Download />
             从地址导入
           </Button>
@@ -665,14 +891,7 @@ export default function ExternalConfigs() {
                         <RefreshCw />
                         测活
                       </Button>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() => {
-                          setImportUrl(rec.url);
-                          setImportOpen(true);
-                        }}
-                      >
+                      <Button variant="link" size="sm" onClick={() => setImportView(rec.url)}>
                         导入
                       </Button>
                       <Button variant="link" size="sm" onClick={() => openEdit(rec)}>
@@ -755,14 +974,6 @@ export default function ExternalConfigs() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      {/* 解析导入对话框：initialUrl null = 从地址导入 */}
-      <ImportDialog
-        open={importOpen}
-        initialUrl={importUrl ?? ""}
-        onClose={() => setImportOpen(false)}
-        onSourcesChanged={() => void load()}
-      />
     </Card>
   );
 }

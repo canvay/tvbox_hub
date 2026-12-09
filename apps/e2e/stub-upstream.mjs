@@ -42,6 +42,10 @@ const CONFIG_JSON = JSON.stringify({
       api: "not-a-url",
     },
   ],
+  // 票 21：直播与解析器条目也参与解析导入
+  // 命名与 lives-journey / parses-journey 自建的条目错开，避免同名冲突影响串行旅程
+  lives: [{ name: "e2e配置直播组", type: 0, url: "http://localhost:3198/live.txt" }],
+  parses: [{ name: "e2e导入解析器", type: 0, url: "http://localhost:3198/jx.php" }],
 });
 
 createServer((req, res) => {

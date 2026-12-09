@@ -2,16 +2,27 @@ import { Hono } from "hono";
 import { and, asc, desc, eq, like, max, inArray, sql, type SQL } from "drizzle-orm";
 import {
   HEALTH_STATUSES,
+  PARSE_TYPES,
   SITE_TYPES,
   parseTvboxConfig,
   type HealthStatus,
   type LastCheckInfo,
+  type ParsedLiveEntry,
+  type ParsedParseEntry,
   type ParsedSiteEntry,
   type Site,
   type SiteType,
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
-import { healthChecks, siteGroups, sites, type SiteRow } from "../db/schema.js";
+import {
+  healthChecks,
+  liveChannels,
+  liveGroups,
+  parses,
+  siteGroups,
+  sites,
+  type SiteRow,
+} from "../db/schema.js";
 import { performCheck } from "../health/check.js";
 import { fetchConfigText, type FetchResult } from "../config-fetch.js";
 
@@ -335,7 +346,9 @@ export function registerSiteRoutes(
 
   /* ---------------- 配置导入（预览 / 执行） ---------------- */
 
-  // 预览：抓取远程配置并解析，不落库；existing 标记库内已存在的 api（前端据此勾掉重复）
+  // 预览：抓取远程配置并解析，不落库
+  // sites/parses 的 existing 标记库内已存在（前端据此默认勾掉），
+  // lives 的 groupExists 标记同名直播分组已存在（导入将并入）
   router.post("/import/preview", async (c) => {
     const body = await c.req.json<{ url?: string }>().catch(() => null);
     const url = body?.url?.trim();
@@ -357,36 +370,51 @@ export function registerSiteRoutes(
       return c.json({ error: (err as Error).message }, 422);
     }
 
-    const existingUrls = new Set(
-      (await db.select({ url: sites.url }).from(sites)).map((r) => r.url),
-    );
+    const [existingSiteUrls, existingParseUrls, existingGroupNames] = await Promise.all([
+      db.select({ url: sites.url }).from(sites),
+      db.select({ url: parses.url }).from(parses),
+      db.select({ name: liveGroups.name }).from(liveGroups),
+    ]);
+    const siteUrls = new Set(existingSiteUrls.map((r) => r.url));
+    const parseUrls = new Set(existingParseUrls.map((r) => r.url));
+    const groupNames = new Set(existingGroupNames.map((r) => r.name));
+
     return c.json({
-      sites: parsed.sites.map((s) => ({ ...s, existing: existingUrls.has(s.api) })),
+      sites: parsed.sites.map((s) => ({ ...s, existing: siteUrls.has(s.api) })),
+      lives: parsed.lives.map((l) => ({ ...l, groupExists: groupNames.has(l.name) })),
+      parses: parsed.parses.map((p) => ({ ...p, existing: parseUrls.has(p.url) })),
       warnings: parsed.warnings,
       via: fetched.via,
     });
   });
 
-  // 执行导入：创建选中站点并逐个自动测活（type 3 无法探测则保持未知）
-  // 条目可带 overwrite: true —— api 命中库内已有站点时改为覆盖更新
-  // （更新 name/type；api 是匹配键不变；分组、备注、测活历史全部保留）
+  // 执行导入：创建选中条目（站点自动测活，type 3 无法探测则保持未知）
+  // 站点/解析器条目可带 overwrite: true —— 地址命中库内时改为覆盖更新
+  // （更新 name/type；地址是匹配键不变；站点分组、备注、测活历史全部保留）
+  // 直播条目（票 21）：按组名复用已有分组（无则新建），组内建一条频道（urls=[地址]）
   router.post("/import", async (c) => {
-    const body = await c.req.json<{ sites?: unknown }>().catch(() => null);
-    if (!body || !Array.isArray(body.sites)) {
-      return c.json({ error: "请提供要导入的站点列表" }, 400);
+    const body = await c.req
+      .json<{ sites?: unknown; lives?: unknown; parses?: unknown }>()
+      .catch(() => null);
+    if (!body) {
+      return c.json({ error: "请提供要导入的条目列表" }, 400);
     }
-    if (body.sites.length === 0) {
-      return c.json({ error: "未选择任何站点" }, 400);
+    const rawSites = Array.isArray(body.sites) ? body.sites : [];
+    const rawLives = Array.isArray(body.lives) ? body.lives : [];
+    const rawParses = Array.isArray(body.parses) ? body.parses : [];
+    if (rawSites.length === 0 && rawLives.length === 0 && rawParses.length === 0) {
+      return c.json({ error: "未选择任何条目" }, 400);
     }
 
-    // 服务端二次校验（不信任前端数据）；库内已有站点按 url 建索引供 upsert 匹配
+    const skipped: string[] = [];
+
+    /* ---------------- 站点 ---------------- */
     const existingRows = await db.select({ id: sites.id, url: sites.url }).from(sites);
     const existingByUrl = new Map(existingRows.map((r) => [r.url, r.id]));
     const toImport: ParsedSiteEntry[] = [];
     const toUpdate: Array<{ id: number; name: string; type: SiteType }> = [];
-    const skipped: string[] = [];
     const seenBatch = new Set<string>(); // 批内去重：同一 api 只处理一次
-    for (const raw of body.sites as Array<Record<string, unknown>>) {
+    for (const raw of rawSites as Array<Record<string, unknown>>) {
       const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
       const api = typeof raw.api === "string" && raw.api.trim() ? raw.api.trim() : null;
       const type = raw.type as SiteType;
@@ -434,6 +462,87 @@ export function registerSiteRoutes(
         .where(eq(sites.id, entry.id));
     }
 
+    /* ---------------- 直播（一组一频道，组名复用） ---------------- */
+    const LIVENESS_NAME_MAX = 50;
+    const LIVE_URL_MAX = 500;
+    let livesImported = 0;
+    // 组名 → 组 id 缓存，避免逐条查询；导入过程中新建的组也进缓存
+    const groupNameCache = new Map<string, number>();
+    for (const raw of rawLives as Array<Record<string, unknown>>) {
+      const name = typeof raw.name === "string" ? raw.name.trim() : "";
+      const url = typeof raw.url === "string" ? raw.url.trim() : "";
+      if (!name || name.length > LIVENESS_NAME_MAX || !url || url.length > LIVE_URL_MAX) {
+        skipped.push(`${name || "未知直播条目"}：直播数据不完整`);
+        continue;
+      }
+      let groupId = groupNameCache.get(name);
+      if (groupId === undefined) {
+        const [group] = await db.select().from(liveGroups).where(eq(liveGroups.name, name));
+        if (group) {
+          groupId = group.id;
+        } else {
+          const [created] = await db.insert(liveGroups).values({ name }).returning();
+          groupId = created!.id;
+        }
+        groupNameCache.set(name, groupId);
+      }
+      // 同组内同地址的频道去重跳过（重复导入同一配置不产生重复频道）
+      const groupChannels = await db
+        .select({ urls: liveChannels.urls })
+        .from(liveChannels)
+        .where(eq(liveChannels.groupId, groupId));
+      const alreadyThere = groupChannels.some((ch) => {
+        try {
+          return (JSON.parse(ch.urls) as string[]).includes(url);
+        } catch {
+          return false;
+        }
+      });
+      if (alreadyThere) {
+        skipped.push(`${name}：直播频道地址已存在于同名分组`);
+        continue;
+      }
+      await db.insert(liveChannels).values({ groupId, name, urls: JSON.stringify([url]) });
+      livesImported++;
+    }
+
+    /* ---------------- 解析器 ---------------- */
+    const PARSE_URL_MAX = 500;
+    const parseRows = await db.select({ id: parses.id, url: parses.url }).from(parses);
+    const parseByUrl = new Map(parseRows.map((r) => [r.url, r.id]));
+    const seenParseBatch = new Set<string>();
+    let parsesImported = 0;
+    let parsesUpdated = 0;
+    for (const raw of rawParses as Array<Record<string, unknown>>) {
+      const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
+      const url = typeof raw.url === "string" && raw.url.trim() ? raw.url.trim() : null;
+      const type = raw.type as number;
+      if (!name || !url || url.length > PARSE_URL_MAX || !PARSE_TYPES.includes(type as never)) {
+        skipped.push(`${name ?? url ?? "未知解析器条目"}：解析器数据不完整`);
+        continue;
+      }
+      if (seenParseBatch.has(url)) {
+        skipped.push(`${name}：批内重复`);
+        continue;
+      }
+      seenParseBatch.add(url);
+      const existingId = parseByUrl.get(url);
+      if (existingId !== undefined) {
+        if (raw.overwrite === true) {
+          await db
+            .update(parses)
+            .set({ name, type, updatedAt: new Date() })
+            .where(eq(parses.id, existingId));
+          parsesUpdated++;
+        } else {
+          skipped.push(`${name}：解析器地址已存在`);
+        }
+        continue;
+      }
+      await db.insert(parses).values({ name, type, url });
+      parsesImported++;
+    }
+
     // 导入即自动测活（并行；type 3 跳过并保持 unknown）
     const checkResults = await Promise.all(
       inserted.map(async (site) => {
@@ -458,6 +567,9 @@ export function registerSiteRoutes(
     return c.json({
       imported: inserted.length,
       updated: toUpdate.length,
+      livesImported,
+      parsesImported,
+      parsesUpdated,
       skipped,
       checkResults,
     });

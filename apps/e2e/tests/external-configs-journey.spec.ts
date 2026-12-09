@@ -60,32 +60,51 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保分�
   await sourceRow.getByRole("button", { name: /测活/ }).click();
   await expect(sourceRow.getByText(/解析出 2 个站点/)).toBeVisible();
 
-  // 从记录导入：地址已带入，解析预览
+  // 从记录导入：进入解析子页（票 22，不再是弹窗），地址已带入
   await sourceRow.getByRole("button", { name: "导入", exact: true }).click();
-  const importModal = page.getByRole("dialog");
-  await expect(importModal).toBeVisible();
-  await expect(importModal.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue(
+  await expect(page.getByText("从配置导入")).toBeVisible();
+  await expect(page.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue(
     "http://localhost:3198/config.json",
   );
-  await importModal.getByRole("button", { name: /解\s*析/ }).click();
+  await page.getByRole("button", { name: /解\s*析/ }).click();
 
-  // 预览两条合法条目；甲与库内重复（已存在徽章、默认不勾）
-  await expect(importModal.getByPlaceholder("站点名称").first()).toHaveValue("e2e导入站甲");
-  await expect(importModal.getByPlaceholder("站点名称").nth(1)).toHaveValue("e2e导入站乙");
-  await expect(importModal.getByText(/已存在/)).toBeVisible();
-  const checkA = importModal.getByRole("checkbox", { name: "选择 e2e导入站甲" });
+  // 预览两条合法条目（票 23：只读展示）；甲与库内重复（已存在徽章、默认不勾）
+  await expect(page.getByText("e2e导入站甲")).toBeVisible();
+  await expect(page.getByText("e2e导入站乙")).toBeVisible();
+  await expect(page.getByText(/已存在/)).toBeVisible();
+  const checkA = page.getByRole("checkbox", { name: "选择 e2e导入站甲" });
   await expect(checkA).not.toBeChecked();
-  const checkB = importModal.getByRole("checkbox", { name: "选择 e2e导入站乙" });
+  const checkB = page.getByRole("checkbox", { name: "选择 e2e导入站乙" });
   await expect(checkB).toBeChecked();
 
-  // 站点级批量测活：两条都是 stub maccms 上游 → 可用
-  await importModal.getByRole("button", { name: /全部测活/ }).click();
-  await expect(importModal.getByText(/可用 \d+ms/).first()).toBeVisible();
+  // 票 23：区块可折叠——折叠站点后条目隐藏，再展开恢复
+  await page.getByRole("button", { name: /站点（2）/ }).click();
+  await expect(page.getByText("e2e导入站甲")).toBeHidden();
+  await page.getByRole("button", { name: /站点（2）/ }).click();
+  await expect(page.getByText("e2e导入站甲")).toBeVisible();
 
-  // 勾选甲（= 覆盖更新），连同乙一起导入
+  // 票 21：直播与解析器区块可见，默认全勾（均为新条目）
+  await expect(page.getByText(/直播（1）/)).toBeVisible();
+  await expect(page.getByText(/解析器（1）/)).toBeVisible();
+  const checkLive = page.getByRole("checkbox", { name: "选择直播 e2e配置直播组" });
+  await expect(checkLive).toBeChecked();
+  const checkParse = page.getByRole("checkbox", { name: "选择解析器 e2e导入解析器" });
+  await expect(checkParse).toBeChecked();
+
+  // 站点级批量测活：两条都是 stub maccms 上游 → 可用
+  await page.getByRole("button", { name: /站点测活/ }).click();
+  await expect(page.getByText(/可用 \d+ms/).first()).toBeVisible();
+
+  // 勾选甲（= 覆盖更新），连同乙 + 直播 + 解析器一起导入；成功后回到列表
   await checkA.check();
-  await importModal.getByRole("button", { name: /导入所选/ }).click();
-  await expect(importModal).not.toBeVisible();
+  await page.getByRole("button", { name: /导入所选/ }).click();
+  await expect(page.getByRole("button", { name: /从地址导入/ })).toBeVisible();
+
+  /* 断言直播分组与解析器已落库 */
+  await page.getByRole("link", { name: "直播源" }).click();
+  await expect(page.getByText("e2e配置直播组").first()).toBeVisible();
+  await page.getByRole("link", { name: "解析器" }).click();
+  await expect(page.getByText("e2e导入解析器").first()).toBeVisible();
 
   /* 断言覆盖更新：甲改名进方案但没有冲掉分组与备注；乙是新导入 */
   await page.getByRole("link", { name: "站点管理" }).click();
@@ -95,14 +114,14 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保分�
   await expect(rowA.getByText("手动备注")).toBeVisible();
   await expect(page.getByRole("row", { name: /e2e导入站乙/ })).toBeVisible();
 
-  /* 从地址导入（不保存直接用）+ 顺手保存为外部源 */
+  /* 从地址导入（不保存直接用）+ 顺手保存为外部源，返回列表断言落库 */
   await page.getByRole("link", { name: "配置管理" }).click();
   await page.getByRole("tab", { name: "外部配置源" }).click();
   await page.getByRole("button", { name: /从地址导入/ }).click();
-  const adhocModal = page.getByRole("dialog");
-  await adhocModal.getByPlaceholder(/粘贴 TVBox 配置地址/).fill("http://localhost:3198/config.json");
-  await adhocModal.getByPlaceholder(/名称（选填/).fill("e2e临时收藏");
-  await adhocModal.getByRole("button", { name: "保存", exact: true }).click();
-  await adhocModal.getByRole("button", { name: "取消" }).click();
+  await expect(page.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue("");
+  await page.getByPlaceholder(/粘贴 TVBox 配置地址/).fill("http://localhost:3198/config.json");
+  await page.getByPlaceholder(/名称（选填/).fill("e2e临时收藏");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByRole("button", { name: /返回列表/ }).last().click();
   await expect(page.getByRole("row", { name: /e2e临时收藏/ })).toBeVisible();
 });

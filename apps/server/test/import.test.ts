@@ -41,19 +41,35 @@ const SAMPLE_CONFIG = JSON.stringify({
     { key: "d", name: "重复站", type: 1, api: "https://good.example.com/api.php/provide/vod" },
     { key: "e", name: "爬虫源", type: 3, api: "csp_XXX" },
   ],
+  lives: [
+    { name: "示例直播组", type: 0, url: "https://live.example.com/tv.txt" },
+    { name: "缺url直播", type: 0 },
+    { name: "重复直播", type: 0, url: "https://live.example.com/tv.txt" },
+  ],
+  parses: [
+    { name: "示例解析器", type: 0, url: "https://parse.example.com/jx.php" },
+    { name: "坏type解析", type: 9, url: "https://x.com/jx.php" },
+  ],
 });
 
 describe("parseTvboxConfig 纯函数", () => {
   it("提取合法条目、跳过非法条目并给出 warnings、批内去重", () => {
-    const { sites, warnings } = parseTvboxConfig(SAMPLE_CONFIG);
+    const { sites, lives, parses, warnings } = parseTvboxConfig(SAMPLE_CONFIG);
     expect(sites.map((s) => s.name)).toEqual(["好站", "爬虫源"]);
     expect(sites[0]!.type).toBe(1);
     expect(sites[1]!.type).toBe(3);
     expect(sites[1]!.api).toBe("csp_XXX");
-    expect(warnings).toHaveLength(3);
+    // 直播/解析器条目（票 21）：缺 url / 坏 type / 重复地址各自跳过
+    expect(lives.map((l) => l.name)).toEqual(["示例直播组"]);
+    expect(lives[0]!.url).toBe("https://live.example.com/tv.txt");
+    expect(parses.map((p) => p.name)).toEqual(["示例解析器"]);
+    expect(parses[0]!.type).toBe(0);
+    expect(warnings).toHaveLength(6);
     expect(warnings.some((w) => w.includes("缺少 api"))).toBe(true);
     expect(warnings.some((w) => w.includes("type 必须是"))).toBe(true);
-    expect(warnings.some((w) => w.includes("重复"))).toBe(true);
+    expect(warnings.some((w) => w.includes("直播条目缺少 url"))).toBe(true);
+    expect(warnings.some((w) => w.includes("直播地址重复"))).toBe(true);
+    expect(warnings.some((w) => w.includes("解析器 type 必须是"))).toBe(true);
   });
 
   it("非法 JSON / 无 sites 数组抛出明确错误", () => {
@@ -105,12 +121,19 @@ describe("导入端点", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       sites: Array<ParsedSiteEntry & { existing: boolean }>;
+      lives: Array<{ name: string; url: string; groupExists: boolean }>;
+      parses: Array<{ name: string; url: string; existing: boolean }>;
       warnings: string[];
     };
     expect(body.sites.map((s) => s.name)).toEqual(["好站", "爬虫源"]);
     expect(body.sites[0]!.existing).toBe(true); // 库内已有
     expect(body.sites[1]!.existing).toBe(false);
-    expect(body.warnings).toHaveLength(3);
+    // 直播/解析器预览（票 21）：带已存在/同名分组标记
+    expect(body.lives.map((l) => l.name)).toEqual(["示例直播组"]);
+    expect(body.lives[0]!.groupExists).toBe(false);
+    expect(body.parses.map((p) => p.name)).toEqual(["示例解析器"]);
+    expect(body.parses[0]!.existing).toBe(false);
+    expect(body.warnings).toHaveLength(6);
   });
 
   it("导入：创建站点并自动测活（type 3 保持未测）", async () => {
@@ -237,5 +260,99 @@ describe("导入端点", () => {
       body: JSON.stringify({ sites: [] }),
     });
     expect(empty.status).toBe(400);
+  });
+});
+
+describe("直播与解析器导入（票 21）", () => {
+  let req: (path: string, init?: RequestInit) => Promise<Response>;
+
+  beforeAll(async () => {
+    ({ req } = await makeApp(okFetch));
+  });
+
+  it("直播条目落为一组一频道；同名分组复用；同组同地址频道去重跳过", async () => {
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        lives: [
+          { name: "导入直播组", url: "https://live-a.example.com/tv.txt" },
+          { name: "导入直播组", url: "https://live-b.example.com/tv.txt" },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { livesImported: number; skipped: string[] };
+    expect(body.livesImported).toBe(2);
+
+    // 直播页出现新分组，组内两条频道
+    const lives = (await (await req("/api/lives")).json()) as {
+      items: Array<{ name: string; channels: Array<{ name: string; urls: string[] }> }>;
+    };
+    const group = lives.items.find((g) => g.name === "导入直播组")!;
+    expect(group).toBeTruthy();
+    expect(group.channels).toHaveLength(2);
+    expect(group.channels[0]!.urls).toEqual(["https://live-a.example.com/tv.txt"]);
+
+    // 再次导入同地址：分组复用、频道去重跳过
+    const again = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({ lives: [{ name: "导入直播组", url: "https://live-a.example.com/tv.txt" }] }),
+    });
+    const againBody = (await again.json()) as { livesImported: number; skipped: string[] };
+    expect(againBody.livesImported).toBe(0);
+    expect(againBody.skipped.some((s) => s.includes("已存在于同名分组"))).toBe(true);
+  });
+
+  it("解析器条目导入；重复跳过；overwrite 覆盖更新 name/type", async () => {
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        parses: [{ name: "导入解析器", type: 1, url: "https://p.example.com/jx.php" }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { parsesImported: number; parsesUpdated: number };
+    expect(body.parsesImported).toBe(1);
+    expect(body.parsesUpdated).toBe(0);
+
+    // 不带 overwrite：跳过
+    const skipRes = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({ parses: [{ name: "新名", type: 0, url: "https://p.example.com/jx.php" }] }),
+    });
+    const skipBody = (await skipRes.json()) as { parsesImported: number; skipped: string[] };
+    expect(skipBody.parsesImported).toBe(0);
+    expect(skipBody.skipped.some((s) => s.includes("解析器地址已存在"))).toBe(true);
+
+    // 带 overwrite：更新 name/type
+    const upRes = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        parses: [{ name: "新名", type: 2, url: "https://p.example.com/jx.php", overwrite: true }],
+      }),
+    });
+    const upBody = (await upRes.json()) as { parsesUpdated: number };
+    expect(upBody.parsesUpdated).toBe(1);
+
+    const list = (await (await req("/api/parses")).json()) as {
+      items: Array<{ name: string; type: number; url: string }>;
+    };
+    const updated = list.items.find((p) => p.url === "https://p.example.com/jx.php")!;
+    expect(updated.name).toBe("新名");
+    expect(updated.type).toBe(2);
+  });
+
+  it("只导直播/解析器时不需要 sites；全空仍然 400", async () => {
+    const onlyLive = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({ lives: [{ name: "纯直播组", url: "https://live-c.example.com/tv.txt" }] }),
+    });
+    expect(onlyLive.status).toBe(200);
+
+    const bad = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({ sites: [], lives: [], parses: [] }),
+    });
+    expect(bad.status).toBe(400);
   });
 });

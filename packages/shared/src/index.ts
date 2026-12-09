@@ -211,8 +211,25 @@ export interface ParsedSiteEntry {
   ext?: string;
 }
 
+/** 解析出的单个直播源条目（TVBox lives 元素：通常是一个 TXT 直播源地址） */
+export interface ParsedLiveEntry {
+  name: string;
+  url: string;
+}
+
+/** 解析出的单个解析器条目 */
+export interface ParsedParseEntry {
+  name: string;
+  type: ParseType;
+  url: string;
+}
+
 export interface ParseConfigResult {
   sites: ParsedSiteEntry[];
+  /** 直播源条目（票 21 起提取；旧调用方按需取用） */
+  lives: ParsedLiveEntry[];
+  /** 解析器条目（票 21 起提取） */
+  parses: ParsedParseEntry[];
   /** 被跳过的条目及原因（不阻断解析） */
   warnings: string[];
 }
@@ -361,10 +378,10 @@ function loosenJson(text: string): string {
 }
 
 /**
- * 解析 TVBox 单仓配置文本，提取 sites 为可导入条目。
+ * 解析 TVBox 单仓配置文本，提取 sites / lives / parses 为可导入条目。
  * 致命问题（非法 JSON / 无 sites 数组）抛 Error；
  * 单条问题（类型非法、空 api 等）跳过并记入 warnings。
- * 同 api 的条目只保留第一条（批内去重）。
+ * 各类别内部按地址去重（只保留第一条）。
  * 社区配置常带 JS 风格注释与尾逗号，先用宽松预处理再按 JSON 解析。
  */
 export function parseTvboxConfig(text: string): ParseConfigResult {
@@ -378,7 +395,7 @@ export function parseTvboxConfig(text: string): ParseConfigResult {
       throw new Error("响应不是合法 JSON，请确认地址指向 TVBox 配置文件");
     }
   }
-  const obj = raw as { sites?: unknown; spider?: unknown };
+  const obj = raw as { sites?: unknown; lives?: unknown; parses?: unknown; spider?: unknown };
   if (!obj || !Array.isArray(obj.sites)) {
     throw new Error("配置中没有 sites 数组（多仓索引或非 TVBox 配置无法导入）");
   }
@@ -419,7 +436,53 @@ export function parseTvboxConfig(text: string): ParseConfigResult {
     });
   });
 
-  return { sites, warnings };
+  /* 直播条目（票 21）：name + url 即可入库（一组一频道），type/epg 不参与 */
+  const lives: ParsedLiveEntry[] = [];
+  const seenLiveUrls = new Set<string>();
+  if (Array.isArray(obj.lives)) {
+    obj.lives.forEach((entry, index) => {
+      const l = entry as { name?: unknown; url?: unknown };
+      const label = typeof l.name === "string" && l.name.trim() ? l.name.trim() : `直播第 ${index + 1} 条`;
+      const url = typeof l.url === "string" ? l.url.trim() : "";
+      if (!url) {
+        warnings.push(`${label}：直播条目缺少 url，已跳过`);
+        return;
+      }
+      if (seenLiveUrls.has(url)) {
+        warnings.push(`${label}：直播地址重复，已跳过`);
+        return;
+      }
+      seenLiveUrls.add(url);
+      lives.push({ name: label, url });
+    });
+  }
+
+  /* 解析器条目（票 21）：type 必须合法；url 允许非 URL（type 2 的 Serial/Demo 等特殊值） */
+  const parses: ParsedParseEntry[] = [];
+  const seenParseUrls = new Set<string>();
+  if (Array.isArray(obj.parses)) {
+    obj.parses.forEach((entry, index) => {
+      const p = entry as { name?: unknown; type?: unknown; url?: unknown };
+      const label = typeof p.name === "string" && p.name.trim() ? p.name.trim() : `解析器第 ${index + 1} 条`;
+      if (!PARSE_TYPES.includes(p.type as ParseType)) {
+        warnings.push(`${label}：解析器 type 必须是 ${PARSE_TYPES.join("/")}，已跳过`);
+        return;
+      }
+      const url = typeof p.url === "string" ? p.url.trim() : "";
+      if (!url) {
+        warnings.push(`${label}：解析器缺少 url，已跳过`);
+        return;
+      }
+      if (seenParseUrls.has(url)) {
+        warnings.push(`${label}：解析器地址重复，已跳过`);
+        return;
+      }
+      seenParseUrls.add(url);
+      parses.push({ name: label, type: p.type as ParseType, url });
+    });
+  }
+
+  return { sites, lives, parses, warnings };
 }
 
 /* ------------------------------------------------------------------ */
