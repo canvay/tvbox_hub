@@ -17,7 +17,7 @@ import Preview from "./pages/Preview";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
 import Parses from "./pages/Parses";
-import Profiles from "./pages/Profiles";
+import Profiles from "./pages/ConfigManagement";
 import SettingsPools from "./pages/SettingsPools";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +33,7 @@ const NAV_ITEMS = [
   { key: "lives", label: "直播源", icon: Tv },
   { key: "parses", label: "解析器", icon: Puzzle },
   { key: "settings", label: "配置设置", icon: Settings2 },
-  { key: "profiles", label: "配置方案", icon: Layers },
+  { key: "profiles", label: "配置管理", icon: Layers },
   { key: "versions", label: "配置版本", icon: History },
 ] as const;
 

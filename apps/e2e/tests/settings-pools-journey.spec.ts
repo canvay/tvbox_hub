@@ -50,7 +50,7 @@ test("设置项池旅程：三池维护、方案编辑器可见、引用提示�
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池爬虫" })).toBeVisible();
 
   // 方案编辑器能看到三池新条目
-  await page.getByRole("link", { name: "配置方案" }).click();
+  await page.getByRole("link", { name: "配置管理" }).click();
   await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
   await page.getByLabel("壁纸（单选，可不设）").click();
   await expect(page.getByRole("option", { name: "e2e池壁纸" })).toBeVisible();
