@@ -1,38 +1,193 @@
 import { Hono } from "hono";
+import { asc, eq } from "drizzle-orm";
+import { validateProfileSlug } from "@tvbox-hub/shared";
 import {
-  getDefaultMembers,
-  setDefaultMembers,
+  resolveProfile,
+  getProfileMembers,
+  setProfileMembers,
+  getProfileFlagValues,
+  setProfileFlagValues,
 } from "../profiles/membership.js";
 import type { AppDatabase } from "../db/index.js";
+import { flagItems, profiles, spiderJars, wallpapers } from "../db/schema.js";
 import type { ProfileMembers } from "@tvbox-hub/shared";
 
 /**
- * 方案端点（票 13 范围：默认方案的成员读写）。
- * 票 14 扩展：方案 CRUD、slug 校验、自定义方案输出。
+ * 方案管理路由（/api/profiles/*，受登录保护）：
+ * - 方案 CRUD（slug 校验见 shared/validateProfileSlug；slug 创建后不可改——TVBox 配置地址会失效）
+ * - 成员读写：/default/members 兼容票 13 形状；自定义方案传数字 id 或 slug
+ * - flags/wallpaper/spider 搭配：PUT /:id（flags 按 flags 池 value，池管理在票 16）
+ * 输出侧（/api/config/repo.json、/api/config/p/{slug}.json|.txt）在 app.ts。
  */
 export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
   const router = new Hono();
 
-  // 默认方案成员集合读取
-  router.get("/default/members", async (c) => {
-    const members = await getDefaultMembers(db);
-    return c.json(members);
+  const isIdArray = (a: unknown) =>
+    Array.isArray(a) && a.every((n) => Number.isInteger(n) && n > 0);
+
+  // 方案列表（按创建序，默认方案在最前）
+  router.get("/", async (c) => {
+    const rows = await db.select().from(profiles).orderBy(asc(profiles.id));
+    return c.json({
+      items: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        wallpaperId: r.wallpaperId,
+        spiderId: r.spiderId,
+      })),
+    });
   });
 
-  // 默认方案成员集合整体替换（校验：必须是数字数组）
-  router.put("/default/members", async (c) => {
+  // 新建方案
+  router.post("/", async (c) => {
+    const body = await c.req.json<{ name?: string; slug?: string }>().catch(() => null);
+    const name = body?.name?.trim();
+    const slug = body?.slug?.trim();
+    if (!name) return c.json({ error: "方案名称不能为空" }, 400);
+    if (name.length > 50) return c.json({ error: "方案名称不能超过 50 字" }, 400);
+    const slugError = validateProfileSlug(slug ?? "");
+    if (slugError) return c.json({ error: slugError }, 400);
+
+    const [dupe] = await db.select().from(profiles).where(eq(profiles.slug, slug!));
+    if (dupe) return c.json({ error: `slug "${slug}" 已被其他方案使用` }, 409);
+
+    const [row] = await db.insert(profiles).values({ name, slug: slug! }).returning();
+    return c.json(
+      { id: row!.id, name: row!.name, slug: row!.slug, wallpaperId: null, spiderId: null },
+      201,
+    );
+  });
+
+  // 更新方案：改名 / flags 多选 / wallpaper、spider 单选（slug 不可改；id 或 slug 寻址）
+  router.put("/:key", async (c) => {
+    const row = await resolveProfile(db, c.req.param("key"));
+    if (!row) return c.json({ error: "方案不存在" }, 404);
+    const id = row.id;
+
+    const body = await c.req
+      .json<{
+        name?: string;
+        slug?: string;
+        flagValues?: unknown;
+        wallpaperId?: unknown;
+        spiderId?: unknown;
+      }>()
+      .catch(() => null);
+
+    if (body?.slug !== undefined && body.slug !== row.slug) {
+      return c.json({ error: "slug 创建后不可修改（TVBox 配置地址会失效）" }, 400);
+    }
+
+    const patch: { name?: string; wallpaperId?: number | null; spiderId?: number | null } = {};
+
+    if (body?.name !== undefined) {
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (!name) return c.json({ error: "方案名称不能为空" }, 400);
+      if (name.length > 50) return c.json({ error: "方案名称不能超过 50 字" }, 400);
+      patch.name = name;
+    }
+
+    if (body?.wallpaperId !== undefined) {
+      // null = 取消单选；数字必须指向池中存在的条目
+      if (body.wallpaperId === null) {
+        patch.wallpaperId = null;
+      } else if (Number.isInteger(body.wallpaperId) && (body.wallpaperId as number) > 0) {
+        const [wp] = await db
+          .select()
+          .from(wallpapers)
+          .where(eq(wallpapers.id, body.wallpaperId as number));
+        if (!wp) return c.json({ error: "指定的壁纸不存在" }, 400);
+        patch.wallpaperId = body.wallpaperId as number;
+      } else {
+        return c.json({ error: "wallpaperId 必须是正整数或 null" }, 400);
+      }
+    }
+
+    if (body?.spiderId !== undefined) {
+      if (body.spiderId === null) {
+        patch.spiderId = null;
+      } else if (Number.isInteger(body.spiderId) && (body.spiderId as number) > 0) {
+        const [jar] = await db
+          .select()
+          .from(spiderJars)
+          .where(eq(spiderJars.id, body.spiderId as number));
+        if (!jar) return c.json({ error: "指定的 spider jar 不存在" }, 400);
+        patch.spiderId = body.spiderId as number;
+      } else {
+        return c.json({ error: "spiderId 必须是正整数或 null" }, 400);
+      }
+    }
+
+    if (Object.keys(patch).length) {
+      await db.update(profiles).set(patch).where(eq(profiles.id, id));
+    }
+
+    // flags 多选（按池 value 集合，set-replace）；默认方案同样走这里（票 16 池页维护）
+    if (body?.flagValues !== undefined) {
+      const values = body.flagValues;
+      if (
+        !Array.isArray(values) ||
+        values.some((v) => typeof v !== "string" || !v.trim() || v !== v.trim())
+      ) {
+        return c.json({ error: "flagValues 必须是非空字符串数组" }, 400);
+      }
+      const poolRows = await db.select().from(flagItems);
+      const pool = new Set(poolRows.map((r) => r.value));
+      const unknown = values.filter((v) => !pool.has(v));
+      if (unknown.length) {
+        return c.json({ error: `flags 池中不存在：${unknown.join("、")}` }, 400);
+      }
+      await setProfileFlagValues(db, id, values as string[]);
+    }
+
+    const flagValues = await getProfileFlagValues(db, id);
+    const [updated] = await db.select().from(profiles).where(eq(profiles.id, id));
+    return c.json({
+      id: updated!.id,
+      name: updated!.name,
+      slug: updated!.slug,
+      wallpaperId: updated!.wallpaperId,
+      spiderId: updated!.spiderId,
+      flagValues,
+    });
+  });
+
+  // 删除方案（默认方案不可删；成员关系随方案级联清理；id 或 slug 寻址）
+  router.delete("/:key", async (c) => {
+    const row = await resolveProfile(db, c.req.param("key"));
+    if (!row) return c.json({ error: "方案不存在" }, 404);
+    if (row.slug === "default") {
+      return c.json({ error: "默认方案不可删除" }, 400);
+    }
+    await db.delete(profiles).where(eq(profiles.id, row.id));
+    return c.json({ ok: true });
+  });
+
+  // 成员集合读取（default 兼容票 13；自定义方案传数字 id 或 slug）——含勾选的 flags
+  router.get("/:key/members", async (c) => {
+    const profile = await resolveProfile(db, c.req.param("key"));
+    if (!profile) return c.json({ error: "方案不存在" }, 404);
+    const members = await getProfileMembers(db, profile.id);
+    const flagValues = await getProfileFlagValues(db, profile.id);
+    return c.json({ ...members, flagValues });
+  });
+
+  // 成员集合整体替换（set-replace；flags 不在此维护，走 PUT /:id）
+  router.put("/:key/members", async (c) => {
+    const profile = await resolveProfile(db, c.req.param("key"));
+    if (!profile) return c.json({ error: "方案不存在" }, 404);
     const body = await c.req.json<Partial<ProfileMembers>>().catch(() => null);
     const siteIds = body?.siteIds ?? [];
     const channelIds = body?.channelIds ?? [];
     const parseIds = body?.parseIds ?? [];
-    const isIdArray = (a: unknown) =>
-      Array.isArray(a) && a.every((n) => Number.isInteger(n) && n > 0);
     if (!isIdArray(siteIds) || !isIdArray(channelIds) || !isIdArray(parseIds)) {
       return c.json({ error: "成员集合必须是正整数 id 数组" }, 400);
     }
-    await setDefaultMembers(db, { siteIds, channelIds, parseIds });
-    const members = await getDefaultMembers(db);
-    return c.json(members);
+    await setProfileMembers(db, profile.id, { siteIds, channelIds, parseIds });
+    const members = await getProfileMembers(db, profile.id);
+    const flagValues = await getProfileFlagValues(db, profile.id);
+    return c.json({ ...members, flagValues });
   });
 
   app.route("/api/profiles", router);

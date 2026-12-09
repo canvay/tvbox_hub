@@ -1,0 +1,70 @@
+import { asc, eq, inArray } from "drizzle-orm";
+import { buildRepoConfig, type SiteType, type TvboxRepoConfig } from "@tvbox-hub/shared";
+import type { AppDatabase } from "../db/index.js";
+import { parses, profiles, sites, spiderJars, wallpapers } from "../db/schema.js";
+import { getProfileFlagValues, getProfileMembers } from "./membership.js";
+import { buildTxtFromChannels } from "../routes/lives.js";
+
+/**
+ * 渲染一个方案的单仓配置（票 14：默认方案与自定义方案共用同一渲染逻辑）。
+ * 内容 = 方案成员站点/直播频道/解析器 + 该方案的 flags 多选/wallpaper 单选/spider 单选。
+ * lives 指向该方案自己的 live txt 地址（调用方按默认/自定义传入完整 URL）。
+ */
+export async function renderRepoConfig(
+  db: AppDatabase["db"],
+  opts: { profileId: number; liveTxtUrl: string },
+): Promise<TvboxRepoConfig> {
+  const members = await getProfileMembers(db, opts.profileId);
+
+  // 成员站点/解析器按池 id 升序输出（key 与顺序稳定，TVBox 端显示顺序可预期）
+  const siteRows = members.siteIds.length
+    ? await db.select().from(sites).where(inArray(sites.id, members.siteIds)).orderBy(asc(sites.id))
+    : [];
+  const parseRows = members.parseIds.length
+    ? await db
+        .select()
+        .from(parses)
+        .where(inArray(parses.id, members.parseIds))
+        .orderBy(asc(parses.id))
+    : [];
+
+  const liveTxt = await buildTxtFromChannels(db, members.channelIds);
+  const lives = liveTxt.trim()
+    ? [{ name: "直播", type: 0, url: opts.liveTxtUrl }]
+    : [];
+
+  const flags = await getProfileFlagValues(db, opts.profileId);
+
+  // wallpaper/spider 单选引用设置项池，未设置时不输出该字段
+  const [profile] = await db.select().from(profiles).where(eq(profiles.id, opts.profileId));
+  const wallpaperUrl = profile?.wallpaperId
+    ? (
+        await db
+          .select({ url: wallpapers.url })
+          .from(wallpapers)
+          .where(eq(wallpapers.id, profile.wallpaperId))
+      )[0]?.url
+    : undefined;
+  const spiderUrl = profile?.spiderId
+    ? (
+        await db
+          .select({ url: spiderJars.url })
+          .from(spiderJars)
+          .where(eq(spiderJars.id, profile.spiderId))
+      )[0]?.url
+    : undefined;
+
+  return buildRepoConfig({
+    sites: siteRows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      type: r.type as SiteType,
+      url: r.url,
+    })),
+    lives,
+    parses: parseRows.map((p) => ({ name: p.name, type: p.type, url: p.url })),
+    flags,
+    wallpaper: wallpaperUrl,
+    spider: spiderUrl,
+  });
+}

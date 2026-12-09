@@ -7,10 +7,11 @@ import { SESSION_COOKIE } from "./index.js";
  * 无需登录即可访问的 API：
  * - 前缀 /api/ping  健康检查（后台未登录时也要显示服务端状态）
  * - 前缀 /api/auth/ 登录/登出本身
- * - 精确路径 /api/config/repo.json —— TVBox 配置输出（客户端无法携带登录态）
- * 注意：/api/config/ 其余子路径（版本管理等）受登录保护。
+ * - 前缀 /api/config/p/ —— 自定义方案输出 /api/config/p/{slug}.json|.txt（票 14）
+ * - 精确路径 /api/config/repo.json、/api/config/live.txt —— 默认方案输出（客户端无法携带登录态）
+ * 注意：/api/config/ 其余子路径（版本管理等）与方案管理端点 /api/profiles/* 受登录保护。
  */
-const PUBLIC_PREFIXES = ["/api/ping", "/api/auth/"];
+const PUBLIC_PREFIXES = ["/api/ping", "/api/auth/", "/api/config/p/"];
 const PUBLIC_PATHS = ["/api/config/repo.json", "/api/config/live.txt"];
 
 function isPublic(path: string): boolean {

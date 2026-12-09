@@ -513,3 +513,38 @@ export interface ProfileMembers {
   channelIds: number[];
   parseIds: number[];
 }
+
+/* ------------------------------------------------------------------ */
+/* 方案 slug 规则（票 14）                                              */
+/* ------------------------------------------------------------------ */
+
+/** slug 规则：小写字母/数字/连字符，1~32 位 */
+export const PROFILE_SLUG_PATTERN = /^[a-z0-9-]{1,32}$/;
+
+/**
+ * 保留字（不可用作自定义方案 slug）：
+ * - repo/live：默认方案输出地址的一部分，避免混淆
+ * - default：默认方案的 slug，且与成员端点 /api/profiles/default/members 冲突
+ */
+export const RESERVED_PROFILE_SLUGS = ["repo", "live", "default"];
+
+/**
+ * 校验自定义方案 slug。合法返回 null，非法返回中文错误信息
+ * （服务端 400 与方案编辑器 UI 共用同一规则）。
+ */
+export function validateProfileSlug(slug: string): string | null {
+  if (!slug) return "slug 不能为空";
+  if (!PROFILE_SLUG_PATTERN.test(slug)) {
+    return "slug 只能包含小写字母、数字和连字符（1~32 位）";
+  }
+  if (RESERVED_PROFILE_SLUGS.includes(slug)) {
+    return `slug "${slug}" 是保留字，不可使用`;
+  }
+  return null;
+}
+
+/** 新建方案入参 */
+export interface CreateProfileInput {
+  name: string;
+  slug: string;
+}

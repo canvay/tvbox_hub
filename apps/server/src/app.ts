@@ -1,11 +1,7 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { asc, inArray } from "drizzle-orm";
-import {
-  buildRepoConfig,
-  type PingResponse,
-  type SiteType,
-} from "@tvbox-hub/shared";
+import { eq } from "drizzle-orm";
+import { type PingResponse } from "@tvbox-hub/shared";
 import {
   createAuthService,
   SESSION_COOKIE,
@@ -14,13 +10,18 @@ import {
 } from "./auth/index.js";
 import { requireAuth } from "./auth/middleware.js";
 import type { AppDatabase } from "./db/index.js";
-import { parses, sites } from "./db/schema.js";
+import { profiles } from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 import { registerConfigVersionRoutes } from "./routes/config-versions.js";
 import { buildTxtFromChannels, registerLiveRoutes } from "./routes/lives.js";
 import { registerParseRoutes } from "./routes/parses.js";
 import { registerProfileRoutes } from "./routes/profiles.js";
-import { getDefaultFlagValues, getDefaultMembers } from "./profiles/membership.js";
+import {
+  getDefaultMembers,
+  getDefaultProfile,
+  getProfileMembers,
+} from "./profiles/membership.js";
+import { renderRepoConfig } from "./profiles/output.js";
 
 export interface CreateAppOptions {
   /** 提供时启用登录鉴权；缺省时全部 API 不设防（供最小冒烟测试使用） */
@@ -119,34 +120,31 @@ export function createApp(options: CreateAppOptions = {}) {
     });
 
     // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）：
-    // 内容 = 默认方案的成员站点/解析器 + flags 搭配；lives 指向 live.txt
+    // 默认方案地址固定（电视端零感知），渲染逻辑与自定义方案共用 renderRepoConfig
     app.get("/api/config/repo.json", async (c) => {
       const { db } = options.db!;
-      const members = await getDefaultMembers(db);
-      const siteRows = members.siteIds.length
-        ? await db.select().from(sites).where(inArray(sites.id, members.siteIds)).orderBy(asc(sites.id))
-        : [];
-      const parseRows = members.parseIds.length
-        ? await db.select().from(parses).where(inArray(parses.id, members.parseIds)).orderBy(asc(parses.id))
-        : [];
-      const liveTxt = await buildTxtFromChannels(db, members.channelIds);
-      const lives = liveTxt.trim()
-        ? [{ name: "直播", type: 0, url: new URL("/api/config/live.txt", c.req.url).href }]
-        : [];
-      const flagValues = await getDefaultFlagValues(db);
-      return c.json(
-        buildRepoConfig({
-          sites: siteRows.map((r) => ({
-            id: r.id,
-            name: r.name,
-            type: r.type as SiteType,
-            url: r.url,
-          })),
-          lives,
-          parses: parseRows.map((p) => ({ name: p.name, type: p.type, url: p.url })),
-          flags: flagValues,
-        }),
-      );
+      const profile = await getDefaultProfile(db);
+      const liveTxtUrl = new URL("/api/config/live.txt", c.req.url).href;
+      return c.json(await renderRepoConfig(db, { profileId: profile.id, liveTxtUrl }));
+    });
+
+    // 自定义方案输出（票 14）：/api/config/p/{slug}.json|.txt
+    // slug 校验在方案创建时完成；此处按文件名后缀分发，未知方案 404
+    app.get("/api/config/p/:file", async (c) => {
+      const { db } = options.db!;
+      const file = c.req.param("file");
+      const match = file.match(/^([a-z0-9-]+)\.(json|txt)$/);
+      if (!match) return c.json({ error: "配置地址不存在" }, 404);
+      const [, slug, ext] = match;
+      const [profile] = await db.select().from(profiles).where(eq(profiles.slug, slug!));
+      if (!profile) return c.json({ error: "方案不存在" }, 404);
+
+      if (ext === "txt") {
+        const members = await getProfileMembers(db, profile.id);
+        return c.text(await buildTxtFromChannels(db, members.channelIds));
+      }
+      const liveTxtUrl = new URL(`/api/config/p/${slug}.txt`, c.req.url).href;
+      return c.json(await renderRepoConfig(db, { profileId: profile.id, liveTxtUrl }));
     });
   }
 
