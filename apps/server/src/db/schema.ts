@@ -100,3 +100,21 @@ export const liveChannels = sqliteTable("live_channels", {
 
 export type LiveChannelRow = typeof liveChannels.$inferSelect;
 export type NewLiveChannelRow = typeof liveChannels.$inferInsert;
+
+/** 解析器表：启用的进入 repo.json 的 parses 输出 */
+export const parses = sqliteTable("parses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  type: integer("type").notNull(), // 0-4（见 shared PARSE_TYPES）
+  url: text("url").notNull(), // type 2 可为 Serial/Demo 等特殊值
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type ParseRow = typeof parses.$inferSelect;
+export type NewParseRow = typeof parses.$inferInsert;

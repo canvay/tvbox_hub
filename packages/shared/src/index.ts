@@ -444,3 +444,38 @@ export function serializeLiveTxt(groups: ParsedLiveGroup[]): string {
       .join("\n\n") + (groups.length ? "\n" : "")
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* 解析器                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * TVBox 解析器类型（TVBox.md 笔记）：
+ * - 0: url 解析，直接 get 目标地址
+ * - 1: json 解析，从返回 json 里取 url
+ * - 2: 聚合解析（Json 并发/轮询，url 可为 Serial/Demo 等特殊值）
+ * - 3: 嗅探（webview 抓包跳转）
+ * - 4: json 扩展嗅探
+ */
+export const PARSE_TYPES = [0, 1, 2, 3, 4] as const;
+export type ParseType = (typeof PARSE_TYPES)[number];
+
+export const PARSE_TYPE_LABELS: Record<ParseType, string> = {
+  0: "Url解析",
+  1: "Json解析",
+  2: "聚合解析",
+  3: "嗅探",
+  4: "Json扩展嗅探",
+};
+
+/** 解析器实体（API 传输形态） */
+export interface Parse {
+  id: number;
+  name: string;
+  type: ParseType;
+  /** type 2 可为 Serial/Demo 等特殊值，其余通常为 http(s) URL */
+  url: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

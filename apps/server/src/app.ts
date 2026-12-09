@@ -14,10 +14,11 @@ import {
 } from "./auth/index.js";
 import { requireAuth } from "./auth/middleware.js";
 import type { AppDatabase } from "./db/index.js";
-import { sites } from "./db/schema.js";
+import { parses, sites } from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 import { registerConfigVersionRoutes } from "./routes/config-versions.js";
 import { buildEnabledTxt, registerLiveRoutes } from "./routes/lives.js";
+import { registerParseRoutes } from "./routes/parses.js";
 
 export interface CreateAppOptions {
   /** 提供时启用登录鉴权；缺省时全部 API 不设防（供最小冒烟测试使用） */
@@ -104,6 +105,7 @@ export function createApp(options: CreateAppOptions = {}) {
     registerSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerConfigVersionRoutes(app, options.db);
     registerLiveRoutes(app, options.db);
+    registerParseRoutes(app, options.db);
 
     // 直播 txt 公开输出（TVBox lives 指向的地址）
     app.get("/api/config/live.txt", async (c) => {
@@ -124,6 +126,12 @@ export function createApp(options: CreateAppOptions = {}) {
       const lives = liveTxt.trim()
         ? [{ name: "直播", type: 0, url: new URL("/api/config/live.txt", c.req.url).href }]
         : [];
+      // 启用的解析器进入 parses（type 2 聚合解析的 url 可以是 Serial/Demo 等特殊值）
+      const parseRows = await db
+        .select()
+        .from(parses)
+        .where(eq(parses.enabled, true))
+        .orderBy(asc(parses.id));
       return c.json(
         buildRepoConfig({
           sites: rows.map((r) => ({
@@ -133,6 +141,7 @@ export function createApp(options: CreateAppOptions = {}) {
             url: r.url,
           })),
           lives,
+          parses: parseRows.map((p) => ({ name: p.name, type: p.type, url: p.url })),
         }),
       );
     });

@@ -2,7 +2,7 @@
 
 **What to build:** docker compose 一键启动完整 v1：单 Docker 镜像（arm64，Apple Silicon Mac mini）托管服务端与后台构建产物，SQLite 落持久化 volume；README 注明自用定位与合规免责。本票完成后：Mac mini 上一条命令部署，重建容器不丢数据。
 
-**Blocked by:** 06, 09, 10
+**Blocked by:** 06, 09, 10, 17
 
 **Status:** ready-for-agent
 

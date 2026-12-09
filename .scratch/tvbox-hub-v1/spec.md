@@ -81,6 +81,7 @@ Status: ready-for-agent
 - **部署**：单 Docker 镜像（arm64，Apple Silicon Mac mini），服务端托管 admin 构建产物，附 docker-compose.yml
 - **路线预留**：v2 方向为自定义爬虫接口（type 4 JSON 扩展协议，爬虫逻辑跑在服务端），v1 仅保证站点 type 枚举可容纳，不实现任何爬虫逻辑
 - 明确不做：maccms V10 聚合代理、多仓索引/方案（profile）维度、多用户体系、spider jar 托管
+  - **2026-12-09 修订**：「多仓索引/方案维度」决策被用户需求推翻——需要按场景组合源（如儿童模式）并在 TVBox 上切换配置地址尝试；多仓索引仍不做（手动改地址切换已满足），方案（profile）维度正式引入，见下方「多方案配置（2026-12-09 增量）」
 
 ## Testing Decisions
 
@@ -104,6 +105,18 @@ Status: ready-for-agent
 - 多用户、角色权限
 - 直播频道的自动批量测速/测活（Guovin/iptv-api 式的自动采集校验）
 - spider jar 托管、外网访问、HTTPS/域名
+
+## 多方案配置（2026-12-09 增量）
+
+经 grilling 确认的功能增量（归属 v1，spec 增补而非立 v2）：
+
+- **方案形态**：默认方案接口名固定（`repo.json`/`live.txt`，电视端零感知）；自定义方案以 slug 命名（`/api/config/p/{slug}.json|.txt`），在 TVBox 上改配置地址切换。多仓索引不做
+- **方案 = 成员关系表投影**：站点/直播频道/解析器数据单份（池），方案通过 `profile_sites`/`profile_live_channels`/`profile_parses` 决定组合；**按组添加 = 批量勾选**组内当前条目（组后续新增不自动进方案）；解析器不分组
+- **站点分组**：新增 `site_groups` 表 + `sites.group_id`（可空 = 未分组），与直播分组结构对称
+- **设置项入池按方案搭配**：`flag_items`/`wallpapers`/`spider_jars` 三池管理，方案中 flags 多选、wallpaper 单选、spider 单选；默认方案预置 flags = youku/qq/iqiyi/m3u8
+- **版本管理保留并收窄**：仅默认方案，上限 10 个版本自动裁剪；自定义方案无版本历史
+- **移除**：四处 `enabled` 字段（迁移时现有启用项自动进默认方案）；新增/导入条目不自动加入任何方案；池页启停开关移除
+- **slug 规则**：小写字母/数字/连字符，1~32 字符，保留字 `repo`/`live` 禁用，全局唯一
 
 ## Further Notes
 

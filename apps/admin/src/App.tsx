@@ -6,6 +6,7 @@ import Sites from "./pages/Sites";
 import Preview from "./pages/Preview";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
+import Parses from "./pages/Parses";
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text } = Typography;
@@ -143,7 +144,7 @@ export default function App() {
           {page === "sites" && <Sites />}
           {page === "preview" && <Preview />}
           {page === "lives" && <Lives />}
-          {page === "parses" && <Card title="解析器">票 10 实现</Card>}
+          {page === "parses" && <Parses />}
           {page === "versions" && <Versions />}
         </Content>
       </Layout>
