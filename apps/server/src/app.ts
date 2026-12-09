@@ -19,6 +19,8 @@ import { buildTxtFromChannels, registerLiveRoutes } from "./routes/lives.js";
 import { registerParseRoutes } from "./routes/parses.js";
 import { registerProfileRoutes } from "./routes/profiles.js";
 import { registerSettingsPoolRoutes } from "./routes/settings-pools.js";
+import { registerExternalConfigRoutes } from "./routes/external-configs.js";
+import { registerSiteCheckRoutes } from "./routes/site-checks.js";
 import {
   getDefaultMembers,
   getDefaultProfile,
@@ -116,6 +118,8 @@ export function createApp(options: CreateAppOptions = {}) {
     registerParseRoutes(app, options.db);
     registerProfileRoutes(app, options.db);
     registerSettingsPoolRoutes(app, options.db);
+    registerExternalConfigRoutes(app, options.db, { fetchFn: options.fetchFn });
+    registerSiteCheckRoutes(app, options.db, { fetchFn: options.fetchFn });
 
     // 直播 txt 公开输出（TVBox lives 指向的地址）：
     // 内容 = 默认方案的成员频道，分组由频道成员派生

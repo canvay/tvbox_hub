@@ -1,0 +1,178 @@
+import { Hono } from "hono";
+import { asc, eq } from "drizzle-orm";
+import type { ExternalCheckStatus } from "@tvbox-hub/shared";
+import type { AppDatabase } from "../db/index.js";
+import { externalConfigs, type ExternalConfigRow } from "../db/schema.js";
+import { fetchConfigText } from "../config-fetch.js";
+import { parseTvboxConfig } from "@tvbox-hub/shared";
+
+const NAME_MAX = 50;
+const URL_MAX = 500;
+const REMARK_MAX = 200;
+
+/** 行 → API 传输形态（时间转 ISO 字符串） */
+function toDto(row: ExternalConfigRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    remark: row.remark,
+    lastCheckStatus: row.lastCheckStatus as ExternalCheckStatus,
+    lastCheckSiteCount: row.lastCheckSiteCount,
+    lastCheckReason: row.lastCheckReason,
+    lastCheckedAt: row.lastCheckedAt ? row.lastCheckedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+interface ExternalConfigInput {
+  name: string;
+  url: string;
+  remark?: string;
+}
+
+function validateInput(
+  body: unknown,
+  { partial = false }: { partial?: boolean } = {},
+): { ok: true; value: Partial<ExternalConfigInput> } | { ok: false; error: string } {
+  const b = body as Record<string, unknown> | null;
+  if (!b || typeof b !== "object") return { ok: false, error: "请求体必须是 JSON 对象" };
+
+  const value: Partial<ExternalConfigInput> = {};
+
+  if (b.name !== undefined || !partial) {
+    if (typeof b.name !== "string" || !b.name.trim()) {
+      return { ok: false, error: "名称不能为空" };
+    }
+    if (b.name.trim().length > NAME_MAX) {
+      return { ok: false, error: `名称不能超过 ${NAME_MAX} 字` };
+    }
+    value.name = b.name.trim();
+  }
+
+  if (b.url !== undefined || !partial) {
+    if (typeof b.url !== "string" || !/^https?:\/\/.+/i.test(b.url.trim())) {
+      return { ok: false, error: "配置地址必须是 http(s):// 开头的合法 URL" };
+    }
+    if (b.url.trim().length > URL_MAX) {
+      return { ok: false, error: `配置地址不能超过 ${URL_MAX} 字` };
+    }
+    value.url = b.url.trim();
+  }
+
+  if (b.remark !== undefined) {
+    if (b.remark !== null && typeof b.remark !== "string") {
+      return { ok: false, error: "备注必须是字符串" };
+    }
+    if (b.remark && b.remark.length > REMARK_MAX) {
+      return { ok: false, error: `备注不能超过 ${REMARK_MAX} 字` };
+    }
+    value.remark = b.remark?.trim() || undefined;
+  }
+
+  return { ok: true, value };
+}
+
+/**
+ * 外部配置源路由（票 19）：保存的 TVBox 配置地址收藏夹，仅作导入源管理。
+ * 地址不要求唯一（同一地址可存不同名称的多条记录）；无引用关系，可直接删。
+ * fetchFn 可注入（测试用 stub 替代真实上游）。
+ */
+export function registerExternalConfigRoutes(
+  app: Hono,
+  { db }: AppDatabase,
+  { fetchFn = fetch }: { fetchFn?: typeof fetch } = {},
+) {
+  const router = new Hono();
+
+  router.get("/", async (c) => {
+    const rows = await db.select().from(externalConfigs).orderBy(asc(externalConfigs.id));
+    return c.json({ items: rows.map(toDto) });
+  });
+
+  router.post("/", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const v = validateInput(body);
+    if (!v.ok) return c.json({ error: v.error }, 400);
+    const [row] = await db
+      .insert(externalConfigs)
+      .values({
+        name: v.value.name!,
+        url: v.value.url!,
+        remark: v.value.remark ?? null,
+      })
+      .returning();
+    return c.json(toDto(row!), 201);
+  });
+
+  router.put("/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的外部源 id" }, 400);
+    }
+    const body = await c.req.json().catch(() => null);
+    const v = validateInput(body, { partial: true });
+    if (!v.ok) return c.json({ error: v.error }, 400);
+    if (Object.keys(v.value).length === 0) {
+      return c.json({ error: "没有需要更新的字段" }, 400);
+    }
+    const [row] = await db
+      .update(externalConfigs)
+      .set({
+        ...v.value,
+        remark: v.value.remark ?? null,
+        updatedAt: new Date(),
+      })
+      .where(eq(externalConfigs.id, id))
+      .returning();
+    if (!row) return c.json({ error: "外部源不存在" }, 404);
+    return c.json(toDto(row));
+  });
+
+  router.delete("/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的外部源 id" }, 400);
+    }
+    const [row] = await db.delete(externalConfigs).where(eq(externalConfigs.id, id)).returning();
+    if (!row) return c.json({ error: "外部源不存在" }, 404);
+    return c.json({ ok: true });
+  });
+
+  // 地址级测活：抓取地址并尝试解析，把最新结果写回记录（仅地址级，站点级不落库）
+  router.post("/:id/check", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的外部源 id" }, 400);
+    }
+    const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
+    if (!record) return c.json({ error: "外部源不存在" }, 404);
+
+    let ok: boolean;
+    let siteCount: number | null = null;
+    let reason: string | null = null;
+    let via: string | undefined;
+    try {
+      const fetched = await fetchConfigText(record.url, fetchFn);
+      const parsed = parseTvboxConfig(fetched.text);
+      ok = true;
+      siteCount = parsed.sites.length;
+      via = fetched.via;
+    } catch (err) {
+      // 抓取失败（网络/HTTP）与解析失败（结构不合法）都算地址级测活失败
+      ok = false;
+      reason = String((err as Error).message ?? err).slice(0, 200);
+    }
+
+    const now = new Date();
+    await db
+      .update(externalConfigs)
+      .set({ lastCheckStatus: ok ? "ok" : "fail", lastCheckSiteCount: siteCount, lastCheckReason: reason, lastCheckedAt: now, updatedAt: now })
+      .where(eq(externalConfigs.id, id));
+
+    return c.json({ ok, siteCount, reason, ...(via ? { via } : {}) });
+  });
+
+  app.route("/api/external-configs", router);
+}

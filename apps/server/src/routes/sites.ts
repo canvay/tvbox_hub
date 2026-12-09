@@ -13,6 +13,7 @@ import {
 import type { AppDatabase } from "../db/index.js";
 import { healthChecks, siteGroups, sites, type SiteRow } from "../db/schema.js";
 import { performCheck } from "../health/check.js";
+import { fetchConfigText, type FetchResult } from "../config-fetch.js";
 
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
@@ -334,53 +335,6 @@ export function registerSiteRoutes(
 
   /* ---------------- 配置导入（预览 / 执行） ---------------- */
 
-  const IMPORT_TIMEOUT_MS = 10_000;
-  /**
-   * GitHub raw 直连在部分网络下被阻断，社区惯例是加镜像前缀抓取。
-   * 仅对 raw.githubusercontent.com 的地址回退，镜像列表按需增删。
-   */
-  const GH_RAW_HOST = "raw.githubusercontent.com";
-  const GH_MIRRORS = ["https://gh-proxy.org/"];
-
-  interface FetchResult {
-    text: string;
-    /** 实际使用的来源标签（"直连" 或镜像名），用于前端提示 */
-    via: string;
-  }
-
-  async function fetchConfigText(url: string): Promise<FetchResult> {
-    const attempts: Array<{ label: string; url: string }> = [
-      { label: "直连", url },
-    ];
-    if (url.includes(GH_RAW_HOST)) {
-      for (const mirror of GH_MIRRORS) {
-        attempts.push({ label: `镜像 ${new URL(mirror).host}`, url: mirror + url });
-      }
-    }
-    const errors: string[] = [];
-    for (const attempt of attempts) {
-      try {
-        const res = await fetchFn(attempt.url, {
-          signal: AbortSignal.timeout(IMPORT_TIMEOUT_MS),
-          headers: { "User-Agent": "Mozilla/5.0 (TVBox Hub import)" },
-        });
-        if (!res.ok) {
-          errors.push(`${attempt.label}: HTTP ${res.status}`);
-          continue;
-        }
-        return { text: await res.text(), via: attempt.label };
-      } catch (err) {
-        const name = (err as { name?: string }).name;
-        const reason =
-          name === "TimeoutError" || name === "AbortError"
-            ? `超时（${IMPORT_TIMEOUT_MS / 1000}s）`
-            : String((err as Error).message ?? err).slice(0, 60);
-        errors.push(`${attempt.label}: ${reason}`);
-      }
-    }
-    throw new Error(`所有来源均失败 → ${errors.join("；")}`);
-  }
-
   // 预览：抓取远程配置并解析，不落库；existing 标记库内已存在的 api（前端据此勾掉重复）
   router.post("/import/preview", async (c) => {
     const body = await c.req.json<{ url?: string }>().catch(() => null);
@@ -391,7 +345,7 @@ export function registerSiteRoutes(
 
     let fetched: FetchResult;
     try {
-      fetched = await fetchConfigText(url);
+      fetched = await fetchConfigText(url, fetchFn);
     } catch (err) {
       return c.json({ error: `抓取失败：${(err as Error).message}` }, 502);
     }
@@ -414,6 +368,8 @@ export function registerSiteRoutes(
   });
 
   // 执行导入：创建选中站点并逐个自动测活（type 3 无法探测则保持未知）
+  // 条目可带 overwrite: true —— api 命中库内已有站点时改为覆盖更新
+  // （更新 name/type；api 是匹配键不变；分组、备注、测活历史全部保留）
   router.post("/import", async (c) => {
     const body = await c.req.json<{ sites?: unknown }>().catch(() => null);
     if (!body || !Array.isArray(body.sites)) {
@@ -423,12 +379,13 @@ export function registerSiteRoutes(
       return c.json({ error: "未选择任何站点" }, 400);
     }
 
-    // 服务端二次校验（不信任前端数据），跳过重复
-    const existingUrls = new Set(
-      (await db.select({ url: sites.url }).from(sites)).map((r) => r.url),
-    );
+    // 服务端二次校验（不信任前端数据）；库内已有站点按 url 建索引供 upsert 匹配
+    const existingRows = await db.select({ id: sites.id, url: sites.url }).from(sites);
+    const existingByUrl = new Map(existingRows.map((r) => [r.url, r.id]));
     const toImport: ParsedSiteEntry[] = [];
+    const toUpdate: Array<{ id: number; name: string; type: SiteType }> = [];
     const skipped: string[] = [];
+    const seenBatch = new Set<string>(); // 批内去重：同一 api 只处理一次
     for (const raw of body.sites as Array<Record<string, unknown>>) {
       const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
       const api = typeof raw.api === "string" && raw.api.trim() ? raw.api.trim() : null;
@@ -437,11 +394,21 @@ export function registerSiteRoutes(
         skipped.push(`${name ?? api ?? "未知条目"}：数据不完整`);
         continue;
       }
-      if (existingUrls.has(api)) {
-        skipped.push(`${name}：接口地址已存在`);
+      if (seenBatch.has(api)) {
+        skipped.push(`${name}：批内重复`);
         continue;
       }
-      existingUrls.add(api); // 批内也去重
+      seenBatch.add(api);
+      const existingId = existingByUrl.get(api);
+      if (existingId !== undefined) {
+        // 已存在：显式标记覆盖才更新，否则维持跳过（导入不冲掉手动整理的成果）
+        if (raw.overwrite === true) {
+          toUpdate.push({ id: existingId, name, type });
+        } else {
+          skipped.push(`${name}：接口地址已存在`);
+        }
+        continue;
+      }
       toImport.push({ name, type, api, ext: typeof raw.ext === "string" ? raw.ext : undefined });
     }
 
@@ -457,6 +424,14 @@ export function registerSiteRoutes(
         })
         .returning();
       inserted.push(row!);
+    }
+
+    // 覆盖更新：只动 name/type，不碰分组/备注/测活历史，也不再自动测活
+    for (const entry of toUpdate) {
+      await db
+        .update(sites)
+        .set({ name: entry.name, type: entry.type, updatedAt: new Date() })
+        .where(eq(sites.id, entry.id));
     }
 
     // 导入即自动测活（并行；type 3 跳过并保持 unknown）
@@ -482,6 +457,7 @@ export function registerSiteRoutes(
 
     return c.json({
       imported: inserted.length,
+      updated: toUpdate.length,
       skipped,
       checkResults,
     });

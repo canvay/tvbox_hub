@@ -217,6 +217,70 @@ export interface ParseConfigResult {
   warnings: string[];
 }
 
+/* ------------------------------------------------------------------ */
+/* 外部配置源（票 19：保存的 TVBox 配置地址收藏夹）                       */
+/* ------------------------------------------------------------------ */
+
+/** 地址级测活状态（外部源记录只持久化最近一次，不存历史） */
+export const EXTERNAL_CHECK_STATUSES = ["unknown", "ok", "fail"] as const;
+export type ExternalCheckStatus = (typeof EXTERNAL_CHECK_STATUSES)[number];
+
+/** 外部配置源实体（API 传输形态，时间为 ISO 字符串；null 表示从未测活） */
+export interface ExternalConfig {
+  id: number;
+  name: string;
+  url: string;
+  remark: string | null;
+  lastCheckStatus: ExternalCheckStatus;
+  /** 成功时记录解析出的站点数 */
+  lastCheckSiteCount: number | null;
+  /** 失败时的原因摘要 */
+  lastCheckReason: string | null;
+  lastCheckedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateExternalConfigInput {
+  name: string;
+  url: string;
+  remark?: string;
+}
+
+export type UpdateExternalConfigInput = Partial<CreateExternalConfigInput>;
+
+/** 地址级测活响应：地址可达且能解析时返回站点数 */
+export interface ExternalConfigCheckResult {
+  ok: boolean;
+  siteCount: number | null;
+  reason: string | null;
+  /** 抓取来源标签（直连 / 镜像名），成功时才有 */
+  via?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* 站点级批量测活（票 19：不依赖站点 id，解析出的站点导入前可用）          */
+/* ------------------------------------------------------------------ */
+
+export interface BatchSiteCheckItem {
+  type: SiteType;
+  api: string;
+}
+
+export interface BatchSiteCheckRequest {
+  /** 单次最多 100 条，防止一次请求拖垮上游 */
+  checks: BatchSiteCheckItem[];
+}
+
+/** 逐条回显探测结果（与请求顺序一致；不写 sites / health_checks 表） */
+export interface BatchSiteCheckResultItem {
+  type: SiteType;
+  api: string;
+  ok: boolean;
+  latencyMs: number;
+  reason: string | null;
+}
+
 /**
  * 宽松 JSON 预处理：剥离字符串外的 // 行注释与块注释、清理 } ] 前的尾逗号。
  * 字符串内的 "//"（如 URL "https://…"）原样保留。

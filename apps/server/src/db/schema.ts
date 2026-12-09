@@ -187,6 +187,32 @@ export const spiderJars = sqliteTable("spider_jars", {
 export type SpiderJarRow = typeof spiderJars.$inferSelect;
 export type NewSpiderJarRow = typeof spiderJars.$inferInsert;
 
+/**
+ * 外部配置源（票 19）：保存的 TVBox 配置地址收藏夹，仅作导入源管理，
+ * 不参与方案输出。最近测活三字段只记录最新一次（地址级）：
+ * 成功记解析出的站点数，失败记原因摘要；站点级结果不落库。
+ */
+export const externalConfigs = sqliteTable("external_configs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  remark: text("remark"),
+  /** unknown | ok | fail（地址级测活：地址可达且能解析出站点） */
+  lastCheckStatus: text("last_check_status").notNull().default("unknown"),
+  lastCheckSiteCount: integer("last_check_site_count"),
+  lastCheckReason: text("last_check_reason"),
+  lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type ExternalConfigRow = typeof externalConfigs.$inferSelect;
+export type NewExternalConfigRow = typeof externalConfigs.$inferInsert;
+
 /** 方案↔站点成员关系（组合键，两侧级联删除） */
 export const profileSites = sqliteTable(
   "profile_sites",

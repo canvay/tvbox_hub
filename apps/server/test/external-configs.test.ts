@@ -1,0 +1,314 @@
+import { describe, it, expect } from "vitest";
+import { createApp } from "../src/app.js";
+import { createDb, migrateDb } from "../src/db/index.js";
+import { SESSION_COOKIE } from "../src/auth/index.js";
+import type { ExternalConfig, Site } from "@tvbox-hub/shared";
+
+const authConfig = {
+  username: "admin",
+  password: "secret123",
+  secret: "test-secret",
+  ttlHours: 1,
+};
+
+async function makeApp(fetchFn?: typeof fetch) {
+  const appDb = createDb(":memory:");
+  migrateDb(appDb);
+  const app = createApp({ db: appDb, auth: authConfig, fetchFn });
+  const login = await app.request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username: "admin", password: "secret123" }),
+    headers: { "Content-Type": "application/json" },
+  });
+  const cookie = `${SESSION_COOKIE}=${login.headers.get("set-cookie")!.split(";")[0]!.split("=").slice(1).join("=")}`;
+  const req = (path: string, init?: RequestInit) =>
+    app.request(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
+    });
+  const rawApp = (path: string, init?: RequestInit) => app.request(path, init);
+  return { req, rawApp, appDb };
+}
+
+const SAMPLE_CONFIG = JSON.stringify({
+  sites: [
+    { key: "a", name: "好站", type: 1, api: "https://a.example.com/api.php/provide/vod" },
+    { key: "b", name: "好站二", type: 1, api: "https://b.example.com/api.php/provide/vod" },
+  ],
+});
+
+const okFetch: typeof fetch = async () => new Response(SAMPLE_CONFIG, { status: 200 });
+
+describe("外部源鉴权", () => {
+  it("全部端点未登录 401", async () => {
+    const { rawApp } = await makeApp();
+    expect((await rawApp("/api/external-configs")).status).toBe(401);
+    expect(
+      (await rawApp("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "x", url: "https://x.com/c.json" }),
+      })).status,
+    ).toBe(401);
+    expect((await rawApp("/api/external-configs/1/check", { method: "POST" })).status).toBe(401);
+    expect(
+      (await rawApp("/api/site-checks/batch", {
+        method: "POST",
+        body: JSON.stringify({ checks: [{ type: 1, api: "https://x.com/api" }] }),
+      })).status,
+    ).toBe(401);
+  });
+});
+
+describe("外部源 CRUD", () => {
+  it("新建校验矩阵：名称/URL/备注；同一 URL 可存多条记录", async () => {
+    const { req } = await makeApp();
+
+    const created = await req("/api/external-configs", {
+      method: "POST",
+      body: JSON.stringify({ name: "儿童模式源", url: "https://src.example.com/config.json", remark: "备用" }),
+    });
+    const body = (await created.json()) as ExternalConfig;
+    expect(created.status).toBe(201);
+    expect(body.name).toBe("儿童模式源");
+    expect(body.lastCheckStatus).toBe("unknown");
+    expect(body.lastCheckedAt).toBeNull();
+
+    const cases: Array<{ body: Record<string, unknown>; error: string }> = [
+      { body: { name: "", url: "https://x.com/c.json" }, error: "名称不能为空" },
+      { body: { name: "x".repeat(51), url: "https://x.com/c.json" }, error: "名称不能超过 50 字" },
+      { body: { name: "ok", url: "ftp://x.com/c.json" }, error: "http(s)" },
+      { body: { name: "ok", url: "https://x.com/" + "a".repeat(500) }, error: "配置地址不能超过 500 字" },
+      { body: { name: "ok", url: "https://x.com/c.json", remark: "x".repeat(201) }, error: "备注不能超过 200 字" },
+    ];
+    for (const { body: bad, error } of cases) {
+      const res = await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify(bad),
+      });
+      expect(res.status, `${JSON.stringify(bad)} 应 400`).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toContain(error);
+    }
+
+    // URL 不要求唯一：同一地址可存不同名称的两条
+    const again = await req("/api/external-configs", {
+      method: "POST",
+      body: JSON.stringify({ name: "另一条", url: "https://src.example.com/config.json" }),
+    });
+    expect(again.status).toBe(201);
+
+    const list = (await (await req("/api/external-configs")).json()) as { items: ExternalConfig[] };
+    expect(list.items).toHaveLength(2);
+  });
+
+  it("编辑与删除；测活后编辑不清空测活结果", async () => {
+    const { req } = await makeApp(okFetch);
+    const created = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "旧名", url: "https://src.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+
+    // 先测活写回结果
+    const check = (await (
+      await req(`/api/external-configs/${created.id}/check`, { method: "POST" })
+    ).json()) as { ok: boolean; siteCount: number | null; via?: string };
+    expect(check.ok).toBe(true);
+    expect(check.siteCount).toBe(2);
+    expect(check.via).toBe("直连");
+
+    // 编辑：只改名称，URL/测活结果不动
+    const updated = (await (
+      await req(`/api/external-configs/${created.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ name: "新名" }),
+      })
+    ).json()) as ExternalConfig;
+    expect(updated.name).toBe("新名");
+    expect(updated.url).toBe("https://src.example.com/config.json");
+    expect(updated.lastCheckStatus).toBe("ok");
+    expect(updated.lastCheckSiteCount).toBe(2);
+    expect(updated.lastCheckedAt).not.toBeNull();
+
+    const del = await req(`/api/external-configs/${created.id}`, { method: "DELETE" });
+    expect(del.status).toBe(200);
+    const gone = await req(`/api/external-configs/${created.id}`, { method: "PUT", body: JSON.stringify({ name: "x" }) });
+    expect(gone.status).toBe(404);
+  });
+
+  it("地址级测活：抓取失败写回 fail + 原因摘要", async () => {
+    const failFetch: typeof fetch = async () => {
+      throw new Error("connection refused");
+    };
+    const { req } = await makeApp(failFetch);
+    const created = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "死源", url: "https://dead.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+
+    const check = (await (
+      await req(`/api/external-configs/${created.id}/check`, { method: "POST" })
+    ).json()) as { ok: boolean; siteCount: number | null; reason: string | null };
+    expect(check.ok).toBe(false);
+    expect(check.siteCount).toBeNull();
+    expect(check.reason).toContain("connection refused");
+
+    const after = (await (await req("/api/external-configs")).json()) as { items: ExternalConfig[] };
+    expect(after.items[0]!.lastCheckStatus).toBe("fail");
+    expect(after.items[0]!.lastCheckReason).toContain("connection refused");
+    expect(after.items[0]!.lastCheckedAt).not.toBeNull();
+  });
+});
+
+describe("站点级批量测活（不落库）", () => {
+  it("按 {type, api} 并行探测，结果与请求顺序一致，不写 sites/health_checks", async () => {
+    const checkFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith("https://alive.")) {
+        return new Response(JSON.stringify({ code: 1, list: [] }), { status: 200 });
+      }
+      throw new Error("no route to host");
+    };
+    const { req, appDb } = await makeApp(checkFetch);
+
+    const res = await req("/api/site-checks/batch", {
+      method: "POST",
+      body: JSON.stringify({
+        checks: [
+          { type: 1, api: "https://alive.example.com/api.php/provide/vod" },
+          { type: 1, api: "https://dead.example.com/api.php/provide/vod" },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { results: Array<{ api: string; ok: boolean; reason: string | null }> };
+    expect(body.results.map((r) => r.api)).toEqual([
+      "https://alive.example.com/api.php/provide/vod",
+      "https://dead.example.com/api.php/provide/vod",
+    ]);
+    expect(body.results[0]!.ok).toBe(true);
+    expect(body.results[1]!.ok).toBe(false);
+    expect(body.results[1]!.reason).toContain("no route to host");
+
+    // 纯探测：不产生任何库内数据
+    const siteCount = appDb.sqlite.prepare("SELECT COUNT(*) AS n FROM sites").get() as { n: number };
+    const checkCount = appDb.sqlite.prepare("SELECT COUNT(*) AS n FROM health_checks").get() as { n: number };
+    expect(siteCount.n).toBe(0);
+    expect(checkCount.n).toBe(0);
+  });
+
+  it("校验：空数组、超量、非法类型、空 api", async () => {
+    const { req } = await makeApp();
+    const empty = await req("/api/site-checks/batch", {
+      method: "POST",
+      body: JSON.stringify({ checks: [] }),
+    });
+    expect(empty.status).toBe(400);
+
+    const tooMany = await req("/api/site-checks/batch", {
+      method: "POST",
+      body: JSON.stringify({ checks: Array.from({ length: 101 }, (_, i) => ({ type: 1, api: `https://x${i}.com/api` })) }),
+    });
+    expect(tooMany.status).toBe(400);
+    expect(((await tooMany.json()) as { error: string }).error).toContain("100");
+
+    const badType = await req("/api/site-checks/batch", {
+      method: "POST",
+      body: JSON.stringify({ checks: [{ type: 9, api: "https://x.com/api" }] }),
+    });
+    expect(badType.status).toBe(400);
+
+    const emptyApi = await req("/api/site-checks/batch", {
+      method: "POST",
+      body: JSON.stringify({ checks: [{ type: 1, api: "" }] }),
+    });
+    expect(emptyApi.status).toBe(400);
+  });
+});
+
+describe("导入 upsert（已存在覆盖更新）", () => {
+  it("overwrite 勾选时更新 name/type，分组/备注/测活历史保留；未勾选维持跳过", async () => {
+    const { req, appDb } = await makeApp(okFetch);
+
+    // 预置：一个分组 + 一个已分组、有测活记录的站点
+    const group = (await (
+      await req("/api/site-groups", { method: "POST", body: JSON.stringify({ name: "常用" }) })
+    ).json()) as { id: number };
+    const created = (await (
+      await req("/api/sites", {
+        method: "POST",
+        body: JSON.stringify({
+          name: "旧名",
+          type: 4,
+          url: "https://good.example.com/api.php/provide/vod",
+          remark: "手动备注",
+          groupId: group.id,
+        }),
+      })
+    ).json()) as Site;
+    appDb.sqlite
+      .prepare(
+        "INSERT INTO health_checks (site_id, ok, latency_ms, reason, checked_at) VALUES (?, 1, 42, NULL, ?)",
+      )
+      .run(created.id, Date.now());
+    appDb.sqlite.prepare("UPDATE sites SET health_status = 'ok' WHERE id = ?").run(created.id);
+
+    // 1) 不带 overwrite：跳过
+    const skipRes = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        sites: [{ name: "新名", type: 1, api: "https://good.example.com/api.php/provide/vod" }],
+      }),
+    });
+    const skipBody = (await skipRes.json()) as { imported: number; updated: number; skipped: string[] };
+    expect(skipBody.imported).toBe(0);
+    expect(skipBody.updated).toBe(0);
+    expect(skipBody.skipped.some((s) => s.includes("已存在"))).toBe(true);
+
+    // 2) 带 overwrite：更新 name/type，备注与测活历史保留
+    const upRes = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        sites: [
+          { name: "新名", type: 1, api: "https://good.example.com/api.php/provide/vod", overwrite: true },
+          { name: "全新站", type: 1, api: "https://fresh.example.com/api.php/provide/vod" },
+        ],
+      }),
+    });
+    expect(upRes.status).toBe(200);
+    const upBody = (await upRes.json()) as { imported: number; updated: number; skipped: string[] };
+    expect(upBody.imported).toBe(1);
+    expect(upBody.updated).toBe(1);
+    expect(upBody.skipped).toHaveLength(0);
+
+    const list = (await (await req("/api/sites")).json()) as { items: Site[] };
+    expect(list.items).toHaveLength(2);
+    const updated = list.items.find((s) => s.url === "https://good.example.com/api.php/provide/vod")!;
+    expect(updated.name).toBe("新名");
+    expect(updated.type).toBe(1);
+    expect(updated.remark).toBe("手动备注");
+    // 分组与测活历史保留，健康状态沿用更新前的 ok
+    expect(updated.groupId).toBe(group.id);
+    expect(updated.healthStatus).toBe("ok");
+    const history = appDb.sqlite
+      .prepare("SELECT COUNT(*) AS n FROM health_checks WHERE site_id = ?")
+      .get(created.id) as { n: number };
+    expect(history.n).toBe(1);
+
+    // 3) 批内重复且已存在：只处理一次
+    const dupeRes = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        sites: [
+          { name: "A", type: 1, api: "https://fresh.example.com/api.php/provide/vod", overwrite: true },
+          { name: "B", type: 1, api: "https://fresh.example.com/api.php/provide/vod", overwrite: true },
+        ],
+      }),
+    });
+    const dupeBody = (await dupeRes.json()) as { updated: number; skipped: string[] };
+    expect(dupeBody.updated).toBe(1);
+    expect(dupeBody.skipped.some((s) => s.includes("批内重复"))).toBe(true);
+  });
+});
