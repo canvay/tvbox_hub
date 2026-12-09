@@ -94,19 +94,6 @@ export default function Parses() {
     await load();
   }
 
-  async function handleToggle(parse: Parse, enabled: boolean) {
-    const res = await fetch(`/api/parses/${parse.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled }),
-    });
-    if (!res.ok) {
-      messageApi.error("操作失败");
-      return;
-    }
-    await load();
-  }
-
   async function handleDelete(parse: Parse) {
     const res = await fetch(`/api/parses/${parse.id}`, { method: "DELETE" });
     if (!res.ok) {
@@ -130,14 +117,6 @@ export default function Parses() {
       ),
     },
     { title: "解析地址", dataIndex: "url", ellipsis: true },
-    {
-      title: "启用",
-      dataIndex: "enabled",
-      width: 80,
-      render: (v: boolean, record) => (
-        <Switch checked={v} onChange={(next) => void handleToggle(record, next)} />
-      ),
-    },
     {
       title: "操作",
       width: 130,

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
+import { setDefaultMembers } from "../src/profiles/membership.js";
 import type { Parse, TvboxRepoConfig } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -26,14 +27,15 @@ async function makeApp() {
       ...init,
       headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
     });
-  return { req };
+  return { req, appDb };
 }
 
 describe("解析器端点", () => {
   let req: (path: string, init?: RequestInit) => Promise<Response>;
+  let appDb: ReturnType<typeof createDb>;
 
   beforeAll(async () => {
-    ({ req } = await makeApp());
+    ({ req, appDb } = await makeApp());
   });
 
   it("CRUD 全流程（含 type 2 特殊 url 值）", async () => {
@@ -46,17 +48,15 @@ describe("解析器端点", () => {
     expect(created.name).toBe("Json并发");
     expect(created.type).toBe(2);
     expect(created.url).toBe("Serial");
-    expect(created.enabled).toBe(true);
 
     const updated = (await (
       await req(`/api/parses/${created.id}`, {
         method: "PUT",
-        body: JSON.stringify({ name: "Json轮询", url: "Demo", enabled: false }),
+        body: JSON.stringify({ name: "Json轮询", url: "Demo" }),
       })
     ).json()) as Parse;
     expect(updated.name).toBe("Json轮询");
     expect(updated.url).toBe("Demo");
-    expect(updated.enabled).toBe(false);
 
     const del = await req(`/api/parses/${created.id}`, { method: "DELETE" });
     expect(del.status).toBe(200);
@@ -75,7 +75,7 @@ describe("解析器端点", () => {
     }
   });
 
-  it("启用的解析器按 id 升序进入 repo.json 的 parses，停用排除", async () => {
+  it("默认方案成员的解析器按 id 升序进入 repo.json 的 parses，非成员排除", async () => {
     const a = (await (
       await req("/api/parses", {
         method: "POST",
@@ -90,7 +90,14 @@ describe("解析器端点", () => {
     ).json()) as Parse;
     await req("/api/parses", {
       method: "POST",
-      body: JSON.stringify({ name: "停用解析", type: 2, url: "Serial", enabled: false }),
+      body: JSON.stringify({ name: "入池未入方案", type: 2, url: "Serial" }),
+    });
+
+    // 成员关系：甲、乙入默认方案，第三条不入
+    await setDefaultMembers(appDb.db, {
+      siteIds: [],
+      channelIds: [],
+      parseIds: [a.id, b.id],
     });
 
     const cfg = (await (await req("/api/config/repo.json")).json()) as TvboxRepoConfig;
@@ -98,10 +105,11 @@ describe("解析器端点", () => {
     expect(cfg.parses[0]).toEqual({ name: "解析甲", type: 0, url: "https://a.example.com/parse" });
     expect(cfg.parses[1]).toEqual({ name: "解析乙", type: 1, url: "https://b.example.com/parse" });
 
-    // 停用后排除
-    await req(`/api/parses/${b.id}`, {
-      method: "PUT",
-      body: JSON.stringify({ enabled: false }),
+    // 移除乙的成员关系 → 排除出配置
+    await setDefaultMembers(appDb.db, {
+      siteIds: [],
+      channelIds: [],
+      parseIds: [a.id],
     });
     const cfg2 = (await (await req("/api/config/repo.json")).json()) as TvboxRepoConfig;
     expect(cfg2.parses).toHaveLength(1);

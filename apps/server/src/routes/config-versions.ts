@@ -1,60 +1,62 @@
 import { Hono } from "hono";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { buildRepoConfig, planRollback, type SiteType } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
 import { configVersions, sites } from "../db/schema.js";
+import { getDefaultMembers, setDefaultMembers } from "../profiles/membership.js";
 
 /**
- * 配置版本管理路由（挂载在 /api/config-versions/*，受登录保护——
- * 公开白名单只有精确的 /api/config/repo.json）。
- * 语义为动态服务模式：repo.json 始终实时生成；版本是存档；
- * 回滚 = 恢复快照时刻的站点启停集合（回滚前自动快照当前状态）。
+ * 配置版本管理路由（挂载在 /api/config-versions/*，受登录保护）。
+ * 版本仅作用于默认方案：快照 = 默认方案成员站点集合 + 生成的配置存档；
+ * 回滚 = 把默认方案成员集合恢复到快照时刻（回滚前自动快照当前状态）。
  */
 export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
   const router = new Hono();
 
-  /** 读取当前启用站点并生成配置（供快照与回滚前的自动存档共用） */
-  async function buildCurrentConfig() {
-    const rows = await db
-      .select()
-      .from(sites)
-      .where(eq(sites.enabled, true))
-      .orderBy(asc(sites.id));
-    const enabledIds = rows.map((r) => r.id);
+  /** 读取默认方案成员站点并生成配置（供快照与回滚前的自动存档共用） */
+  async function buildCurrentSnapshot() {
+    const members = await getDefaultMembers(db);
+    const siteRows = members.siteIds.length
+      ? await db
+          .select()
+          .from(sites)
+          .where(inArray(sites.id, members.siteIds))
+          .orderBy(sites.id)
+      : [];
     const config = buildRepoConfig({
-      sites: rows.map((r) => ({
+      sites: siteRows.map((r) => ({
         id: r.id,
         name: r.name,
         type: r.type as SiteType,
         url: r.url,
       })),
     });
-    return { config, enabledIds };
+    return { config, memberIds: members.siteIds };
   }
 
-  async function insertSnapshot(configJson: string, enabledIds: number[]) {
+  async function insertSnapshot(configJson: string, memberIds: number[]) {
     const [row] = await db
       .insert(configVersions)
       .values({
         configJson,
-        enabledSiteIds: JSON.stringify(enabledIds),
+        enabledSiteIds: JSON.stringify(memberIds),
       })
       .returning();
     return row!;
   }
 
-  // 生成版本：把当前配置存为快照
+  // 生成版本：把当前成员集合与配置存为快照
   router.post("/generate", async (c) => {
-    const { config, enabledIds } = await buildCurrentConfig();
-    const row = await insertSnapshot(JSON.stringify(config), enabledIds);
+    const { config, memberIds } = await buildCurrentSnapshot();
+    const row = await insertSnapshot(JSON.stringify(config), memberIds);
     return c.json({
       id: row!.id,
       createdAt: row!.createdAt.toISOString(),
-      siteCount: enabledIds.length,
+      siteCount: memberIds.length,
     });
   });
 
-  // 版本列表（元信息，倒序）
+  // 版本列表（元信息，倒序，仅默认方案）
   router.get("/", async (c) => {
     const rows = await db
       .select()
@@ -86,7 +88,7 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
     });
   });
 
-  // 回滚：先把当前状态自动存为新快照（可撤销回滚），再恢复启停集合
+  // 回滚：先把当前成员集合自动存为新快照（可撤销回滚），再恢复快照时刻的成员集合
   router.post("/:id/rollback", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
@@ -95,35 +97,32 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
     const [version] = await db.select().from(configVersions).where(eq(configVersions.id, id));
     if (!version) return c.json({ error: "版本不存在" }, 404);
 
-    const targetIds = JSON.parse(version.enabledSiteIds) as number[];
-    const current = await db.select().from(sites);
+    const versionIds = JSON.parse(version.enabledSiteIds) as number[];
+    const currentMembers = await getDefaultMembers(db);
+    const allSites = await db.select({ id: sites.id }).from(sites);
+
     const plan = planRollback(
-      current.map((s) => ({ id: s.id, enabled: s.enabled })),
-      targetIds,
+      allSites.map((s) => s.id),
+      currentMembers.siteIds,
+      versionIds,
     );
 
     // 回滚前自动快照当前状态
-    const { config, enabledIds } = await buildCurrentConfig();
-    const autoSnapshot = await insertSnapshot(JSON.stringify(config), enabledIds);
+    const { config, memberIds } = await buildCurrentSnapshot();
+    const autoSnapshot = await insertSnapshot(JSON.stringify(config), memberIds);
 
-    // 应用启停恢复
-    if (plan.enableIds.length) {
-      await db
-        .update(sites)
-        .set({ enabled: true, updatedAt: new Date() })
-        .where(inArray(sites.id, plan.enableIds));
-    }
-    if (plan.disableIds.length) {
-      await db
-        .update(sites)
-        .set({ enabled: false, updatedAt: new Date() })
-        .where(inArray(sites.id, plan.disableIds));
-    }
+    // 应用成员集合恢复
+    const nextMembers = [...versionIds.filter((id) => plan.missingIds.includes(id) === false)];
+    await setDefaultMembers(db, {
+      siteIds: nextMembers,
+      channelIds: currentMembers.channelIds,
+      parseIds: currentMembers.parseIds,
+    });
 
     return c.json({
       autoSnapshotId: autoSnapshot.id,
-      enabled: plan.enableIds.length,
-      disabled: plan.disableIds.length,
+      enabled: plan.addIds.length,
+      disabled: plan.removeIds.length,
       missingIds: plan.missingIds,
     });
   });

@@ -1,0 +1,1 @@
+ALTER TABLE `sites` ADD `group_id` integer REFERENCES site_groups(id);

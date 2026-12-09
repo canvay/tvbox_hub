@@ -25,13 +25,11 @@ interface LiveChannel {
   id: number;
   name: string;
   urls: string[];
-  enabled: boolean;
 }
 
 interface LiveGroupLocal {
   id: number;
   name: string;
-  enabled: boolean;
   channels: LiveChannel[];
 }
 
@@ -107,19 +105,6 @@ export default function Lives() {
     await load();
   }
 
-  async function handleToggleGroup(group: LiveGroupLocal, enabled: boolean) {
-    const res = await fetch(`/api/lives/${group.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled }),
-    });
-    if (!res.ok) {
-      messageApi.error("操作失败");
-      return;
-    }
-    await load();
-  }
-
   async function handleDeleteGroup(group: LiveGroupLocal) {
     const res = await fetch(`/api/lives/${group.id}`, { method: "DELETE" });
     if (!res.ok) {
@@ -162,20 +147,6 @@ export default function Lives() {
     messageApi.success(editingChannel ? "频道已更新" : "频道已添加");
     setChannelModalOpen(false);
     setEditingChannel(null);
-    await load();
-  }
-
-  async function handleToggleChannel(channel: LiveChannel, enabled: boolean) {
-    if (!activeGroupId) return;
-    const res = await fetch(`/api/lives/channels/${channel.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled }),
-    });
-    if (!res.ok) {
-      messageApi.error("操作失败");
-      return;
-    }
     await load();
   }
 
@@ -276,15 +247,6 @@ export default function Lives() {
                 }}
                 onClick={() => setActiveGroupId(g.id)}
                 actions={[
-                  <Switch
-                    key="sw"
-                    size="small"
-                    checked={g.enabled}
-                    onClick={(_, e) => {
-                      e.stopPropagation();
-                      void handleToggleGroup(g, !g.enabled);
-                    }}
-                  />,
                   <Popconfirm
                     key="del"
                     title="删除分组及其全部频道？"
@@ -309,7 +271,6 @@ export default function Lives() {
                   title={
                     <span>
                       {g.name}{" "}
-                      {!g.enabled && <Tag color="default">已停用</Tag>}
                       <Text type="secondary" style={{ fontWeight: 400 }}>
                         {" "}
                         {g.channels.length} 个频道
@@ -341,12 +302,6 @@ export default function Lives() {
                 renderItem={(ch) => (
                   <List.Item
                     actions={[
-                      <Switch
-                        key="sw"
-                        size="small"
-                        checked={ch.enabled}
-                        onChange={(v) => void handleToggleChannel(ch, v)}
-                      />,
                       <Button key="edit" size="small" type="link" onClick={() => openChannelModal(ch)}>
                         编辑
                       </Button>,
@@ -358,11 +313,7 @@ export default function Lives() {
                     ]}
                   >
                     <List.Item.Meta
-                      title={
-                        <span>
-                          {ch.name} {!ch.enabled && <Tag color="default">已停用</Tag>}
-                        </span>
-                      }
+                      title={<span>{ch.name}</span>}
                       description={
                         <Paragraph style={{ marginBottom: 0 }} ellipsis={{ rows: 1 }}>
                           <Text type="secondary" style={{ fontSize: 12 }}>

@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
+import { setDefaultMembers } from "../src/profiles/membership.js";
 import type { Site, TvboxRepoConfig } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -26,16 +27,12 @@ async function makeApp() {
       ...init,
       headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
     });
-  return { req };
-}
-
-async function addSite(
-  req: (path: string, init?: RequestInit) => Promise<Response>,
-  body: Record<string, unknown>,
-): Promise<Site> {
-  const res = await req("/api/sites", { method: "POST", body: JSON.stringify(body) });
-  expect(res.status).toBe(201);
-  return (await res.json()) as Site;
+  const addSite = async (body: Record<string, unknown>) => {
+    const res = await req("/api/sites", { method: "POST", body: JSON.stringify(body) });
+    expect(res.status).toBe(201);
+    return (await res.json()) as Site;
+  };
+  return { req, addSite, appDb };
 }
 
 describe("GET /api/config/repo.json", () => {
@@ -48,7 +45,7 @@ describe("GET /api/config/repo.json", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
   });
 
-  it("空站点时输出合法的空单仓配置", async () => {
+  it("无成员时输出合法的空单仓配置", async () => {
     const { req } = await makeApp();
     const res = await req("/api/config/repo.json");
     expect(res.status).toBe(200);
@@ -58,27 +55,30 @@ describe("GET /api/config/repo.json", () => {
     expect(cfg.lives).toEqual([]);
     expect(cfg.parses).toEqual([]);
     expect(cfg.rules).toEqual([]);
-    expect(cfg.flags.length).toBeGreaterThan(0);
+    // 默认方案预置事实标准 flags
+    expect(cfg.flags).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
   });
 
-  it("只包含启用站点，字段映射与 key 稳定唯一", async () => {
-    const { req } = await makeApp();
-    const a = await addSite(req, {
+  it("只包含默认方案成员站点，字段映射与 key 稳定唯一", async () => {
+    const { req, addSite, appDb } = await makeApp();
+    const a = await addSite({
       name: "量子资源网",
       type: 1,
       url: "https://cj.lziapi.com/api.php/provide/vod/",
     });
-    await addSite(req, {
-      name: "停用的站",
+    await addSite({
+      name: "不入方案的站",
       type: 1,
-      url: "https://disabled.example.com/api.php/provide/vod",
-      enabled: false,
+      url: "https://excluded.example.com/api.php/provide/vod",
     });
-    const b = await addSite(req, {
+    const b = await addSite({
       name: "暴风资源",
       type: 1,
       url: "https://bfzy.tv/api.php/provide/vod",
     });
+
+    // 成员关系：甲、乙入默认方案，中间的站不入
+    await setDefaultMembers(appDb.db, { siteIds: [a.id, b.id], channelIds: [], parseIds: [] });
 
     const res = await req("/api/config/repo.json");
     const cfg = (await res.json()) as TvboxRepoConfig;
@@ -97,11 +97,23 @@ describe("GET /api/config/repo.json", () => {
   });
 
   it("站点按 id 升序输出（key 与顺序稳定，TVBox 端显示顺序可预期）", async () => {
-    const { req } = await makeApp();
-    const a = await addSite(req, { name: "甲站", type: 1, url: "https://a.com/api.php/provide/vod" });
-    const b = await addSite(req, { name: "乙站", type: 1, url: "https://b.com/api.php/provide/vod" });
+    const { req, addSite, appDb } = await makeApp();
+    const a = await addSite({ name: "甲站", type: 1, url: "https://a.com/api.php/provide/vod" });
+    const b = await addSite({ name: "乙站", type: 1, url: "https://b.com/api.php/provide/vod" });
+    await setDefaultMembers(appDb.db, { siteIds: [a.id, b.id], channelIds: [], parseIds: [] });
+
     const res = await req("/api/config/repo.json");
     const cfg = (await res.json()) as TvboxRepoConfig;
     expect(cfg.sites.map((s) => s.key)).toEqual([`hub_${a.id}`, `hub_${b.id}`]);
+  });
+
+  it("flags 可经成员关系外单独配置（预置事实标准，未勾选时兜底）", async () => {
+    // 预置 flags 来自迁移种子；无自定义覆盖时兜底为 DEFAULT_FLAGS
+    const { req, addSite, appDb } = await makeApp();
+    const a = await addSite({ name: "甲站", type: 1, url: "https://a.com/api.php/provide/vod" });
+    await setDefaultMembers(appDb.db, { siteIds: [a.id], channelIds: [], parseIds: [] });
+
+    const cfg = (await (await req("/api/config/repo.json")).json()) as TvboxRepoConfig;
+    expect(cfg.flags).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
   });
 });

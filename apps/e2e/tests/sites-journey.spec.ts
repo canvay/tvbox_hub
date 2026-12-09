@@ -16,10 +16,10 @@ async function gotoSitesPage(page: import("@playwright/test").Page) {
 
 const SITE_NAME = "e2e测试采集站";
 
-test("站点旅程：添加站点→出现在列表→停用→删除", async ({ page }) => {
+test("站点旅程：添加站点→入默认方案→配置可见→删除→配置移除", async ({ page }) => {
   await gotoSitesPage(page);
 
-  // 添加站点（表单默认类型即 CMS JSON，无需点选）
+  // 添加站点（表单默认类型即 CMS JSON，无需点选；入池但不入任何方案）
   await page.getByRole("button", { name: "添加站点" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page.getByLabel("接口地址").fill("https://e2e.example.com/api.php/provide/vod");
@@ -29,14 +29,37 @@ test("站点旅程：添加站点→出现在列表→停用→删除", async ({
   await expect(row).toBeVisible();
   await expect(row.getByText("CMS JSON")).toBeVisible();
 
-  // 停用开关 → 列表刷新后仍存在（数据保留，仅标记停用）
-  await row.getByRole("switch").click();
-  await expect(row.getByRole("switch")).not.toBeChecked();
+  // 新站点不在默认方案中 → repo.json 不含
+  const siteId = await page.evaluate(async () => {
+    const res = await fetch("/api/sites");
+    const body = (await res.json()) as { items: Array<{ id: number; name: string }> };
+    return body.items.find((s) => s.name === "e2e测试采集站")!.id;
+  });
+  const cfg1 = (await (
+    await page.request.get("/api/config/repo.json")
+  ).json()) as { sites: Array<{ name: string }> };
+  expect(cfg1.sites.some((s) => s.name === SITE_NAME)).toBe(false);
 
-  // 删除 → 行消失
+  // 加入默认方案成员 → repo.json 含
+  const members1 = (await (
+    await page.request.get("/api/profiles/default/members")
+  ).json()) as { siteIds: number[] };
+  await page.request.put("/api/profiles/default/members", {
+    data: { siteIds: [...members1.siteIds, siteId], channelIds: [], parseIds: [] },
+  });
+  const cfg2 = (await (
+    await page.request.get("/api/config/repo.json")
+  ).json()) as { sites: Array<{ name: string }> };
+  expect(cfg2.sites.some((s) => s.name === SITE_NAME)).toBe(true);
+
+  // 删除站点 → 成员关系级联消失 → repo.json 移除
   await row.getByRole("button", { name: "删除" }).click();
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("row", { name: new RegExp(SITE_NAME) })).toHaveCount(0);
+  const cfg3 = (await (
+    await page.request.get("/api/config/repo.json")
+  ).json()) as { sites: Array<{ name: string }> };
+  expect(cfg3.sites.some((s) => s.name === SITE_NAME)).toBe(false);
 });
 
 test("表单校验：URL 不合法时无法提交", async ({ page }) => {

@@ -43,7 +43,13 @@ export interface LastCheckInfo {
   checkedAt: string;
 }
 
-/** 站点实体（API 传输形态，时间为 ISO 字符串） */
+/** 站点分组 */
+export interface SiteGroup {
+  id: number;
+  name: string;
+}
+
+/** 站点实体（API 传输形态，时间为 ISO 字符串）。是否进某方案的配置由方案成员关系决定 */
 export interface Site {
   id: number;
   name: string;
@@ -52,7 +58,8 @@ export interface Site {
   /** 官网/门户地址（可选，null 表示未验证） */
   portalUrl: string | null;
   remark: string | null;
-  enabled: boolean;
+  /** 所属分组 id（null = 未分组） */
+  groupId: number | null;
   healthStatus: HealthStatus;
   /** 最近一次测活结果（null 表示从未测过） */
   lastCheck: LastCheckInfo | null;
@@ -121,20 +128,24 @@ export interface TvboxRepoConfig {
 export const DEFAULT_FLAGS = ["youku", "qq", "iqiyi", "m3u8"];
 
 export interface BuildRepoConfigInput {
-  /** 仅启用站点；key 由 hub_<id> 生成，保证唯一且稳定 */
+  /** 方案成员站点；key 由 hub_<id> 生成，保证唯一且稳定 */
   sites: Array<Pick<Site, "id" | "name" | "type" | "url">>;
   lives?: TvboxLive[];
   parses?: TvboxParse[];
+  /** 方案搭配的 flags（未提供时用 DEFAULT_FLAGS 兜底，保持旧行为） */
+  flags?: string[];
   wallpaper?: string;
+  /** 方案搭配的 spider jar 地址（未提供时留空，v2 爬虫落点） */
+  spider?: string;
 }
 
 /**
- * 由启用站点列表生成单仓配置。纯函数：不碰网络与数据库。
- * spider 留空（v2 爬虫落地后再填），站点默认全部可搜索/快搜/筛选。
+ * 由方案成员生成单仓配置。纯函数：不碰网络与数据库。
+ * 站点默认全部可搜索/快搜/筛选。
  */
 export function buildRepoConfig(input: BuildRepoConfigInput): TvboxRepoConfig {
   return {
-    spider: "",
+    spider: input.spider ?? "",
     ...(input.wallpaper ? { wallpaper: input.wallpaper } : {}),
     sites: input.sites.map((s) => ({
       key: `hub_${s.id}`,
@@ -148,7 +159,7 @@ export function buildRepoConfig(input: BuildRepoConfigInput): TvboxRepoConfig {
     lives: input.lives ?? [],
     parses: input.parses ?? [],
     rules: [],
-    flags: [...DEFAULT_FLAGS],
+    flags: input.flags ?? [...DEFAULT_FLAGS],
   };
 }
 
@@ -158,28 +169,33 @@ export function buildRepoConfig(input: BuildRepoConfigInput): TvboxRepoConfig {
 
 /** 回滚计划：纯计算，不碰数据库 */
 export interface RollbackPlan {
-  /** 需要重新启用的站点（在快照中启用、当前已停用） */
-  enableIds: number[];
-  /** 需要停用的站点（快照中不存在、当前启用——含快照之后新增的站） */
-  disableIds: number[];
+  /** 需要加入默认方案成员的站点（在快照中、当前不是成员且仍存在） */
+  addIds: number[];
+  /** 需要移出默认方案成员的站点（快照中不存在、当前是成员） */
+  removeIds: number[];
   /** 快照中有、但现在已被删除的站点（无法恢复，仅提示） */
   missingIds: number[];
 }
 
 /**
- * 计算把站点启停状态恢复到快照时刻的动作集合。
- * 快照以启用站点 id 集合表达（站点名/URL 等以当前数据为准，不回滚改名）。
+ * 计算把默认方案成员集合恢复到快照时刻的动作集合。
+ * 快照以成员站点 id 集合表达（站点名/URL 等以当前数据为准，不回滚改名）。
+ * @param existingSiteIds 当前仍存在的站点 id 全集（用于识别 missingIds）
+ * @param currentMemberSiteIds 当前默认方案的成员站点 id 集合
+ * @param versionSiteIds 快照中的成员站点 id 集合
  */
 export function planRollback(
-  currentSites: Array<Pick<Site, "id" | "enabled">>,
+  existingSiteIds: number[],
+  currentMemberSiteIds: number[],
   versionSiteIds: number[],
 ): RollbackPlan {
+  const existing = new Set(existingSiteIds);
+  const current = new Set(currentMemberSiteIds);
   const target = new Set(versionSiteIds);
-  const currentIds = new Set(currentSites.map((s) => s.id));
   return {
-    enableIds: currentSites.filter((s) => target.has(s.id) && !s.enabled).map((s) => s.id),
-    disableIds: currentSites.filter((s) => !target.has(s.id) && s.enabled).map((s) => s.id),
-    missingIds: versionSiteIds.filter((id) => !currentIds.has(id)),
+    addIds: versionSiteIds.filter((id) => existing.has(id) && !current.has(id)),
+    removeIds: currentMemberSiteIds.filter((id) => !target.has(id)),
+    missingIds: versionSiteIds.filter((id) => !existing.has(id)),
   };
 }
 
@@ -346,19 +362,17 @@ export function parseTvboxConfig(text: string): ParseConfigResult {
 /* 直播源（txt 格式解析 / 序列化 / lives 输出）                           */
 /* ------------------------------------------------------------------ */
 
-/** 直播频道（API 传输形态，urls 为多路容错地址） */
+/** 直播频道（API 传输形态，urls 为多路容错地址）。是否进某方案的配置由方案成员关系决定 */
 export interface LiveChannel {
   id: number;
   name: string;
   urls: string[];
-  enabled: boolean;
 }
 
 /** 直播频道分组（含频道列表） */
 export interface LiveGroup {
   id: number;
   name: string;
-  enabled: boolean;
   channels: LiveChannel[];
 }
 
@@ -468,14 +482,34 @@ export const PARSE_TYPE_LABELS: Record<ParseType, string> = {
   4: "Json扩展嗅探",
 };
 
-/** 解析器实体（API 传输形态） */
+/** 解析器实体（API 传输形态）。是否进某方案的 parses 由方案成员关系决定 */
 export interface Parse {
   id: number;
   name: string;
   type: ParseType;
   /** type 2 可为 Serial/Demo 等特殊值，其余通常为 http(s) URL */
   url: string;
-  enabled: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* 配置方案（票 13）                                                    */
+/* ------------------------------------------------------------------ */
+
+/** 配置方案实体 */
+export interface Profile {
+  id: number;
+  name: string;
+  /** 输出地址命名：默认方案固定 default；自定义方案 /api/config/p/{slug}.json */
+  slug: string;
+  wallpaperId: number | null;
+  spiderId: number | null;
+}
+
+/** 方案成员集合（读/写都以此形状传输） */
+export interface ProfileMembers {
+  siteIds: number[];
+  channelIds: number[];
+  parseIds: number[];
 }

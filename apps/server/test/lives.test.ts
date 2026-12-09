@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
+import { setDefaultMembers } from "../src/profiles/membership.js";
 import { parseLiveTxt, serializeLiveTxt } from "@tvbox-hub/shared";
 import type { LiveGroup } from "@tvbox-hub/shared";
 
@@ -27,7 +28,7 @@ async function makeApp() {
       ...init,
       headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
     });
-  return { req };
+  return { req, appDb };
 }
 
 const SAMPLE_TXT = `央视频道,#genre#
@@ -68,9 +69,10 @@ describe("live txt 纯函数", () => {
 
 describe("直播源端点", () => {
   let req: (path: string, init?: RequestInit) => Promise<Response>;
+  let appDb: ReturnType<typeof createDb>;
 
   beforeAll(async () => {
-    ({ req } = await makeApp());
+    ({ req, appDb } = await makeApp());
   });
 
   async function createGroupAndChannel(name = "央视频道") {
@@ -98,7 +100,10 @@ describe("直播源端点", () => {
     // 改名频道、追加地址
     const upd = await req(`/api/lives/channels/${channelId}`, {
       method: "PUT",
-      body: JSON.stringify({ name: "CCTV-1 综合", urls: ["http://a.example.com/cctv1.m3u8", "http://b.example.com/cctv1.m3u8"] }),
+      body: JSON.stringify({
+        name: "CCTV-1 综合",
+        urls: ["http://a.example.com/cctv1.m3u8", "http://b.example.com/cctv1.m3u8"],
+      }),
     });
     expect(upd.status).toBe(200);
     const ch = (await upd.json()) as { name: string; urls: string[] };
@@ -118,7 +123,7 @@ describe("直播源端点", () => {
     const res = await req("/api/lives/import-txt", {
       method: "POST",
       body: JSON.stringify({
-        text: SAMPLE_TXT.replace("央视频道", "央视频道").replace("CCTV-1,http://a.example.com/cctv1.m3u8\n", ""),
+        text: SAMPLE_TXT.replace("CCTV-1,http://a.example.com/cctv1.m3u8\n", ""),
       }),
     });
     expect(res.status).toBe(200);
@@ -129,47 +134,49 @@ describe("直播源端点", () => {
     };
     // 央视频道同名归并；卫视频道新建
     expect(body.groupsCreated).toBe(1);
-    // 新建频道 = CCTV-1（导入名与首个用例改名后的「CCTV-1 综合」不同名 → 独立新建）、
+    // 新建频道 = CCTV-1（导入名与改名后的「CCTV-1 综合」不同名 → 独立新建）、
     // CCTV-5、东方卫视；同名同址的归并逻辑已由纯函数用例覆盖
     expect(body.channelsCreated).toBe(3);
 
     const list = (await (await req("/api/lives")).json()) as { items: LiveGroup[] };
-    const cctv = list.items.find((g) => g.name === "央视频道")!.channels.find((ch) => ch.name === "CCTV-1 综合")!;
+    const cctv = list.items
+      .find((g) => g.name === "央视频道")!
+      .channels.find((ch) => ch.name === "CCTV-1 综合")!;
     expect(cctv.urls).toHaveLength(2); // 原频道地址不受影响、无重复
   });
 
-  it("启停生效：停用的分组/频道不出现在 live.txt", async () => {
-    const { groupId, channelId } = await createGroupAndChannel("测试停用组");
+  it("成员关系生效：成员频道出现在 live.txt，非成员不出现", async () => {
+    const { channelId } = await createGroupAndChannel("成员输出组");
+    const { channelId: outsideId } = await createGroupAndChannel("非成员组");
 
-    // 直播 txt 公开可访问
+    // 成员关系：只含成员输出组的频道
+    await setDefaultMembers(appDb.db, {
+      siteIds: [],
+      channelIds: [channelId],
+      parseIds: [],
+    });
+
+    // live.txt 公开可访问，含成员频道、不含非成员
     const txt1 = await req("/api/config/live.txt");
     expect(txt1.status).toBe(200);
     const text1 = await txt1.text();
-    expect(text1).toContain("测试停用组");
+    expect(text1).toContain("CCTV-1");
+    expect(text1).not.toContain("非成员组");
 
-    // 停用频道 → 不输出
-    await req(`/api/lives/channels/${channelId}`, {
-      method: "PUT",
-      body: JSON.stringify({ enabled: false }),
-    });
+    // 移出成员 → 不输出
+    await setDefaultMembers(appDb.db, { siteIds: [], channelIds: [], parseIds: [] });
     const text2 = await (await req("/api/config/live.txt")).text();
-    expect(text2).not.toContain("测试停用组");
-
-    // 恢复频道、停用分组 → 不输出
-    await req(`/api/lives/channels/${channelId}`, {
-      method: "PUT",
-      body: JSON.stringify({ enabled: true }),
-    });
-    await req(`/api/lives/${groupId}`, {
-      method: "PUT",
-      body: JSON.stringify({ enabled: false }),
-    });
-    const text3 = await (await req("/api/config/live.txt")).text();
-    expect(text3).not.toContain("测试停用组");
+    expect(text2).not.toContain("成员输出组");
+    void outsideId;
   });
 
-  it("repo.json 的 lives 指向 live.txt（有启用频道时）", async () => {
-    await createGroupAndChannel("lives输出组");
+  it("repo.json 的 lives 指向 live.txt（有成员频道时）", async () => {
+    const { channelId } = await createGroupAndChannel("lives输出组");
+    await setDefaultMembers(appDb.db, {
+      siteIds: [],
+      channelIds: [channelId],
+      parseIds: [],
+    });
 
     const res = await req("/api/config/repo.json");
     const cfg = (await res.json()) as { lives: Array<{ type: number; url: string }> };
@@ -178,11 +185,11 @@ describe("直播源端点", () => {
     expect(cfg.lives[0]!.url).toContain("/api/config/live.txt");
   });
 
-  it("txt 导出含全部分组（含停用）", async () => {
+  it("txt 导出含全部分组（与方案成员无关，备份用途）", async () => {
     const res = await req("/api/lives/export-txt");
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text).toContain("测试停用组"); // 导出含停用分组（备份用途）
+    expect(text).toContain("非成员组");
     expect(text).toContain("#genre#");
   });
 

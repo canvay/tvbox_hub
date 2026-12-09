@@ -11,7 +11,7 @@ import {
   type SiteType,
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
-import { healthChecks, sites, type SiteRow } from "../db/schema.js";
+import { healthChecks, siteGroups, sites, type SiteRow } from "../db/schema.js";
 import { performCheck } from "../health/check.js";
 
 const NAME_MAX = 100;
@@ -26,7 +26,7 @@ function toDto(row: SiteRow, lastCheck: LastCheckInfo | null = null): Site {
     url: row.url,
     portalUrl: row.portalUrl,
     remark: row.remark,
-    enabled: row.enabled,
+    groupId: row.groupId,
     healthStatus: row.healthStatus as HealthStatus,
     lastCheck,
     createdAt: row.createdAt.toISOString(),
@@ -40,7 +40,7 @@ interface SiteInput {
   url: string;
   portalUrl?: string;
   remark?: string;
-  enabled?: boolean;
+  groupId?: number | null;
 }
 
 function validateSiteInput(
@@ -96,11 +96,12 @@ function validateSiteInput(
     value.remark = b.remark?.trim() || undefined;
   }
 
-  if (b.enabled !== undefined) {
-    if (typeof b.enabled !== "boolean") {
-      return { ok: false, error: "启用状态必须是布尔值" };
+  if (b.groupId !== undefined) {
+    // 分组可空；提供时必须是正整数
+    if (b.groupId !== null && (!Number.isInteger(b.groupId) || (b.groupId as number) <= 0)) {
+      return { ok: false, error: "分组 id 非法" };
     }
-    value.enabled = b.enabled;
+    value.groupId = (b.groupId as number | null) ?? null;
   }
 
   return { ok: true, value };
@@ -109,7 +110,6 @@ function validateSiteInput(
 const SORTABLE = {
   name: sites.name,
   type: sites.type,
-  enabled: sites.enabled,
   healthStatus: sites.healthStatus,
   createdAt: sites.createdAt,
   updatedAt: sites.updatedAt,
@@ -127,7 +127,7 @@ export function registerSiteRoutes(
 ) {
   const router = new Hono();
 
-  // 列表：筛选（search/type/enabled/health）+ 排序（sort/order）
+  // 列表：筛选（search/type/groupId/health）+ 排序（sort/order）
   router.get("/", async (c) => {
     const q = c.req.query();
     const conds: SQL[] = [];
@@ -140,8 +140,13 @@ export function registerSiteRoutes(
       }
       conds.push(eq(sites.type, type));
     }
-    if (q.enabled === "true") conds.push(eq(sites.enabled, true));
-    if (q.enabled === "false") conds.push(eq(sites.enabled, false));
+    if (q.groupId) {
+      const groupId = Number(q.groupId);
+      if (!Number.isInteger(groupId) || groupId <= 0) {
+        return c.json({ error: "groupId 筛选值非法" }, 400);
+      }
+      conds.push(eq(sites.groupId, groupId));
+    }
     if (q.health) {
       if (!HEALTH_STATUSES.includes(q.health as HealthStatus)) {
         return c.json({ error: "health 筛选值非法" }, 400);
@@ -197,7 +202,7 @@ export function registerSiteRoutes(
         url: v.value.url!,
         portalUrl: v.value.portalUrl ?? null,
         remark: v.value.remark ?? null,
-        enabled: v.value.enabled ?? true,
+        groupId: v.value.groupId ?? null,
       })
       .returning();
     return c.json(toDto(row!), 201);
@@ -483,4 +488,61 @@ export function registerSiteRoutes(
   });
 
   app.route("/api/sites", router);
+
+  /* ---------------- 站点分组 ---------------- */
+
+  const groupRouter = new Hono();
+
+  // 分组列表（含每组站点数）
+  groupRouter.get("/", async (c) => {
+    const groups = await db.select().from(siteGroups).orderBy(asc(siteGroups.id));
+    const allSites = await db.select({ id: sites.id, groupId: sites.groupId }).from(sites);
+    return c.json({
+      items: groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        siteCount: allSites.filter((s) => s.groupId === g.id).length,
+      })),
+    });
+  });
+
+  groupRouter.post("/", async (c) => {
+    const body = await c.req.json<{ name?: string }>().catch(() => null);
+    const name = body?.name?.trim();
+    if (!name) return c.json({ error: "分组名称不能为空" }, 400);
+    if (name.length > 50) return c.json({ error: "分组名称不能超过 50 字" }, 400);
+    const dupe = await db.select().from(siteGroups).where(eq(siteGroups.name, name));
+    if (dupe.length) return c.json({ error: "同名分组已存在" }, 409);
+    const [row] = await db.insert(siteGroups).values({ name }).returning();
+    return c.json({ id: row!.id, name: row!.name, siteCount: 0 }, 201);
+  });
+
+  groupRouter.put("/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的分组 id" }, 400);
+    const body = await c.req.json<{ name?: string }>().catch(() => null);
+    const name = body?.name?.trim();
+    if (!name) return c.json({ error: "分组名称不能为空" }, 400);
+    if (name.length > 50) return c.json({ error: "分组名称不能超过 50 字" }, 400);
+    const dupe = await db.select().from(siteGroups).where(eq(siteGroups.name, name));
+    if (dupe.some((g) => g.id !== id)) return c.json({ error: "同名分组已存在" }, 409);
+    const [row] = await db
+      .update(siteGroups)
+      .set({ name })
+      .where(eq(siteGroups.id, id))
+      .returning();
+    if (!row) return c.json({ error: "分组不存在" }, 404);
+    return c.json({ id: row.id, name: row.name });
+  });
+
+  // 删除分组：站点不删，group_id 由外键置空（回到未分组）
+  groupRouter.delete("/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的分组 id" }, 400);
+    const [row] = await db.delete(siteGroups).where(eq(siteGroups.id, id)).returning();
+    if (!row) return c.json({ error: "分组不存在" }, 404);
+    return c.json({ ok: true });
+  });
+
+  app.route("/api/site-groups", groupRouter);
 }

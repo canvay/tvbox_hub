@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 直播源旅程：添加分组与频道 → live.txt 公开输出 → 停用后不再输出 → txt 导入
-test("直播源旅程：分组频道维护、live.txt 输出、停用生效、txt 导入", async ({ page, request }) => {
+// 直播源旅程：添加分组与频道 → 入默认方案成员 → live.txt 输出 → 移出成员不输出 → txt 导入
+test("直播源旅程：分组频道维护、成员关系、live.txt 输出、txt 导入", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -29,25 +29,52 @@ test("直播源旅程：分组频道维护、live.txt 输出、停用生效、tx
   const channelItem = page.locator(".ant-list-item", { hasText: "e2e频道甲" });
   await expect(channelItem).toBeVisible();
 
-  // live.txt 公开输出该频道
-  const txt1 = await request.get("/api/config/live.txt");
+  // 频道入池不入方案 → live.txt 先不含
+  const txt0 = await page.request.get("/api/config/live.txt");
+  expect(await txt0.text()).not.toContain("e2e频道甲");
+
+  // 加入默认方案成员 → live.txt 公开输出该频道；repo.json 的 lives 指向 live.txt
+  const channelId = await page.evaluate(async () => {
+    const res = await fetch("/api/lives");
+    const body = (await res.json()) as {
+      items: Array<{ channels: Array<{ id: number; name: string }> }>;
+    };
+    return body.items
+      .flatMap((g) => g.channels)
+      .find((ch) => ch.name === "e2e频道甲")!.id;
+  });
+  const members1 = (await (
+    await page.request.get("/api/profiles/default/members")
+  ).json()) as { channelIds: number[] };
+  await page.request.put("/api/profiles/default/members", {
+    data: { siteIds: [], channelIds: [...members1.channelIds, channelId], parseIds: [] },
+  });
+  const txt1 = await page.request.get("/api/config/live.txt");
   expect(txt1.status()).toBe(200);
   expect(await txt1.text()).toContain("e2e频道甲");
-  // repo.json 的 lives 指向 live.txt
-  const repo = (await (await request.get("/api/config/repo.json")).json()) as {
+  const repo = (await (
+    await page.request.get("/api/config/repo.json")
+  ).json()) as {
     lives: Array<{ type: number; url: string }>;
   };
   expect(repo.lives.length).toBeGreaterThan(0);
   expect(repo.lives[0]!.url).toContain("/api/config/live.txt");
 
-  // 停用频道 → live.txt 不再输出
-  await channelItem.getByRole("switch").click();
-  await expect(channelItem.getByRole("switch")).not.toBeChecked();
-  const txt2 = await request.get("/api/config/live.txt");
+  // 移出成员 → live.txt 不再输出
+  await page.request.put("/api/profiles/default/members", {
+    data: {
+      siteIds: [],
+      channelIds: members1.channelIds.filter((id) => id !== channelId),
+      parseIds: [],
+    },
+  });
+  const txt2 = await page.request.get("/api/config/live.txt");
   expect(await txt2.text()).not.toContain("e2e频道甲");
 
-  // 恢复启用，然后 txt 导入一个新分组
-  await channelItem.getByRole("switch").click();
+  // 恢复成员，然后 txt 导入一个新分组
+  await page.request.put("/api/profiles/default/members", {
+    data: { siteIds: [], channelIds: [...members1.channelIds, channelId], parseIds: [] },
+  });
   await page.getByRole("button", { name: "导入 TXT" }).click();
   const txtModal = page.getByRole("dialog");
   await txtModal
@@ -62,7 +89,7 @@ test("直播源旅程：分组频道维护、live.txt 输出、停用生效、tx
   const importedChannelItem = page.locator(".ant-list-item", { hasText: "e2e导入频道" });
   await expect(importedChannelItem).toBeVisible();
 
-  // 导出 TXT 包含全部内容（含停用）
+  // 导出 TXT 包含全部内容（与方案成员无关，备份用途）
   await page.getByRole("button", { name: "导出 TXT" }).click();
   const exportPre = page.locator("pre");
   await expect(exportPre).toContainText("e2e导入直播组");

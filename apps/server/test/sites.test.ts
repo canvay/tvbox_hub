@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
+import { setDefaultMembers } from "../src/profiles/membership.js";
 import type { Site } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -27,13 +28,19 @@ async function makeApp() {
       ...init,
       headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
     });
-  return { app, req };
+  const addSite = async (body: Record<string, unknown>) => {
+    const res = await req("/api/sites", { method: "POST", body: JSON.stringify(body) });
+    expect(res.status).toBe(201);
+    return (await res.json()) as Site;
+  };
+  return { req, addSite, appDb };
 }
 
 let req: (path: string, init?: RequestInit) => Promise<Response>;
+let appDb: ReturnType<typeof createDb>;
 
 beforeAll(async () => {
-  ({ req } = await makeApp());
+  ({ req, appDb } = await makeApp());
 });
 
 const validSite = {
@@ -50,21 +57,29 @@ describe("站点 CRUD", () => {
     expect(site.name).toBe(validSite.name);
     expect(site.type).toBe(1);
     expect(site.url).toBe(validSite.url);
-    expect(site.enabled).toBe(true);
+    expect(site.groupId).toBeNull();
     expect(site.healthStatus).toBe("unknown");
     expect(site.remark).toBeNull();
     expect(new Date(site.createdAt).toISOString()).toBeTruthy();
   });
 
-  it("创建带备注与停用状态的站点", async () => {
+  it("创建带备注与分组的站点", async () => {
+    // 建分组
+    const gRes = await req("/api/site-groups", {
+      method: "POST",
+      body: JSON.stringify({ name: "常用源" }),
+    });
+    expect(gRes.status).toBe(201);
+    const group = (await gRes.json()) as { id: number };
+
     const res = await req("/api/sites", {
       method: "POST",
-      body: JSON.stringify({ ...validSite, name: "备用站", remark: "备用源", enabled: false }),
+      body: JSON.stringify({ ...validSite, name: "备用站", remark: "备用源", groupId: group.id }),
     });
     expect(res.status).toBe(201);
     const site = (await res.json()) as Site;
     expect(site.remark).toBe("备用源");
-    expect(site.enabled).toBe(false);
+    expect(site.groupId).toBe(group.id);
   });
 
   it("校验失败：非法 type / 空 URL / 错误 URL 前缀返回 400", async () => {
@@ -100,7 +115,7 @@ describe("站点 CRUD", () => {
   it("更新非法字段返回 400，不存在的 id 返回 404", async () => {
     const bad = await req("/api/sites/1", {
       method: "PUT",
-      body: JSON.stringify({ enabled: "yes" }),
+      body: JSON.stringify({ groupId: "x" }),
     });
     expect(bad.status).toBe(400);
 
@@ -127,10 +142,10 @@ describe("站点 CRUD", () => {
 describe("列表筛选与排序", () => {
   async function seed() {
     // 独立 app/库，避免与其他用例串数据
-    const { req: r } = await makeApp();
+    const { req: r, appDb: db } = await makeApp();
     const fixtures = [
       { name: "苹果CMS主站", type: 1, url: "https://a.com/api.php/provide/vod" },
-      { name: "老站XML", type: 0, url: "https://b.com/api.php/provide/vod/at/xml", enabled: false },
+      { name: "老站XML", type: 0, url: "https://b.com/api.php/provide/vod/at/xml" },
       { name: "爬虫源", type: 3, url: "https://c.com/spider.js" },
       { name: "苹果CMS备用", type: 1, url: "https://d.com/api.php/provide/vod" },
     ];
@@ -138,11 +153,11 @@ describe("列表筛选与排序", () => {
       const res = await r("/api/sites", { method: "POST", body: JSON.stringify(f) });
       expect(res.status).toBe(201);
     }
-    return r;
+    return { r, db };
   }
 
   it("全量列表默认按创建时间倒序", async () => {
-    const r = await seed();
+    const { r } = await seed();
     const res = await r("/api/sites");
     const { items } = (await res.json()) as { items: Site[] };
     expect(items).toHaveLength(4);
@@ -151,8 +166,20 @@ describe("列表筛选与排序", () => {
     }
   });
 
-  it("按名称搜索、类型筛选、启停筛选、健康筛选", async () => {
-    const r = await seed();
+  it("按名称搜索、类型筛选、分组筛选、健康筛选", async () => {
+    const { r, appDb } = await seed();
+    // 老站XML 放入一个分组，验证 groupId 筛选
+    const gRes = await r("/api/site-groups", {
+      method: "POST",
+      body: JSON.stringify({ name: "XML组" }),
+    });
+    const group = (await gRes.json()) as { id: number };
+    const list1 = (await (await r("/api/sites?search=老站XML")).json()) as { items: Site[] };
+    await r(`/api/sites/${list1.items[0]!.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ groupId: group.id }),
+    });
+
     const search = (await (await r("/api/sites?search=苹果CMS")).json()) as { items: Site[] };
     expect(search.items).toHaveLength(2);
 
@@ -160,18 +187,21 @@ describe("列表筛选与排序", () => {
     expect(byType.items.every((s) => s.type === 1)).toBe(true);
     expect(byType.items).toHaveLength(2);
 
-    const disabled = (await (await r("/api/sites?enabled=false")).json()) as { items: Site[] };
-    expect(disabled.items).toHaveLength(1);
-    expect(disabled.items[0]!.name).toBe("老站XML");
+    const byGroup = (await (await r(`/api/sites?groupId=${group.id}`)).json()) as {
+      items: Site[];
+    };
+    expect(byGroup.items).toHaveLength(1);
+    expect(byGroup.items[0]!.name).toBe("老站XML");
 
     const unknown = (await (await r("/api/sites?health=unknown")).json()) as { items: Site[] };
     expect(unknown.items).toHaveLength(4);
     const ok = (await (await r("/api/sites?health=ok")).json()) as { items: Site[] };
     expect(ok.items).toHaveLength(0);
+    void appDb;
   });
 
   it("组合筛选与按名称排序", async () => {
-    const r = await seed();
+    const { r } = await seed();
     const res = await r("/api/sites?search=站&sort=name&order=asc");
     const { items } = (await res.json()) as { items: Site[] };
     // 含"站"字的只有「老站XML」「苹果CMS主站」
@@ -182,7 +212,7 @@ describe("列表筛选与排序", () => {
   });
 
   it("筛选参数非法返回 400", async () => {
-    const r = await seed();
+    const { r } = await seed();
     expect((await r("/api/sites?type=9")).status).toBe(400);
     expect((await r("/api/sites?health=bogus")).status).toBe(400);
     expect((await r("/api/sites?sort=hacker")).status).toBe(400);
@@ -196,5 +226,57 @@ describe("鉴权边界", () => {
     const app = createApp({ db: appDb, auth: authConfig });
     const res = await app.request("/api/sites");
     expect(res.status).toBe(401);
+  });
+
+  it("未登录访问方案成员端点返回 401", async () => {
+    const appDb = createDb(":memory:");
+    migrateDb(appDb);
+    const app = createApp({ db: appDb, auth: authConfig });
+    const res = await app.request("/api/profiles/default/members");
+    expect(res.status).toBe(401);
+  });
+
+  it("成员端点：读取默认方案成员（迁移种子语义）", async () => {
+    const { req, appDb } = await makeApp();
+    const members = (await (await req("/api/profiles/default/members")).json()) as {
+      siteIds: number[];
+      channelIds: number[];
+      parseIds: number[];
+      flagValues: string[];
+    };
+    expect(members.flagValues).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
+    void appDb;
+  });
+
+  it("成员端点：set-replace 语义与非法参数", async () => {
+    const { req, addSite, appDb } = await makeApp();
+    const s = await addSite({ name: "成员站", type: 1, url: "https://m.example.com/api.php/provide/vod" });
+    const a = await addSite({ name: "非成员站", type: 1, url: "https://n.example.com/api.php/provide/vod" });
+
+    const put = await req("/api/profiles/default/members", {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: [s.id], channelIds: [], parseIds: [] }),
+    });
+    expect(put.status).toBe(200);
+    const members = (await put.json()) as { siteIds: number[] };
+    expect(members.siteIds).toEqual([s.id]);
+
+    const bad = await req("/api/profiles/default/members", {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: ["x"], channelIds: [], parseIds: [] }),
+    });
+    expect(bad.status).toBe(400);
+    void appDb;
+  });
+
+  it("站点删除后自动从成员关系中消失（级联）", async () => {
+    const { req, addSite, appDb } = await makeApp();
+    const s = await addSite({ name: "将删站", type: 1, url: "https://del.example.com/api.php/provide/vod" });
+    await setDefaultMembers(appDb.db, { siteIds: [s.id], channelIds: [], parseIds: [] });
+    await req(`/api/sites/${s.id}`, { method: "DELETE" });
+    const members = (await (await req("/api/profiles/default/members")).json()) as {
+      siteIds: number[];
+    };
+    expect(members.siteIds).toEqual([]);
   });
 });

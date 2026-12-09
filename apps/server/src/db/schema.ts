@@ -1,8 +1,20 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+/** 站点分组：与直播分组结构对称，站点可不属于任何分组 */
+export const siteGroups = sqliteTable("site_groups", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type SiteGroupRow = typeof siteGroups.$inferSelect;
+export type NewSiteGroupRow = typeof siteGroups.$inferInsert;
 
 /**
- * 影视源站点表：配置输出的基本单元。
- * 停用的站点保留数据，仅不进入配置输出。
+ * 影视源站点表（源池）：是否进入某个方案的配置由方案成员关系决定，
+ * 站点自身不再有启用状态。
  */
 export const sites = sqliteTable("sites", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -13,7 +25,10 @@ export const sites = sqliteTable("sites", {
   /** 官网/门户地址（可选，供核验来源；null 表示未验证） */
   portalUrl: text("portal_url"),
   remark: text("remark"),
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  /** 所属分组（可空 = 未分组） */
+  groupId: integer("group_id").references(() => siteGroups.id, {
+    onDelete: "set null",
+  }),
   /** unknown | ok | failed（票 05 测活写入） */
   healthStatus: text("health_status").notNull().default("unknown"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -49,9 +64,9 @@ export type HealthCheckRow = typeof healthChecks.$inferSelect;
 export type NewHealthCheckRow = typeof healthChecks.$inferInsert;
 
 /**
- * 配置版本快照表（动态服务模式）：config_json 是生成时刻的完整配置存档，
- * enabled_site_ids（JSON 数组）用于回滚时恢复站点启停集合。
- * 回滚不改动本表的历史行——每次回滚前会把当前状态另存为新快照。
+ * 配置版本快照表（仅默认方案）：config_json 是生成时刻的完整配置存档，
+ * enabled_site_ids（JSON 数组，语义为"默认方案成员站点 id 集合"）用于回滚。
+ * 上限 10 个版本，超出自动裁剪最旧的（票 17）。
  */
 export const configVersions = sqliteTable("config_versions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -65,11 +80,10 @@ export const configVersions = sqliteTable("config_versions", {
 export type ConfigVersionRow = typeof configVersions.$inferSelect;
 export type NewConfigVersionRow = typeof configVersions.$inferInsert;
 
-/** 直播频道分组：启用状态控制整组是否进入 live.txt 输出 */
+/** 直播频道分组（直播源的展示容器，输出由频道级成员关系派生） */
 export const liveGroups = sqliteTable("live_groups", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -81,7 +95,7 @@ export const liveGroups = sqliteTable("live_groups", {
 export type LiveGroupRow = typeof liveGroups.$inferSelect;
 export type NewLiveGroupRow = typeof liveGroups.$inferInsert;
 
-/** 直播频道：urls 存 JSON 数组（多路容错地址），启用状态控制是否输出 */
+/** 直播频道：urls 存 JSON 数组（多路容错地址） */
 export const liveChannels = sqliteTable("live_channels", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   groupId: integer("group_id")
@@ -89,7 +103,6 @@ export const liveChannels = sqliteTable("live_channels", {
     .references(() => liveGroups.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   urls: text("urls").notNull(), // JSON 数组字符串
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -101,13 +114,12 @@ export const liveChannels = sqliteTable("live_channels", {
 export type LiveChannelRow = typeof liveChannels.$inferSelect;
 export type NewLiveChannelRow = typeof liveChannels.$inferInsert;
 
-/** 解析器表：启用的进入 repo.json 的 parses 输出 */
+/** 解析器表（源池）：是否进入某个方案的 parses 由方案成员关系决定 */
 export const parses = sqliteTable("parses", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   type: integer("type").notNull(), // 0-4（见 shared PARSE_TYPES）
   url: text("url").notNull(), // type 2 可为 Serial/Demo 等特殊值
-  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -118,3 +130,115 @@ export const parses = sqliteTable("parses", {
 
 export type ParseRow = typeof parses.$inferSelect;
 export type NewParseRow = typeof parses.$inferInsert;
+
+/* ------------------------------------------------------------------ */
+/* 多方案（票 13）                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 配置方案：slug 唯一命名输出地址（默认方案 slug='default'，
+ * URL 固定为 /api/config/repo.json + /api/config/live.txt）。
+ * wallpaper/spider 单选引用设置项池，可空 = 不设置。
+ */
+export const profiles = sqliteTable("profiles", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  wallpaperId: integer("wallpaper_id").references(() => wallpapers.id, {
+    onDelete: "set null",
+  }),
+  spiderId: integer("spider_id").references(() => spiderJars.id, {
+    onDelete: "set null",
+  }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type ProfileRow = typeof profiles.$inferSelect;
+export type NewProfileRow = typeof profiles.$inferInsert;
+
+/** flags 池：方案按需多选 */
+export const flagItems = sqliteTable("flag_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  value: text("value").notNull().unique(),
+});
+
+export type FlagItemRow = typeof flagItems.$inferSelect;
+export type NewFlagItemRow = typeof flagItems.$inferInsert;
+
+/** wallpapers 池：方案单选 */
+export const wallpapers = sqliteTable("wallpapers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+});
+
+export type WallpaperRow = typeof wallpapers.$inferSelect;
+export type NewWallpaperRow = typeof wallpapers.$inferInsert;
+
+/** spider_jars 池：方案单选（TVBox spider 字段单值） */
+export const spiderJars = sqliteTable("spider_jars", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+});
+
+export type SpiderJarRow = typeof spiderJars.$inferSelect;
+export type NewSpiderJarRow = typeof spiderJars.$inferInsert;
+
+/** 方案↔站点成员关系（组合键，两侧级联删除） */
+export const profileSites = sqliteTable(
+  "profile_sites",
+  {
+    profileId: integer("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.siteId] })],
+);
+
+/** 方案↔直播频道成员关系（分组由频道成员派生） */
+export const profileLiveChannels = sqliteTable(
+  "profile_live_channels",
+  {
+    profileId: integer("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    channelId: integer("channel_id")
+      .notNull()
+      .references(() => liveChannels.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.channelId] })],
+);
+
+/** 方案↔解析器成员关系 */
+export const profileParses = sqliteTable(
+  "profile_parses",
+  {
+    profileId: integer("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    parseId: integer("parse_id")
+      .notNull()
+      .references(() => parses.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.parseId] })],
+);
+
+/** 方案↔flags 多选关系 */
+export const profileFlags = sqliteTable(
+  "profile_flags",
+  {
+    profileId: integer("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    flagItemId: integer("flag_item_id")
+      .notNull()
+      .references(() => flagItems.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.flagItemId] })],
+);

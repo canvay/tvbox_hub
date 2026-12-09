@@ -9,8 +9,8 @@ import {
 import type { AppDatabase } from "../db/index.js";
 import { liveChannels, liveGroups } from "../db/schema.js";
 
-function channelToDto(row: { id: number; name: string; urls: string; enabled: boolean }): LiveChannel {
-  return { id: row.id, name: row.name, urls: JSON.parse(row.urls) as string[], enabled: row.enabled };
+function channelToDto(row: { id: number; name: string; urls: string }): LiveChannel {
+  return { id: row.id, name: row.name, urls: JSON.parse(row.urls) as string[] };
 }
 
 async function loadGroups(db: AppDatabase["db"]): Promise<LiveGroup[]> {
@@ -29,19 +29,24 @@ async function loadGroups(db: AppDatabase["db"]): Promise<LiveGroup[]> {
   return groups.map((g) => ({
     id: g.id,
     name: g.name,
-    enabled: g.enabled,
     channels: channels.filter((ch) => ch.groupId === g.id).map(channelToDto),
   }));
 }
 
-/** 输出用的序列化：仅启用的分组与频道 */
-async function buildEnabledTxt(db: AppDatabase["db"]): Promise<string> {
+/** 按成员频道 id 集合构建 live txt：分组由频道成员派生（池顺序） */
+async function buildTxtFromChannels(
+  db: AppDatabase["db"],
+  memberChannelIds: number[],
+): Promise<string> {
+  if (memberChannelIds.length === 0) return "";
+  const memberSet = new Set(memberChannelIds);
   const groups = await loadGroups(db);
   const enabled = groups
-    .filter((g) => g.enabled)
     .map((g) => ({
       name: g.name,
-      channels: g.channels.filter((ch) => ch.enabled).map((ch) => ({ name: ch.name, urls: ch.urls })),
+      channels: g.channels
+        .filter((ch) => memberSet.has(ch.id))
+        .map((ch) => ({ name: ch.name, urls: ch.urls })),
     }))
     .filter((g) => g.channels.length > 0);
   return serializeLiveTxt(enabled);
@@ -49,7 +54,8 @@ async function buildEnabledTxt(db: AppDatabase["db"]): Promise<string> {
 
 /**
  * 直播源管理路由（/api/lives/*，受登录保护）：
- * 分组/频道 CRUD、txt 导入导出。live.txt 的公开输出在 /api/config/live.txt。
+ * 分组/频道 CRUD、txt 导入导出。输出侧由默认方案成员频道驱动
+ * （/api/config/live.txt，见 app.ts）。
  */
 export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
   const router = new Hono();
@@ -68,27 +74,24 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
     const dupe = await db.select().from(liveGroups).where(eq(liveGroups.name, name));
     if (dupe.length) return c.json({ error: "同名分组已存在" }, 409);
     const [row] = await db.insert(liveGroups).values({ name }).returning();
-    return c.json({ id: row!.id, name: row!.name, enabled: row!.enabled, channels: [] }, 201);
+    return c.json({ id: row!.id, name: row!.name, channels: [] }, 201);
   });
 
-  // 更新分组（改名/启停）
+  // 更新分组（改名）
   router.put("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的分组 id" }, 400);
-    const body = await c.req.json<{ name?: string; enabled?: boolean }>().catch(() => null);
-    const patch: { name?: string; enabled?: boolean; updatedAt: Date } = { updatedAt: new Date() };
-    if (body?.name !== undefined) {
-      const name = body.name.trim();
-      if (!name) return c.json({ error: "分组名称不能为空" }, 400);
-      patch.name = name;
-    }
-    if (body?.enabled !== undefined) {
-      if (typeof body.enabled !== "boolean") return c.json({ error: "启用状态必须是布尔值" }, 400);
-      patch.enabled = body.enabled;
-    }
-    const [row] = await db.update(liveGroups).set(patch).where(eq(liveGroups.id, id)).returning();
+    const body = await c.req.json<{ name?: string }>().catch(() => null);
+    const name = body?.name?.trim();
+    if (!name) return c.json({ error: "分组名称不能为空" }, 400);
+    if (name.length > 50) return c.json({ error: "分组名称不能超过 50 字" }, 400);
+    const [row] = await db
+      .update(liveGroups)
+      .set({ name, updatedAt: new Date() })
+      .where(eq(liveGroups.id, id))
+      .returning();
     if (!row) return c.json({ error: "分组不存在" }, 404);
-    return c.json({ id: row.id, name: row.name, enabled: row.enabled });
+    return c.json({ id: row.id, name: row.name });
   });
 
   // 删除分组（级联删除频道）
@@ -110,7 +113,9 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
     const body = await c.req.json<{ name?: string; urls?: unknown }>().catch(() => null);
     const name = body?.name?.trim();
     const urls = Array.isArray(body?.urls)
-      ? (body!.urls as unknown[]).filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u.trim())).map((u) => u.trim())
+      ? (body!.urls as unknown[])
+          .filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u.trim()))
+          .map((u) => u.trim())
       : [];
     if (!name) return c.json({ error: "频道名称不能为空" }, 400);
     if (urls.length === 0) return c.json({ error: "至少需要一个 http(s) 播放地址" }, 400);
@@ -123,14 +128,12 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
     return c.json(channelToDto(row!), 201);
   });
 
-  // 更新频道（改名/改地址/启停）
+  // 更新频道（改名/改地址）
   router.put("/channels/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的频道 id" }, 400);
-    const body = await c.req.json<{ name?: string; urls?: unknown; enabled?: boolean }>().catch(() => null);
-    const patch: { name?: string; urls?: string; enabled?: boolean; updatedAt: Date } = {
-      updatedAt: new Date(),
-    };
+    const body = await c.req.json<{ name?: string; urls?: unknown }>().catch(() => null);
+    const patch: { name?: string; urls?: string; updatedAt: Date } = { updatedAt: new Date() };
     if (body?.name !== undefined) {
       const name = body.name.trim();
       if (!name) return c.json({ error: "频道名称不能为空" }, 400);
@@ -144,10 +147,6 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
         : [];
       if (urls.length === 0) return c.json({ error: "至少需要一个 http(s) 播放地址" }, 400);
       patch.urls = JSON.stringify(urls);
-    }
-    if (body?.enabled !== undefined) {
-      if (typeof body.enabled !== "boolean") return c.json({ error: "启用状态必须是布尔值" }, 400);
-      patch.enabled = body.enabled;
     }
     const [row] = await db.update(liveChannels).set(patch).where(eq(liveChannels.id, id)).returning();
     if (!row) return c.json({ error: "频道不存在" }, 404);
@@ -183,12 +182,7 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
       let groupRow = existingGroups.find((eg) => eg.name === g.name);
       if (!groupRow) {
         const [row] = await db.insert(liveGroups).values({ name: g.name }).returning();
-        groupRow = {
-          id: row!.id,
-          name: row!.name,
-          enabled: row!.enabled,
-          channels: [],
-        };
+        groupRow = { id: row!.id, name: row!.name, channels: [] };
         existingGroups.push(groupRow);
         groupsCreated++;
       }
@@ -224,7 +218,7 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
     return c.json({ groupsCreated, channelsCreated, urlsMerged, warnings });
   });
 
-  // txt 导出（全部内容，含停用——导出给备份/分享用）
+  // txt 导出（全部内容——备份/分享用，与方案成员无关）
   router.get("/export-txt", async (c) => {
     const groups = await loadGroups(db);
     const txt = serializeLiveTxt(
@@ -239,4 +233,4 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
   app.route("/api/lives", router);
 }
 
-export { buildEnabledTxt, loadGroups };
+export { buildTxtFromChannels, loadGroups };

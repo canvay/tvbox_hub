@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { asc, eq } from "drizzle-orm";
+import { asc, inArray } from "drizzle-orm";
 import {
   buildRepoConfig,
   type PingResponse,
@@ -17,8 +17,10 @@ import type { AppDatabase } from "./db/index.js";
 import { parses, sites } from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 import { registerConfigVersionRoutes } from "./routes/config-versions.js";
-import { buildEnabledTxt, registerLiveRoutes } from "./routes/lives.js";
+import { buildTxtFromChannels, registerLiveRoutes } from "./routes/lives.js";
 import { registerParseRoutes } from "./routes/parses.js";
+import { registerProfileRoutes } from "./routes/profiles.js";
+import { getDefaultFlagValues, getDefaultMembers } from "./profiles/membership.js";
 
 export interface CreateAppOptions {
   /** 提供时启用登录鉴权；缺省时全部 API 不设防（供最小冒烟测试使用） */
@@ -106,35 +108,35 @@ export function createApp(options: CreateAppOptions = {}) {
     registerConfigVersionRoutes(app, options.db);
     registerLiveRoutes(app, options.db);
     registerParseRoutes(app, options.db);
+    registerProfileRoutes(app, options.db);
 
-    // 直播 txt 公开输出（TVBox lives 指向的地址）
+    // 直播 txt 公开输出（TVBox lives 指向的地址）：
+    // 内容 = 默认方案的成员频道，分组由频道成员派生
     app.get("/api/config/live.txt", async (c) => {
-      const txt = await buildEnabledTxt(options.db!.db);
+      const members = await getDefaultMembers(options.db!.db);
+      const txt = await buildTxtFromChannels(options.db!.db, members.channelIds);
       return c.text(txt);
     });
 
-    // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）。
-    // 仅包含启用站点；有启用的直播频道时 lives 指向 live.txt。
+    // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）：
+    // 内容 = 默认方案的成员站点/解析器 + flags 搭配；lives 指向 live.txt
     app.get("/api/config/repo.json", async (c) => {
       const { db } = options.db!;
-      const rows = await db
-        .select()
-        .from(sites)
-        .where(eq(sites.enabled, true))
-        .orderBy(asc(sites.id));
-      const liveTxt = await buildEnabledTxt(options.db!.db);
+      const members = await getDefaultMembers(db);
+      const siteRows = members.siteIds.length
+        ? await db.select().from(sites).where(inArray(sites.id, members.siteIds)).orderBy(asc(sites.id))
+        : [];
+      const parseRows = members.parseIds.length
+        ? await db.select().from(parses).where(inArray(parses.id, members.parseIds)).orderBy(asc(parses.id))
+        : [];
+      const liveTxt = await buildTxtFromChannels(db, members.channelIds);
       const lives = liveTxt.trim()
         ? [{ name: "直播", type: 0, url: new URL("/api/config/live.txt", c.req.url).href }]
         : [];
-      // 启用的解析器进入 parses（type 2 聚合解析的 url 可以是 Serial/Demo 等特殊值）
-      const parseRows = await db
-        .select()
-        .from(parses)
-        .where(eq(parses.enabled, true))
-        .orderBy(asc(parses.id));
+      const flagValues = await getDefaultFlagValues(db);
       return c.json(
         buildRepoConfig({
-          sites: rows.map((r) => ({
+          sites: siteRows.map((r) => ({
             id: r.id,
             name: r.name,
             type: r.type as SiteType,
@@ -142,27 +144,7 @@ export function createApp(options: CreateAppOptions = {}) {
           })),
           lives,
           parses: parseRows.map((p) => ({ name: p.name, type: p.type, url: p.url })),
-        }),
-      );
-    });
-
-    // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）。
-    // 仅包含启用站点；wallpaper/版本快照在后续票中叠加。
-    app.get("/api/config/repo.json", async (c) => {
-      const { db } = options.db!;
-      const rows = await db
-        .select()
-        .from(sites)
-        .where(eq(sites.enabled, true))
-        .orderBy(asc(sites.id));
-      return c.json(
-        buildRepoConfig({
-          sites: rows.map((r) => ({
-            id: r.id,
-            name: r.name,
-            type: r.type as SiteType,
-            url: r.url,
-          })),
+          flags: flagValues,
         }),
       );
     });

@@ -13,7 +13,7 @@ test("配置端点无需鉴权，直接返回合法单仓 JSON", async ({ reques
   expect(cfg.flags.length).toBeGreaterThan(0);
 });
 
-test("配置预览：添加站点后 JSON 中出现该站点，预览页显示填入地址", async ({ page }) => {
+test("配置预览：添加站点并加入默认方案后，JSON 中出现该站点", async ({ page }) => {
   // 登录
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
@@ -32,8 +32,21 @@ test("配置预览：添加站点后 JSON 中出现该站点，预览页显示�
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("row", { name: new RegExp(SITE_NAME) })).toBeVisible();
 
+  // 加入默认方案成员（成员语义：入池不入方案，需显式加入）
+  const siteId = await page.evaluate(async () => {
+    const res = await fetch("/api/sites");
+    const body = (await res.json()) as { items: Array<{ id: number; name: string }> };
+    return body.items.find((s) => s.name === "e2e配置预览站")!.id;
+  });
+  const members = (await (
+    await page.request.get("/api/profiles/default/members")
+  ).json()) as { siteIds: number[] };
+  await page.request.put("/api/profiles/default/members", {
+    data: { siteIds: [...members.siteIds, siteId], channelIds: [], parseIds: [] },
+  });
+
   // 打开配置预览：JSON 包含站点，填入地址可见
-  // （并行旅程共用同一临时库，站点计数不固定，只断言格式）
+  // （串行旅程共用同一临时库，站点计数不固定，只断言格式）
   await page.getByRole("menuitem", { name: "配置预览" }).click();
   await expect(page.getByText(/当前 \d+ 个站点/)).toBeVisible();
   const json = await page.getByTestId("config-json").innerText();

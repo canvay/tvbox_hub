@@ -12,7 +12,6 @@ function toDto(row: {
   name: string;
   type: number;
   url: string;
-  enabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 }): Parse {
@@ -21,7 +20,6 @@ function toDto(row: {
     name: row.name,
     type: row.type as ParseType,
     url: row.url,
-    enabled: row.enabled,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -39,7 +37,7 @@ export function registerParseRoutes(app: Hono, { db }: AppDatabase) {
 
   router.post("/", async (c) => {
     const body = await c.req
-      .json<{ name?: string; type?: unknown; url?: string; enabled?: boolean }>()
+      .json<{ name?: string; type?: unknown; url?: string }>()
       .catch(() => null);
     const name = body?.name?.trim();
     const url = body?.url?.trim();
@@ -50,18 +48,10 @@ export function registerParseRoutes(app: Hono, { db }: AppDatabase) {
     }
     if (!url) return c.json({ error: "解析地址不能为空" }, 400);
     if (url.length > URL_MAX) return c.json({ error: `解析地址不能超过 ${URL_MAX} 字` }, 400);
-    if (body?.enabled !== undefined && typeof body.enabled !== "boolean") {
-      return c.json({ error: "启用状态必须是布尔值" }, 400);
-    }
 
     const [row] = await db
       .insert(parses)
-      .values({
-        name,
-        type: body!.type as ParseType,
-        url,
-        enabled: body?.enabled ?? true,
-      })
+      .values({ name, type: body!.type as ParseType, url })
       .returning();
     return c.json(toDto(row!), 201);
   });
@@ -70,7 +60,7 @@ export function registerParseRoutes(app: Hono, { db }: AppDatabase) {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的解析器 id" }, 400);
     const body = await c.req
-      .json<{ name?: string; type?: unknown; url?: string; enabled?: boolean }>()
+      .json<{ name?: string; type?: unknown; url?: string }>()
       .catch(() => null);
     const patch: Record<string, unknown> = { updatedAt: new Date() };
     if (body?.name !== undefined) {
@@ -90,10 +80,6 @@ export function registerParseRoutes(app: Hono, { db }: AppDatabase) {
       if (!url) return c.json({ error: "解析地址不能为空" }, 400);
       if (url.length > URL_MAX) return c.json({ error: `解析地址不能超过 ${URL_MAX} 字` }, 400);
       patch.url = url;
-    }
-    if (body?.enabled !== undefined) {
-      if (typeof body.enabled !== "boolean") return c.json({ error: "启用状态必须是布尔值" }, 400);
-      patch.enabled = body.enabled;
     }
     const [row] = await db.update(parses).set(patch).where(eq(parses.id, id)).returning();
     if (!row) return c.json({ error: "解析器不存在" }, 404);

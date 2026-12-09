@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Spin,
-  Switch,
   Table,
   Tag,
   Typography,
@@ -61,7 +60,6 @@ interface SiteFormValues {
   url: string;
   portalUrl?: string;
   remark?: string;
-  enabled: boolean;
 }
 
 export default function Sites() {
@@ -69,7 +67,6 @@ export default function Sites() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<SiteType | undefined>();
-  const [enabledFilter, setEnabledFilter] = useState<string | undefined>();
   const [healthFilter, setHealthFilter] = useState<string | undefined>();
 
   const [editing, setEditing] = useState<Site | null>(null);
@@ -100,10 +97,9 @@ export default function Sites() {
     const p = new URLSearchParams();
     if (search) p.set("search", search);
     if (typeFilter !== undefined) p.set("type", String(typeFilter));
-    if (enabledFilter) p.set("enabled", enabledFilter);
     if (healthFilter) p.set("health", healthFilter);
     return p.toString();
-  }, [search, typeFilter, enabledFilter, healthFilter]);
+  }, [search, typeFilter, healthFilter]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -126,7 +122,7 @@ export default function Sites() {
   function openCreate() {
     setEditing(null);
     setCreating(true);
-    form.setFieldsValue({ type: 1, enabled: true, name: "", url: "", portalUrl: "", remark: "" });
+    form.setFieldsValue({ type: 1, name: "", url: "", portalUrl: "", remark: "" });
   }
 
   function openEdit(site: Site) {
@@ -138,7 +134,6 @@ export default function Sites() {
       url: site.url,
       portalUrl: site.portalUrl ?? "",
       remark: site.remark ?? "",
-      enabled: site.enabled,
     });
   }
 
@@ -168,19 +163,6 @@ export default function Sites() {
       return;
     }
     messageApi.success("站点已删除");
-    await load();
-  }
-
-  async function handleToggle(site: Site, enabled: boolean) {
-    const res = await fetch(`/api/sites/${site.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled }),
-    });
-    if (!res.ok) {
-      messageApi.error("操作失败");
-      return;
-    }
     await load();
   }
 
@@ -408,14 +390,6 @@ export default function Sites() {
       },
     },
     {
-      title: "启用",
-      dataIndex: "enabled",
-      width: 80,
-      render: (v: boolean, record) => (
-        <Switch checked={v} onChange={(next) => void handleToggle(record, next)} />
-      ),
-    },
-    {
       title: "备注",
       dataIndex: "remark",
       width: 160,
@@ -494,17 +468,6 @@ export default function Sites() {
         />
         <Select
           allowClear
-          placeholder="状态"
-          style={{ width: 120 }}
-          options={[
-            { value: "true", label: "启用" },
-            { value: "false", label: "停用" },
-          ]}
-          value={enabledFilter}
-          onChange={setEnabledFilter}
-        />
-        <Select
-          allowClear
           placeholder="健康"
           style={{ width: 120 }}
           options={HEALTH_STATUSES.map((h) => ({
@@ -570,9 +533,6 @@ export default function Sites() {
           </Form.Item>
           <Form.Item name="remark" label="备注">
             <Input.TextArea placeholder="选填" maxLength={500} rows={2} />
-          </Form.Item>
-          <Form.Item name="enabled" label="启用" valuePropName="checked">
-            <Switch />
           </Form.Item>
         </Form>
       </Modal>

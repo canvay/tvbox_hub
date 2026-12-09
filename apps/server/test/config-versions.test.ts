@@ -3,6 +3,7 @@ import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import { planRollback } from "@tvbox-hub/shared";
+import { setDefaultMembers } from "../src/profiles/membership.js";
 import type { Site, TvboxRepoConfig } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -32,7 +33,7 @@ async function makeApp() {
     expect(res.status).toBe(201);
     return (await res.json()) as Site;
   };
-  return { req, addSite };
+  return { req, addSite, appDb };
 }
 
 interface VersionMeta {
@@ -42,48 +43,47 @@ interface VersionMeta {
 }
 
 describe("planRollback 纯函数", () => {
-  it("计算启用/停用/缺失集合", () => {
+  it("计算加入/移出/缺失集合", () => {
     const plan = planRollback(
-      [
-        { id: 1, enabled: false }, // 快照中有 → 启用
-        { id: 2, enabled: true }, // 快照中无 → 停用
-        { id: 3, enabled: true }, // 快照中有且已启用 → 不动
-        { id: 4, enabled: false }, // 快照中无且已停用 → 不动
-      ],
-      [1, 3, 99], // 99 已不存在
+      [1, 2, 3, 4], // 当前存在的站点
+      [3, 4], // 当前默认方案成员
+      [1, 3, 99], // 快照成员（99 已删除）
     );
-    expect(plan.enableIds).toEqual([1]);
-    expect(plan.disableIds).toEqual([2]);
+    expect(plan.addIds).toEqual([1]); // 快照中有、站点存在、当前非成员
+    expect(plan.removeIds).toEqual([4]); // 当前成员、快照中无
     expect(plan.missingIds).toEqual([99]);
   });
 });
 
-describe("配置版本端点", () => {
+describe("配置版本端点（仅默认方案）", () => {
   let req: (path: string, init?: RequestInit) => Promise<Response>;
   let addSite: (body: Record<string, unknown>) => Promise<Site>;
+  let appDb: ReturnType<typeof createDb>;
 
   beforeAll(async () => {
-    ({ req, addSite } = await makeApp());
+    ({ req, addSite, appDb } = await makeApp());
   });
 
   it("版本管理端点受登录保护（401 而非公开）", async () => {
-    const appDb = createDb(":memory:");
-    migrateDb(appDb);
-    const app = createApp({ db: appDb, auth: authConfig });
+    const appDb2 = createDb(":memory:");
+    migrateDb(appDb2);
+    const app = createApp({ db: appDb2, auth: authConfig });
     const res = await app.request("/api/config-versions");
     expect(res.status).toBe(401);
     // repo.json 仍然公开
     expect((await app.request("/api/config/repo.json")).status).toBe(200);
   });
 
-  it("生成版本：快照当前启用站点集合", async () => {
+  it("生成版本：快照当前默认方案成员集合", async () => {
     const a = await addSite({ name: "站点甲", type: 1, url: "https://a.com/api.php/provide/vod" });
+    await setDefaultMembers(appDb.db, { siteIds: [a.id], channelIds: [], parseIds: [] });
+
     const res = await req("/api/config-versions/generate", { method: "POST" });
     expect(res.status).toBe(200);
     const meta = (await res.json()) as VersionMeta;
     expect(meta.siteCount).toBe(1);
 
-    // 版本内容与当时的动态配置一致
+    // 版本内容与当前的动态配置一致
     const detail = (await (await req(`/api/config-versions/${meta.id}`)).json()) as {
       config: TvboxRepoConfig;
     };
@@ -100,29 +100,18 @@ describe("配置版本端点", () => {
     }
   });
 
-  it("回滚恢复启停集合，并自动快照回滚前状态", async () => {
-    // 快照：甲启用、乙停用
+  it("回滚恢复默认方案成员集合，并自动快照回滚前状态", async () => {
+    // 快照：甲是成员、乙不是
     const a = await addSite({ name: "甲站", type: 1, url: "https://a.com/api.php/provide/vod" });
-    const b = await addSite({
-      name: "乙站",
-      type: 1,
-      url: "https://b.com/api.php/provide/vod",
-      enabled: false,
-    });
+    const b = await addSite({ name: "乙站", type: 1, url: "https://b.com/api.php/provide/vod" });
+    await setDefaultMembers(appDb.db, { siteIds: [a.id], channelIds: [], parseIds: [] });
     const snap = (await (
       await req("/api/config-versions/generate", { method: "POST" })
     ).json()) as VersionMeta;
 
-    // 改动当前状态：甲停用、乙启用、新增丙启用
-    await req(`/api/sites/${a.id}`, {
-      method: "PUT",
-      body: JSON.stringify({ enabled: false }),
-    });
-    await req(`/api/sites/${b.id}`, {
-      method: "PUT",
-      body: JSON.stringify({ enabled: true }),
-    });
+    // 改动成员：移出甲、加入乙，并新增丙为成员
     const c = await addSite({ name: "丙站", type: 1, url: "https://c.com/api.php/provide/vod" });
+    await setDefaultMembers(appDb.db, { siteIds: [b.id, c.id], channelIds: [], parseIds: [] });
 
     // 回滚到快照
     const res = await req(`/api/config-versions/${snap.id}/rollback`, { method: "POST" });
@@ -133,32 +122,31 @@ describe("配置版本端点", () => {
       disabled: number;
       missingIds: number[];
     };
-    expect(body.enabled).toBe(1); // 甲被重新启用
-    expect(body.disabled).toBe(2); // 乙、丙被停用
+    expect(body.enabled).toBe(1); // 甲重新成为成员
+    expect(body.disabled).toBe(2); // 乙、丙被移出
     expect(body.missingIds).toEqual([]);
     expect(body.autoSnapshotId).toBeGreaterThan(snap.id); // 回滚前自动快照
 
-    // 验证启停状态与快照一致
-    const all = (await (await req("/api/sites")).json()) as { items: Site[] };
-    const byId = Object.fromEntries(all.items.map((s) => [s.id, s]));
-    expect(byId[a.id]!.enabled).toBe(true);
-    expect(byId[b.id]!.enabled).toBe(false);
-    expect(byId[c.id]!.enabled).toBe(false);
+    // 验证成员集合与快照一致
+    const members = (await (await req("/api/profiles/default/members")).json()) as {
+      siteIds: number[];
+    };
+    expect(members.siteIds).toEqual([a.id]);
 
     // 回滚产生的自动快照可再回滚（撤销回滚）
     const undo = await req(`/api/config-versions/${body.autoSnapshotId}/rollback`, {
       method: "POST",
     });
     expect(undo.status).toBe(200);
-    const all2 = (await (await req("/api/sites")).json()) as { items: Site[] };
-    const byId2 = Object.fromEntries(all2.items.map((s) => [s.id, s]));
-    expect(byId2[a.id]!.enabled).toBe(false);
-    expect(byId2[b.id]!.enabled).toBe(true);
-    expect(byId2[c.id]!.enabled).toBe(true);
+    const members2 = (await (await req("/api/profiles/default/members")).json()) as {
+      siteIds: number[];
+    };
+    expect(members2.siteIds.sort()).toEqual([b.id, c.id].sort());
   });
 
   it("快照后被删除的站点记入 missingIds，回滚不报错", async () => {
     const d = await addSite({ name: "待删站", type: 1, url: "https://d.com/api.php/provide/vod" });
+    await setDefaultMembers(appDb.db, { siteIds: [d.id], channelIds: [], parseIds: [] });
     const snap = (await (
       await req("/api/config-versions/generate", { method: "POST" })
     ).json()) as VersionMeta;
