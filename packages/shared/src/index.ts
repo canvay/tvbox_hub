@@ -548,3 +548,43 @@ export interface CreateProfileInput {
   name: string;
   slug: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* 设置项池（票 16）                                                    */
+/* ------------------------------------------------------------------ */
+
+/** 引用某个池条目的方案（删除前提示用） */
+export interface PoolReference {
+  id: number;
+  name: string;
+}
+
+/** flags 池条目：方案按 value 多选，value 全局唯一 */
+export interface FlagPoolItem {
+  id: number;
+  value: string;
+  profiles: PoolReference[];
+}
+
+/** 壁纸池条目：方案单选 */
+export interface WallpaperPoolItem {
+  id: number;
+  name: string;
+  url: string;
+  profiles: PoolReference[];
+}
+
+/** spider jar 池条目：方案单选（地址可含 md5 后缀约定） */
+export interface SpiderJarPoolItem {
+  id: number;
+  name: string;
+  url: string;
+  profiles: PoolReference[];
+}
+
+/** 三个设置项池的完整视图（GET /api/settings-pools） */
+export interface SettingsPoolsResponse {
+  flags: FlagPoolItem[];
+  wallpapers: WallpaperPoolItem[];
+  spiderJars: SpiderJarPoolItem[];
+}

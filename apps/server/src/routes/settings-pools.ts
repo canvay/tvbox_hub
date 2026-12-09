@@ -1,0 +1,242 @@
+import { Hono } from "hono";
+import { asc, eq, ne, and } from "drizzle-orm";
+import type { SettingsPoolsResponse } from "@tvbox-hub/shared";
+import type { AppDatabase } from "../db/index.js";
+import {
+  flagItems,
+  profileFlags,
+  profiles,
+  spiderJars,
+  wallpapers,
+} from "../db/schema.js";
+
+const NAME_MAX = 50;
+const VALUE_MAX = 50;
+const URL_MAX = 500;
+
+/** 只接受明确的 http(s) 绝对地址（TVBox 客户端需要可直接访问的 URL） */
+function isHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function parseFlagValue(raw: unknown): { value?: string; error?: string } {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) return { error: "flag 值不能为空" };
+  if (value.length > VALUE_MAX) return { error: `flag 值不能超过 ${VALUE_MAX} 字` };
+  if (/\s/.test(value)) return { error: "flag 值不能包含空白字符" };
+  return { value };
+}
+
+function parseNamedUrl(
+  body: { name?: unknown; url?: unknown } | null,
+  labels: { name: string; url: string },
+): { name?: string; url?: string; error?: string } {
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const url = typeof body?.url === "string" ? body.url.trim() : "";
+  if (!name) return { error: `${labels.name}不能为空` };
+  if (name.length > NAME_MAX) return { error: `${labels.name}不能超过 ${NAME_MAX} 字` };
+  if (!url) return { error: `${labels.url}不能为空` };
+  if (url.length > URL_MAX) return { error: `${labels.url}不能超过 ${URL_MAX} 字` };
+  if (!isHttpUrl(url)) return { error: `${labels.url}必须是 http(s):// 开头的 URL` };
+  return { name, url };
+}
+
+/**
+ * 设置项池管理路由（/api/settings-pools/*，受登录保护，票 16）：
+ * - flags：字符串池（去重），方案按 value 多选
+ * - wallpapers / spider-jars：名称+地址池，方案单选
+ * 列表携带引用方案（profiles），供删除前提示；实际清理由外键完成
+ * （flag_items → profile_flags 级联；wallpapers/spider_jars → profiles 置 null）。
+ */
+export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
+  const router = new Hono();
+
+  async function buildOverview(): Promise<SettingsPoolsResponse> {
+    const [flagRows, wpRows, jarRows, profileRows, flagRefRows] = await Promise.all([
+      db.select().from(flagItems).orderBy(asc(flagItems.id)),
+      db.select().from(wallpapers).orderBy(asc(wallpapers.id)),
+      db.select().from(spiderJars).orderBy(asc(spiderJars.id)),
+      db
+        .select({
+          id: profiles.id,
+          name: profiles.name,
+          wallpaperId: profiles.wallpaperId,
+          spiderId: profiles.spiderId,
+        })
+        .from(profiles)
+        .orderBy(asc(profiles.id)),
+      db
+        .select({
+          flagItemId: profileFlags.flagItemId,
+          profileId: profiles.id,
+          profileName: profiles.name,
+        })
+        .from(profileFlags)
+        .innerJoin(profiles, eq(profileFlags.profileId, profiles.id))
+        .orderBy(asc(profileFlags.flagItemId), asc(profiles.id)),
+    ]);
+
+    const flagRefs = new Map<number, Array<{ id: number; name: string }>>();
+    for (const ref of flagRefRows) {
+      const list = flagRefs.get(ref.flagItemId) ?? [];
+      list.push({ id: ref.profileId, name: ref.profileName });
+      flagRefs.set(ref.flagItemId, list);
+    }
+
+    return {
+      flags: flagRows.map((row) => ({
+        id: row.id,
+        value: row.value,
+        profiles: flagRefs.get(row.id) ?? [],
+      })),
+      wallpapers: wpRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        url: row.url,
+        profiles: profileRows
+          .filter((p) => p.wallpaperId === row.id)
+          .map((p) => ({ id: p.id, name: p.name })),
+      })),
+      spiderJars: jarRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        url: row.url,
+        profiles: profileRows
+          .filter((p) => p.spiderId === row.id)
+          .map((p) => ({ id: p.id, name: p.name })),
+      })),
+    };
+  }
+
+  router.get("/", async (c) => c.json(await buildOverview()));
+
+  /* ---------------- flags ---------------- */
+
+  router.post("/flags", async (c) => {
+    const body = await c.req.json<{ value?: unknown }>().catch(() => null);
+    const parsed = parseFlagValue(body?.value);
+    if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const [dupe] = await db.select().from(flagItems).where(eq(flagItems.value, parsed.value!));
+    if (dupe) return c.json({ error: `flag "${parsed.value}" 已存在` }, 409);
+    const [row] = await db.insert(flagItems).values({ value: parsed.value! }).returning();
+    return c.json({ id: row!.id, value: row!.value, profiles: [] }, 201);
+  });
+
+  router.put("/flags/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 flag id" }, 400);
+    const body = await c.req.json<{ value?: unknown }>().catch(() => null);
+    const parsed = parseFlagValue(body?.value);
+    if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const [dupe] = await db
+      .select()
+      .from(flagItems)
+      .where(and(eq(flagItems.value, parsed.value!), ne(flagItems.id, id)));
+    if (dupe) return c.json({ error: `flag "${parsed.value}" 已存在` }, 409);
+    const [row] = await db
+      .update(flagItems)
+      .set({ value: parsed.value! })
+      .where(eq(flagItems.id, id))
+      .returning();
+    if (!row) return c.json({ error: "flag 不存在" }, 404);
+    return c.json({ id: row.id, value: row.value });
+  });
+
+  router.delete("/flags/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 flag id" }, 400);
+    // profile_flags 引用随外键级联删除：引用方案自动不再包含该 flag
+    const [row] = await db.delete(flagItems).where(eq(flagItems.id, id)).returning();
+    if (!row) return c.json({ error: "flag 不存在" }, 404);
+    return c.json({ ok: true });
+  });
+
+  /* ---------------- wallpapers ---------------- */
+
+  router.post("/wallpapers", async (c) => {
+    const body = await c.req
+      .json<{ name?: unknown; url?: unknown }>()
+      .catch(() => null);
+    const parsed = parseNamedUrl(body, { name: "壁纸名称", url: "壁纸地址" });
+    if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const [row] = await db
+      .insert(wallpapers)
+      .values({ name: parsed.name!, url: parsed.url! })
+      .returning();
+    return c.json({ id: row!.id, name: row!.name, url: row!.url, profiles: [] }, 201);
+  });
+
+  router.put("/wallpapers/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的壁纸 id" }, 400);
+    const body = await c.req
+      .json<{ name?: unknown; url?: unknown }>()
+      .catch(() => null);
+    const parsed = parseNamedUrl(body, { name: "壁纸名称", url: "壁纸地址" });
+    if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const [row] = await db
+      .update(wallpapers)
+      .set({ name: parsed.name!, url: parsed.url! })
+      .where(eq(wallpapers.id, id))
+      .returning();
+    if (!row) return c.json({ error: "壁纸不存在" }, 404);
+    return c.json({ id: row.id, name: row.name, url: row.url });
+  });
+
+  router.delete("/wallpapers/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的壁纸 id" }, 400);
+    // profiles.wallpaper_id 由外键置 null：引用方案回退为不设置
+    const [row] = await db.delete(wallpapers).where(eq(wallpapers.id, id)).returning();
+    if (!row) return c.json({ error: "壁纸不存在" }, 404);
+    return c.json({ ok: true });
+  });
+
+  /* ---------------- spider-jars ---------------- */
+
+  router.post("/spider-jars", async (c) => {
+    const body = await c.req
+      .json<{ name?: unknown; url?: unknown }>()
+      .catch(() => null);
+    const parsed = parseNamedUrl(body, { name: "Spider 名称", url: "Spider 地址" });
+    if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const [row] = await db
+      .insert(spiderJars)
+      .values({ name: parsed.name!, url: parsed.url! })
+      .returning();
+    return c.json({ id: row!.id, name: row!.name, url: row!.url, profiles: [] }, 201);
+  });
+
+  router.put("/spider-jars/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 spider id" }, 400);
+    const body = await c.req
+      .json<{ name?: unknown; url?: unknown }>()
+      .catch(() => null);
+    const parsed = parseNamedUrl(body, { name: "Spider 名称", url: "Spider 地址" });
+    if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const [row] = await db
+      .update(spiderJars)
+      .set({ name: parsed.name!, url: parsed.url! })
+      .where(eq(spiderJars.id, id))
+      .returning();
+    if (!row) return c.json({ error: "Spider 不存在" }, 404);
+    return c.json({ id: row.id, name: row.name, url: row.url });
+  });
+
+  router.delete("/spider-jars/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 spider id" }, 400);
+    // profiles.spider_id 由外键置 null：引用方案回退为不设置
+    const [row] = await db.delete(spiderJars).where(eq(spiderJars.id, id)).returning();
+    if (!row) return c.json({ error: "Spider 不存在" }, 404);
+    return c.json({ ok: true });
+  });
+
+  app.route("/api/settings-pools", router);
+}
