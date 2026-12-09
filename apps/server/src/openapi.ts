@@ -1,0 +1,2253 @@
+/**
+ * 手写的 OpenAPI 3.1 规范：描述 TVBox Hub 服务端的全部 HTTP 端点。
+ * 供 Scalar API 文档页（/docs）渲染与人工查阅。
+ *
+ * 维护约定：
+ * - 路径参数使用 OpenAPI 的 `{name}` 形式（Hono 源码中写作 `:name`）。
+ * - 字段名与 `packages/shared` 的传输类型保持一致（camelCase）。
+ * - 枚举值直接引用 shared 中的常量，避免两处漂移。
+ */
+import {
+  EXTERNAL_CHECK_STATUSES,
+  HEALTH_STATUSES,
+  PARSE_TYPES,
+  PROFILE_SLUG_PATTERN,
+  SITE_TYPES,
+} from "@tvbox-hub/shared";
+
+/** 最小 OpenAPI 文档类型：避免 TS 对超大对象做深度字面量推断 */
+export interface OpenApiDocument {
+  openapi: string;
+  info: { title: string; version: string; description?: string };
+  servers?: Array<{ url: string; description?: string }>;
+  tags?: Array<{ name: string; description?: string }>;
+  security?: Array<Record<string, string[]>>;
+  components?: Record<string, unknown>;
+  paths: Record<string, Record<string, unknown>>;
+}
+
+const errorResponse = { $ref: "#/components/schemas/Error" };
+
+export const openapiSpec: OpenApiDocument = {
+  openapi: "3.1.0",
+  info: {
+    title: "TVBox Hub API",
+    version: "1.0.0",
+    description:
+      "家庭自用的 TVBox 配置维护中枢：维护站点、直播源、解析器与多套配置方案，并输出 TVBox 客户端可直接消费的配置地址。除标注为公开的端点外，均需登录会话（Cookie）。",
+  },
+  servers: [{ url: "/", description: "同源部署" }],
+  tags: [
+    { name: "认证", description: "登录、会话查询与退出（基于 Cookie 会话）。" },
+    { name: "系统", description: "服务健康检查。" },
+    { name: "站点", description: "影视源站点的增删改查、测活与配置导入。" },
+    { name: "站点分组", description: "站点分组的维护。" },
+    { name: "直播源", description: "直播分组、频道与 TXT 导入导出。" },
+    { name: "解析器", description: "TVBox 解析器池的维护。" },
+    { name: "配置方案", description: "多套配置方案、成员集合与设置项搭配。" },
+    { name: "设置项池", description: "flags、壁纸、spider jar 三类共享设置项池。" },
+    { name: "配置版本", description: "默认方案配置快照的生成、查看与回滚。" },
+    { name: "外部配置源", description: "外部 TVBox 配置地址收藏与地址级测活。" },
+    { name: "站点测活", description: "不依赖站点 id 的批量探测。" },
+    { name: "配置输出", description: "TVBox 客户端直接消费的公开配置输出。" },
+  ],
+  security: [{ cookieAuth: [] }],
+  components: {
+    securitySchemes: {
+      cookieAuth: {
+        type: "apiKey",
+        in: "cookie",
+        name: "tvbox_hub_session",
+        description: "登录成功后由服务端写入的 HttpOnly 会话 Cookie。",
+      },
+    },
+    schemas: {
+      /* ------------------------------ 通用 ------------------------------ */
+      Error: {
+        type: "object",
+        required: ["error"],
+        properties: {
+          error: { type: "string", description: "中文错误信息" },
+        },
+        example: { error: "站点不存在" },
+      },
+      OkResponse: {
+        type: "object",
+        required: ["ok"],
+        properties: {
+          ok: { type: "boolean", description: "操作是否成功" },
+        },
+        example: { ok: true },
+      },
+
+      /* ------------------------------ 系统 ------------------------------ */
+      PingResponse: {
+        type: "object",
+        required: ["status", "serverTime"],
+        properties: {
+          status: { type: "string", enum: ["ok"], description: "固定为 ok" },
+          serverTime: { type: "string", format: "date-time", description: "服务端当前时间（ISO 8601）" },
+        },
+        example: { status: "ok", serverTime: "2026-01-01T00:00:00.000Z" },
+      },
+
+      /* ------------------------------ 站点 ------------------------------ */
+      LastCheckInfo: {
+        type: "object",
+        required: ["ok", "latencyMs", "reason", "checkedAt"],
+        properties: {
+          ok: { type: "boolean", description: "最近一次探测是否成功" },
+          latencyMs: { type: ["integer", "null"], description: "耗时（毫秒）；无记录时可为 null" },
+          reason: { type: ["string", "null"], description: "失败原因" },
+          checkedAt: { type: "string", format: "date-time", description: "探测时间（ISO 8601）" },
+        },
+      },
+      Site: {
+        type: "object",
+        required: [
+          "id",
+          "name",
+          "type",
+          "url",
+          "portalUrl",
+          "remark",
+          "groupId",
+          "healthStatus",
+          "lastCheck",
+          "createdAt",
+          "updatedAt",
+        ],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 100, description: "站点名称（1~100 字）" },
+          type: { type: "integer", enum: [...SITE_TYPES], description: "站点接入类型：0 XML / 1 CMS JSON / 3 爬虫 / 4 JSON 扩展" },
+          url: { type: "string", format: "uri", description: "采集接口地址（http(s):// 开头）" },
+          portalUrl: { type: ["string", "null"], format: "uri", description: "官网地址；null 表示未填写" },
+          remark: { type: ["string", "null"], maxLength: 500, description: "备注" },
+          groupId: { type: ["integer", "null"], minimum: 1, description: "所属分组 id；null 表示未分组" },
+          healthStatus: { type: "string", enum: [...HEALTH_STATUSES], description: "健康状态：unknown / ok / failed" },
+          lastCheck: {
+            description: "最近一次测活结果；从未测过为 null",
+            oneOf: [{ $ref: "#/components/schemas/LastCheckInfo" }, { type: "null" }],
+          },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      SiteGroup: {
+        type: "object",
+        required: ["id", "name"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "分组名称（1~50 字）" },
+          siteCount: {
+            type: "integer",
+            minimum: 0,
+            description: "该分组下的站点数；仅列表与创建响应返回",
+          },
+        },
+        example: { id: 1, name: "影视", siteCount: 3 },
+      },
+      HealthCheckRecord: {
+        type: "object",
+        required: ["id", "ok", "latencyMs", "reason", "checkedAt"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          ok: { type: "boolean", description: "本次探测是否成功" },
+          latencyMs: { type: ["integer", "null"], description: "耗时（毫秒）" },
+          reason: { type: ["string", "null"], description: "失败原因" },
+          checkedAt: { type: "string", format: "date-time", description: "探测时间（ISO 8601）" },
+        },
+      },
+
+      /* ------------------------------ 直播源 ------------------------------ */
+      LiveChannel: {
+        type: "object",
+        required: ["id", "name", "urls"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "频道名称（1~50 字）" },
+          urls: {
+            type: "array",
+            items: { type: "string", format: "uri" },
+            minItems: 1,
+            description: "多路容错播放地址（均为 http(s)://）",
+          },
+        },
+        example: { id: 1, name: "CCTV-1", urls: ["https://example.com/cctv1.m3u8"] },
+      },
+      LiveGroup: {
+        type: "object",
+        required: ["id", "name", "channels"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "分组名称" },
+          channels: { type: "array", items: { $ref: "#/components/schemas/LiveChannel" } },
+        },
+      },
+
+      /* ------------------------------ 解析器 ------------------------------ */
+      Parse: {
+        type: "object",
+        required: ["id", "name", "type", "url", "createdAt", "updatedAt"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "解析器名称（1~50 字）" },
+          type: { type: "integer", enum: [...PARSE_TYPES], description: "解析器类型：0 Url / 1 Json / 2 聚合 / 3 嗅探 / 4 Json 扩展嗅探" },
+          url: { type: "string", maxLength: 200, description: "解析地址；type 2 可为 Serial/Demo 等特殊值" },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+
+      /* ------------------------------ 配置方案 ------------------------------ */
+      Profile: {
+        type: "object",
+        required: ["id", "name", "slug", "wallpaperId", "spiderId"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "方案名称（1~50 字）" },
+          slug: {
+            type: "string",
+            pattern: PROFILE_SLUG_PATTERN.source,
+            description: "输出地址命名（1~32 位小写字母/数字/连字符）；创建后不可修改；保留字 repo/live/default",
+          },
+          wallpaperId: { type: ["integer", "null"], minimum: 1, description: "单选壁纸 id；null 表示不设置" },
+          spiderId: { type: ["integer", "null"], minimum: 1, description: "单选 spider jar id；null 表示不设置" },
+        },
+        example: { id: 2, name: "客厅方案", slug: "living-room", wallpaperId: null, spiderId: null },
+      },
+      ProfileWithFlags: {
+        type: "object",
+        required: ["id", "name", "slug", "wallpaperId", "spiderId", "flagValues"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50 },
+          slug: { type: "string", pattern: PROFILE_SLUG_PATTERN.source },
+          wallpaperId: { type: ["integer", "null"], minimum: 1 },
+          spiderId: { type: ["integer", "null"], minimum: 1 },
+          flagValues: { type: "array", items: { type: "string" }, description: "按池 id 顺序排列的已选 flags" },
+        },
+      },
+      ProfileMembers: {
+        type: "object",
+        required: ["siteIds", "channelIds", "parseIds"],
+        properties: {
+          siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id 集合" },
+          channelIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员直播频道 id 集合" },
+          parseIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员解析器 id 集合" },
+        },
+        example: { siteIds: [1, 2], channelIds: [1], parseIds: [1, 3] },
+      },
+      ProfileMembersWithFlags: {
+        type: "object",
+        required: ["siteIds", "channelIds", "parseIds", "flagValues"],
+        properties: {
+          siteIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          channelIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          parseIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          flagValues: { type: "array", items: { type: "string" }, description: "该方案已选的 flags（只读附带）" },
+        },
+      },
+      ProfilePoolOptionsResponse: {
+        type: "object",
+        required: ["flagValues", "wallpapers", "spiderJars"],
+        properties: {
+          flagValues: { type: "array", items: { type: "string" }, description: "flags 池中全部 value" },
+          wallpapers: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["id", "name", "url"],
+              properties: {
+                id: { type: "integer", minimum: 1 },
+                name: { type: "string" },
+                url: { type: "string", format: "uri" },
+              },
+            },
+          },
+          spiderJars: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["id", "name", "url"],
+              properties: {
+                id: { type: "integer", minimum: 1 },
+                name: { type: "string" },
+                url: { type: "string", format: "uri" },
+              },
+            },
+          },
+        },
+      },
+
+      /* ------------------------------ 设置项池 ------------------------------ */
+      PoolReference: {
+        type: "object",
+        required: ["id", "name"],
+        properties: {
+          id: { type: "integer", minimum: 1, description: "引用方案的 id" },
+          name: { type: "string", description: "引用方案的名称" },
+        },
+      },
+      Flag: {
+        type: "object",
+        required: ["id", "value", "profiles"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          value: { type: "string", maxLength: 50, description: "flag 值（不含空白字符，全局唯一）" },
+          profiles: {
+            type: "array",
+            items: { $ref: "#/components/schemas/PoolReference" },
+            description: "引用该 flag 的方案",
+          },
+        },
+      },
+      Wallpaper: {
+        type: "object",
+        required: ["id", "name", "url", "profiles"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "壁纸名称" },
+          url: { type: "string", format: "uri", maxLength: 500, description: "壁纸地址（http(s)://）" },
+          profiles: {
+            type: "array",
+            items: { $ref: "#/components/schemas/PoolReference" },
+            description: "引用该壁纸的方案",
+          },
+        },
+      },
+      SpiderJar: {
+        type: "object",
+        required: ["id", "name", "url", "profiles"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "Spider 名称" },
+          url: { type: "string", format: "uri", maxLength: 500, description: "Spider jar 地址（http(s)://）" },
+          profiles: {
+            type: "array",
+            items: { $ref: "#/components/schemas/PoolReference" },
+            description: "引用该 spider jar 的方案",
+          },
+        },
+      },
+      SettingsPoolsResponse: {
+        type: "object",
+        required: ["flags", "wallpapers", "spiderJars"],
+        properties: {
+          flags: { type: "array", items: { $ref: "#/components/schemas/Flag" } },
+          wallpapers: { type: "array", items: { $ref: "#/components/schemas/Wallpaper" } },
+          spiderJars: { type: "array", items: { $ref: "#/components/schemas/SpiderJar" } },
+        },
+      },
+
+      /* ------------------------------ 配置版本 ------------------------------ */
+      ConfigVersionSummary: {
+        type: "object",
+        required: ["id", "createdAt", "siteCount"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          createdAt: { type: "string", format: "date-time", description: "快照创建时间（ISO 8601）" },
+          siteCount: { type: "integer", minimum: 0, description: "快照中默认方案的成员站点数" },
+        },
+      },
+      ConfigVersionDetail: {
+        type: "object",
+        required: ["id", "createdAt", "siteCount", "config"],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          createdAt: { type: "string", format: "date-time" },
+          siteCount: { type: "integer", minimum: 0 },
+          config: { $ref: "#/components/schemas/TvboxRepoConfig" },
+        },
+      },
+
+      /* ------------------------------ 外部配置源 ------------------------------ */
+      ExternalConfig: {
+        type: "object",
+        required: [
+          "id",
+          "name",
+          "url",
+          "remark",
+          "lastCheckStatus",
+          "lastCheckSiteCount",
+          "lastCheckReason",
+          "lastCheckedAt",
+          "createdAt",
+          "updatedAt",
+        ],
+        properties: {
+          id: { type: "integer", minimum: 1 },
+          name: { type: "string", maxLength: 50, description: "名称（1~50 字）" },
+          url: { type: "string", format: "uri", maxLength: 500, description: "TVBox 配置地址（http(s)://）" },
+          remark: { type: ["string", "null"], maxLength: 200, description: "备注" },
+          lastCheckStatus: {
+            type: "string",
+            enum: [...EXTERNAL_CHECK_STATUSES],
+            description: "最近一次地址级测活状态：unknown / ok / fail",
+          },
+          lastCheckSiteCount: {
+            type: ["integer", "null"],
+            minimum: 0,
+            description: "成功时解析出的站点数；失败或未测为 null",
+          },
+          lastCheckReason: { type: ["string", "null"], description: "失败原因摘要（截断至 200 字）" },
+          lastCheckedAt: { type: ["string", "null"], format: "date-time", description: "最近一次测活时间；从未测活为 null" },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+
+      /* ------------------------------ TVBox 单仓配置 ------------------------------ */
+      TvboxSite: {
+        type: "object",
+        required: ["key", "name", "type", "api"],
+        properties: {
+          key: { type: "string", description: "由站点 id 生成，形如 hub_1" },
+          name: { type: "string" },
+          type: { type: "integer", enum: [...SITE_TYPES] },
+          api: { type: "string", description: "采集接口地址" },
+          searchable: { type: "integer", enum: [0, 1] },
+          quickSearch: { type: "integer", enum: [0, 1] },
+          filterable: { type: "integer", enum: [0, 1] },
+          ext: { type: "string" },
+        },
+      },
+      TvboxLive: {
+        type: "object",
+        required: ["name", "type", "url"],
+        properties: {
+          name: { type: "string" },
+          type: { type: "integer" },
+          url: { type: "string" },
+          epg: { type: "string" },
+        },
+      },
+      TvboxParse: {
+        type: "object",
+        required: ["name", "type", "url"],
+        properties: {
+          name: { type: "string" },
+          type: { type: "integer", enum: [...PARSE_TYPES] },
+          url: { type: "string" },
+        },
+      },
+      TvboxRepoConfig: {
+        type: "object",
+        required: ["spider", "sites", "lives", "parses", "rules", "flags"],
+        properties: {
+          spider: { type: "string", description: "spider jar 地址；未设置时为空字符串" },
+          wallpaper: { type: "string", description: "壁纸地址；未设置时不输出该字段" },
+          sites: { type: "array", items: { $ref: "#/components/schemas/TvboxSite" } },
+          lives: { type: "array", items: { $ref: "#/components/schemas/TvboxLive" } },
+          parses: { type: "array", items: { $ref: "#/components/schemas/TvboxParse" } },
+          rules: { type: "array", items: {}, description: "保留字段，当前恒为空数组" },
+          flags: { type: "array", items: { type: "string" }, description: "方案搭配的 flags" },
+        },
+      },
+
+      /* ------------------------------ 请求体 ------------------------------ */
+      LoginRequest: {
+        type: "object",
+        required: ["username", "password"],
+        properties: {
+          username: { type: "string", description: "管理员用户名" },
+          password: { type: "string", format: "password", description: "管理员密码" },
+        },
+        example: { username: "admin", password: "your-password" },
+      },
+      SiteInput: {
+        type: "object",
+        required: ["name", "type", "url"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 100, description: "站点名称" },
+          type: { type: "integer", enum: [...SITE_TYPES], description: "站点接入类型" },
+          url: { type: "string", format: "uri", description: "采集接口地址（http(s):// 开头）" },
+          portalUrl: { type: ["string", "null"], format: "uri", description: "官网地址；可省略或传 null" },
+          remark: { type: ["string", "null"], maxLength: 500, description: "备注；可省略或传 null" },
+          groupId: { type: ["integer", "null"], minimum: 1, description: "所属分组 id；null 表示未分组" },
+        },
+        example: {
+          name: "示例站点",
+          type: 1,
+          url: "https://example.com/api.php/provide/vod/",
+          portalUrl: "https://example.com",
+          remark: "自建 CMS",
+          groupId: null,
+        },
+      },
+      SiteUpdateInput: {
+        type: "object",
+        description: "部分更新：仅提供的字段生效（至少提供一个字段）",
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 100 },
+          type: { type: "integer", enum: [...SITE_TYPES] },
+          url: { type: "string", format: "uri" },
+          portalUrl: { type: ["string", "null"], format: "uri" },
+          remark: { type: ["string", "null"], maxLength: 500 },
+          groupId: { type: ["integer", "null"], minimum: 1 },
+        },
+        example: { name: "改名后的站点", groupId: 2 },
+      },
+      SiteGroupInput: {
+        type: "object",
+        required: ["name"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50, description: "分组名称（不可与现有分组重名）" },
+        },
+        example: { name: "影视" },
+      },
+      SiteImportPreviewRequest: {
+        type: "object",
+        required: ["url"],
+        properties: {
+          url: { type: "string", format: "uri", description: "远程 TVBox 配置地址（http(s):// 开头）" },
+        },
+        example: { url: "https://example.com/tvbox.json" },
+      },
+      SiteImportPreviewResponse: {
+        type: "object",
+        required: ["sites", "lives", "parses", "warnings", "via"],
+        properties: {
+          sites: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["name", "type", "api", "existing"],
+              properties: {
+                name: { type: "string" },
+                type: { type: "integer", enum: [...SITE_TYPES] },
+                api: { type: "string", description: "接口地址（导入时仍用 api 字段）" },
+                ext: { type: "string" },
+                existing: { type: "boolean", description: "库内是否已存在同地址站点" },
+              },
+            },
+          },
+          lives: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["name", "url", "groupExists"],
+              properties: {
+                name: { type: "string", description: "直播源名称（导入时作为分组名）" },
+                url: { type: "string", format: "uri", description: "直播源地址" },
+                groupExists: { type: "boolean", description: "同名直播分组是否已存在（导入将并入）" },
+              },
+            },
+          },
+          parses: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["name", "type", "url", "existing"],
+              properties: {
+                name: { type: "string" },
+                type: { type: "integer", enum: [...PARSE_TYPES] },
+                url: { type: "string" },
+                existing: { type: "boolean", description: "库内是否已存在同地址解析器" },
+              },
+            },
+          },
+          warnings: { type: "array", items: { type: "string" }, description: "被跳过的条目及原因" },
+          via: { type: "string", description: "实际抓取来源标签（直连或镜像名）" },
+        },
+      },
+      SiteImportRequest: {
+        type: "object",
+        description: "至少选择一条站点/直播/解析器条目；各数组内条目可带 overwrite 覆盖同名地址",
+        properties: {
+          sites: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["name", "type", "api"],
+              properties: {
+                name: { type: "string" },
+                type: { type: "integer", enum: [...SITE_TYPES] },
+                api: { type: "string", description: "接口地址（匹配键）" },
+                ext: { type: "string" },
+                overwrite: { type: "boolean", description: "地址已存在时是否覆盖更新名称与类型" },
+              },
+            },
+          },
+          lives: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["name", "url"],
+              properties: {
+                name: { type: "string", maxLength: 50, description: "直播分组名（同名分组复用）" },
+                url: { type: "string", maxLength: 500, description: "直播源地址" },
+              },
+            },
+          },
+          parses: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["name", "type", "url"],
+              properties: {
+                name: { type: "string" },
+                type: { type: "integer", enum: [...PARSE_TYPES] },
+                url: { type: "string", maxLength: 500 },
+                overwrite: { type: "boolean", description: "地址已存在时是否覆盖更新名称与类型" },
+              },
+            },
+          },
+        },
+        example: {
+          sites: [
+            {
+              name: "示例站点",
+              type: 1,
+              api: "https://example.com/api.php/provide/vod/",
+              overwrite: false,
+            },
+          ],
+          lives: [{ name: "直播", url: "https://example.com/live.txt" }],
+          parses: [{ name: "示例解析", type: 0, url: "https://example.com/parse?url=" }],
+        },
+      },
+      SiteCheckResultItem: {
+        type: "object",
+        required: ["siteId", "name", "ok", "latencyMs", "reason"],
+        properties: {
+          siteId: { type: "integer", minimum: 1 },
+          name: { type: "string" },
+          ok: { type: "boolean", description: "探测是否成功；type 3 爬虫源为 false 并附原因" },
+          latencyMs: { type: "integer", minimum: 0, description: "耗时（毫秒）" },
+          reason: { type: ["string", "null"], description: "失败原因" },
+        },
+      },
+      SiteCheckAllResponse: {
+        type: "object",
+        required: ["checked", "results"],
+        properties: {
+          checked: { type: "integer", minimum: 0, description: "本次探测的站点总数" },
+          results: { type: "array", items: { $ref: "#/components/schemas/SiteCheckResultItem" } },
+        },
+      },
+      LiveGroupInput: {
+        type: "object",
+        required: ["name"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50, description: "分组名称" },
+        },
+        example: { name: "央视" },
+      },
+      LiveChannelInput: {
+        type: "object",
+        required: ["name", "urls"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50, description: "频道名称" },
+          urls: {
+            type: "array",
+            minItems: 1,
+            items: { type: "string", format: "uri" },
+            description: "至少一个 http(s) 播放地址",
+          },
+        },
+        example: { name: "CCTV-1", urls: ["https://example.com/cctv1.m3u8"] },
+      },
+      LiveChannelUpdateInput: {
+        type: "object",
+        description: "部分更新：可只改名称或只改地址",
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          urls: { type: "array", minItems: 1, items: { type: "string", format: "uri" } },
+        },
+        example: { urls: ["https://example.com/cctv1-hd.m3u8"] },
+      },
+      LiveTxtImportRequest: {
+        type: "object",
+        required: ["text"],
+        properties: {
+          text: {
+            type: "string",
+            description: "直播源 TXT 内容（分组行形如「分组名,#genre#」，频道行形如「频道名,url1#url2」）",
+          },
+        },
+        example: { text: "央视,#genre#\nCCTV-1,https://example.com/cctv1.m3u8" },
+      },
+      ParseInput: {
+        type: "object",
+        required: ["name", "type", "url"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          type: { type: "integer", enum: [...PARSE_TYPES] },
+          url: { type: "string", minLength: 1, maxLength: 200, description: "解析地址（type 2 可为特殊值）" },
+        },
+        example: { name: "示例解析", type: 0, url: "https://example.com/parse?url=" },
+      },
+      ParseUpdateInput: {
+        type: "object",
+        description: "部分更新：仅提供的字段生效",
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          type: { type: "integer", enum: [...PARSE_TYPES] },
+          url: { type: "string", minLength: 1, maxLength: 200 },
+        },
+        example: { name: "改名后的解析" },
+      },
+      ProfileCreateInput: {
+        type: "object",
+        required: ["name", "slug"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          slug: {
+            type: "string",
+            pattern: PROFILE_SLUG_PATTERN.source,
+            description: "1~32 位小写字母/数字/连字符；不可使用保留字 repo/live/default",
+          },
+        },
+        example: { name: "客厅方案", slug: "living-room" },
+      },
+      ProfileUpdateInput: {
+        type: "object",
+        description:
+          "部分更新：name / flags 多选 / wallpaper 与 spider 单选；slug 不可修改。flagValues 为整体替换，且必须是池中已存在的 value",
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          slug: { type: "string", description: "仅供回显校验：与当前 slug 不同会被拒绝" },
+          flagValues: { type: "array", items: { type: "string" }, description: "按 flags 池 value 多选（整体替换）" },
+          wallpaperId: { type: ["integer", "null"], minimum: 1, description: "壁纸 id；null 取消设置" },
+          spiderId: { type: ["integer", "null"], minimum: 1, description: "spider jar id；null 取消设置" },
+        },
+        example: { name: "客厅方案（改）", flagValues: ["youku", "qq"], wallpaperId: 1 },
+      },
+      ProfileMembersInput: {
+        type: "object",
+        description: "成员集合整体替换（set-replace）；省略的集合按空数组处理",
+        properties: {
+          siteIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          channelIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          parseIds: { type: "array", items: { type: "integer", minimum: 1 } },
+        },
+        example: { siteIds: [1, 2], channelIds: [1], parseIds: [1] },
+      },
+      FlagInput: {
+        type: "object",
+        required: ["value"],
+        properties: {
+          value: { type: "string", minLength: 1, maxLength: 50, description: "flag 值（不能含空白字符，全局唯一）" },
+        },
+        example: { value: "m3u8" },
+      },
+      WallpaperInput: {
+        type: "object",
+        required: ["name", "url"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          url: { type: "string", format: "uri", maxLength: 500, description: "http(s):// 开头的壁纸地址" },
+        },
+        example: { name: "深色壁纸", url: "https://example.com/wallpaper.jpg" },
+      },
+      SpiderJarInput: {
+        type: "object",
+        required: ["name", "url"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          url: { type: "string", format: "uri", maxLength: 500, description: "http(s):// 开头的 spider jar 地址" },
+        },
+        example: { name: "官方 spider", url: "https://example.com/spider.jar" },
+      },
+      ExternalConfigInput: {
+        type: "object",
+        required: ["name", "url"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          url: { type: "string", format: "uri", maxLength: 500, description: "http(s):// 开头的配置地址" },
+          remark: { type: ["string", "null"], maxLength: 200 },
+        },
+        example: { name: "社区配置", url: "https://example.com/tvbox.json", remark: "收藏备用" },
+      },
+      ExternalConfigUpdateInput: {
+        type: "object",
+        description: "部分更新：仅提供的字段生效（至少提供一个字段）",
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50 },
+          url: { type: "string", format: "uri", maxLength: 500 },
+          remark: { type: ["string", "null"], maxLength: 200 },
+        },
+        example: { remark: "已过期" },
+      },
+      ExternalConfigCheckResult: {
+        type: "object",
+        required: ["ok", "siteCount", "reason"],
+        properties: {
+          ok: { type: "boolean", description: "地址是否可达且可解析" },
+          siteCount: { type: ["integer", "null"], minimum: 0, description: "成功时解析出的站点数" },
+          reason: { type: ["string", "null"], description: "失败原因摘要" },
+          via: { type: "string", description: "成功时的抓取来源标签（直连或镜像名）" },
+        },
+        example: { ok: true, siteCount: 12, reason: null, via: "直连" },
+      },
+      BatchSiteCheckRequest: {
+        type: "object",
+        required: ["checks"],
+        properties: {
+          checks: {
+            type: "array",
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              type: "object",
+              required: ["type", "api"],
+              properties: {
+                type: { type: "integer", enum: [...SITE_TYPES] },
+                api: { type: "string", minLength: 1, maxLength: 500, description: "接口地址（单条最多 500 字）" },
+              },
+            },
+            description: "单次最多 100 条",
+          },
+        },
+        example: {
+          checks: [
+            { type: 1, api: "https://example.com/api.php/provide/vod/" },
+            { type: 0, api: "https://example.com/api.php/provide/vod/?ac=list" },
+          ],
+        },
+      },
+      BatchSiteCheckResponseItem: {
+        type: "object",
+        required: ["type", "api", "ok", "latencyMs", "reason"],
+        properties: {
+          type: { type: "integer", enum: [...SITE_TYPES] },
+          api: { type: "string" },
+          ok: { type: "boolean" },
+          latencyMs: { type: "integer", minimum: 0 },
+          reason: { type: ["string", "null"] },
+        },
+      },
+      BatchSiteCheckResponse: {
+        type: "object",
+        required: ["results"],
+        properties: {
+          results: {
+            type: "array",
+            items: { $ref: "#/components/schemas/BatchSiteCheckResponseItem" },
+            description: "与请求 checks 顺序一致",
+          },
+        },
+      },
+      LiveTxtImportResponse: {
+        type: "object",
+        required: ["groupsCreated", "channelsCreated", "urlsMerged", "warnings"],
+        properties: {
+          groupsCreated: { type: "integer", minimum: 0, description: "新建的直播分组数" },
+          channelsCreated: { type: "integer", minimum: 0, description: "新建的频道数" },
+          urlsMerged: { type: "integer", minimum: 0, description: "合并进已有频道的地址数" },
+          warnings: { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+  },
+  paths: {
+    /* ============================== 系统 ============================== */
+    "/api/ping": {
+      get: {
+        tags: ["系统"],
+        operationId: "ping",
+        summary: "健康检查",
+        description: "公开端点：判断服务端是否可达，返回服务状态与当前时间。",
+        security: [],
+        responses: {
+          "200": {
+            description: "服务正常",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/PingResponse" } },
+            },
+          },
+        },
+      },
+    },
+
+    /* ============================== 认证 ============================== */
+    "/api/auth/login": {
+      post: {
+        tags: ["认证"],
+        operationId: "login",
+        summary: "管理员登录",
+        description:
+          "公开端点：校验管理员用户名与密码，成功后写入 HttpOnly 会话 Cookie（tvbox_hub_session）。服务端未配置管理员账号时返回 503。",
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LoginRequest" },
+              example: { username: "admin", password: "your-password" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "登录成功，会话 Cookie 已写入" },
+          "400": { description: "缺少用户名或密码", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "用户名或密码错误", content: { "application/json": { schema: errorResponse } } },
+          "503": { description: "管理员账号未配置", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/auth/me": {
+      get: {
+        tags: ["认证"],
+        operationId: "getCurrentUser",
+        summary: "查询当前会话",
+        description: "公开端点：返回当前会话的用户名；未登录或会话过期返回 401。",
+        security: [],
+        responses: {
+          "200": {
+            description: "当前登录用户",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["username"],
+                  properties: { username: { type: "string" } },
+                },
+                example: { username: "admin" },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/auth/logout": {
+      post: {
+        tags: ["认证"],
+        operationId: "logout",
+        summary: "退出登录",
+        description: "公开端点：清除会话 Cookie（置空并立即过期）。",
+        security: [],
+        responses: {
+          "200": { description: "已退出登录" },
+        },
+      },
+    },
+
+    /* ============================== 站点 ============================== */
+    "/api/sites": {
+      get: {
+        tags: ["站点"],
+        operationId: "listSites",
+        summary: "站点列表",
+        description: "按筛选条件与排序返回站点，并附带每个站点最近一次测活结果（lastCheck，无记录为 null）。",
+        parameters: [
+          { name: "search", in: "query", required: false, schema: { type: "string" }, description: "按站点名称模糊搜索" },
+          {
+            name: "type",
+            in: "query",
+            required: false,
+            schema: { type: "integer", enum: [...SITE_TYPES] },
+            description: "按站点接入类型筛选：0 XML / 1 CMS JSON / 3 爬虫 / 4 JSON 扩展",
+          },
+          {
+            name: "groupId",
+            in: "query",
+            required: false,
+            schema: { type: "integer", minimum: 1 },
+            description: "按站点分组 id 筛选",
+          },
+          {
+            name: "health",
+            in: "query",
+            required: false,
+            schema: { type: "string", enum: [...HEALTH_STATUSES] },
+            description: "按健康状态筛选：unknown / ok / failed",
+          },
+          {
+            name: "sort",
+            in: "query",
+            required: false,
+            schema: { type: "string", enum: ["name", "type", "healthStatus", "createdAt", "updatedAt"], default: "createdAt" },
+            description: "排序字段，默认 createdAt",
+          },
+          {
+            name: "order",
+            in: "query",
+            required: false,
+            schema: { type: "string", enum: ["asc", "desc"], default: "desc" },
+            description: "排序方向，默认 desc",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "站点列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/Site" } } },
+                },
+              },
+            },
+          },
+          "400": { description: "筛选或排序参数非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["站点"],
+        operationId: "createSite",
+        summary: "新建站点",
+        description: "创建站点并返回完整实体。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SiteInput" },
+              example: {
+                name: "示例站点",
+                type: 1,
+                url: "https://example.com/api.php/provide/vod/",
+                portalUrl: "https://example.com",
+                remark: "自建 CMS",
+                groupId: null,
+              },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "请求体校验失败", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/{id}": {
+      put: {
+        tags: ["站点"],
+        operationId: "updateSite",
+        summary: "更新站点",
+        description: "部分更新站点字段；未提供的字段保持不变，至少提供一个字段。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SiteUpdateInput" },
+              example: { name: "改名后的站点", groupId: 2 },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功，返回更新后的站点" },
+          "400": { description: "id 或请求体非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["站点"],
+        operationId: "deleteSite",
+        summary: "删除站点",
+        description: "删除站点（其测活记录随外键级联清理）。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "站点 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/{id}/check": {
+      post: {
+        tags: ["站点"],
+        operationId: "checkSite",
+        summary: "单站点测活",
+        description: "立即探测指定站点，写入测活记录并更新健康状态。type 3 爬虫源无法直接探测，返回 ok=false 并附原因。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
+        ],
+        responses: {
+          "200": { description: "探测完成，返回本次结果（siteId、name、ok、latencyMs、reason）" },
+          "400": { description: "站点 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/check-all": {
+      post: {
+        tags: ["站点"],
+        operationId: "checkAllSites",
+        summary: "全部站点测活",
+        description: "并行探测全部站点，逐条写入测活记录并更新健康状态；返回探测总数与逐条结果。",
+        responses: {
+          "200": {
+            description: "全部站点探测完成",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/SiteCheckAllResponse" } },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/{id}/health-records": {
+      get: {
+        tags: ["站点"],
+        operationId: "listSiteHealthRecords",
+        summary: "站点测活历史",
+        description: "按探测时间倒序返回指定站点最近 50 条测活记录。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
+        ],
+        responses: {
+          "200": {
+            description: "测活记录列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/HealthCheckRecord" } } },
+                },
+              },
+            },
+          },
+          "400": { description: "站点 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/import/preview": {
+      post: {
+        tags: ["站点"],
+        operationId: "previewSiteImport",
+        summary: "预览远程配置导入",
+        description:
+          "抓取远程 TVBox 配置并解析出站点/直播/解析器条目，不落库。站点与解析器带 existing 标记，直播条目带 groupExists 标记。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SiteImportPreviewRequest" },
+              example: { url: "https://example.com/tvbox.json" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "解析结果",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/SiteImportPreviewResponse" } },
+            },
+          },
+          "400": { description: "缺少合法的配置地址", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "422": { description: "响应不是可解析的 TVBox 配置", content: { "application/json": { schema: errorResponse } } },
+          "502": { description: "抓取远程配置失败", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/import": {
+      post: {
+        tags: ["站点"],
+        operationId: "importSiteEntries",
+        summary: "执行配置导入",
+        description:
+          "按选中条目创建站点/直播频道/解析器。站点地址已存在时需显式 overwrite 才覆盖更新；直播按组名复用分组；导入的站点会自动测活（type 3 保持 unknown）。返回各类导入统计与被跳过的条目。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SiteImportRequest" },
+              example: {
+                sites: [
+                  {
+                    name: "示例站点",
+                    type: 1,
+                    api: "https://example.com/api.php/provide/vod/",
+                    overwrite: false,
+                  },
+                ],
+                lives: [{ name: "直播", url: "https://example.com/live.txt" }],
+                parses: [{ name: "示例解析", type: 0, url: "https://example.com/parse?url=" }],
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "导入完成，返回 imported / updated / livesImported / parsesImported / parsesUpdated / skipped / checkResults",
+          },
+          "400": { description: "未提供任何条目或请求体非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 站点分组 ============================== */
+    "/api/site-groups": {
+      get: {
+        tags: ["站点分组"],
+        operationId: "listSiteGroups",
+        summary: "站点分组列表",
+        description: "返回全部分组，并附每组下的站点数。",
+        responses: {
+          "200": {
+            description: "分组列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/SiteGroup" } } },
+                },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["站点分组"],
+        operationId: "createSiteGroup",
+        summary: "新建站点分组",
+        description: "创建分组；名称不可为空、最长 50 字，且不可与现有分组重名。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SiteGroupInput" },
+              example: { name: "影视" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "名称非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "同名分组已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/site-groups/{id}": {
+      put: {
+        tags: ["站点分组"],
+        operationId: "updateSiteGroup",
+        summary: "更新站点分组",
+        description: "重命名分组；名称不可与其它分组重名。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SiteGroupInput" },
+              example: { name: "影视" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id 或名称非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "同名分组已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["站点分组"],
+        operationId: "deleteSiteGroup",
+        summary: "删除站点分组",
+        description: "删除分组；组内站点不删除，其 groupId 由外键置空（回到未分组）。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "分组 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 配置版本 ============================== */
+    "/api/config-versions/generate": {
+      post: {
+        tags: ["配置版本"],
+        operationId: "generateConfigVersion",
+        summary: "生成配置版本",
+        description:
+          "把默认方案当前的成员站点集合与生成的配置存为快照。仅保留最近 10 个版本，最旧的自动挤出。",
+        responses: {
+          "200": { description: "生成成功，返回 id、createdAt、siteCount" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/config-versions": {
+      get: {
+        tags: ["配置版本"],
+        operationId: "listConfigVersions",
+        summary: "配置版本列表",
+        description: "倒序返回最近的配置版本元信息（最多 10 个）。",
+        responses: {
+          "200": {
+            description: "版本列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: {
+                    items: { type: "array", items: { $ref: "#/components/schemas/ConfigVersionSummary" } },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/config-versions/{id}": {
+      get: {
+        tags: ["配置版本"],
+        operationId: "getConfigVersion",
+        summary: "配置版本详情",
+        description: "返回单个版本的元信息与完整配置 JSON 存档。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "版本 id" },
+        ],
+        responses: {
+          "200": {
+            description: "版本详情",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ConfigVersionDetail" } },
+            },
+          },
+          "400": { description: "版本 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "版本不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/config-versions/{id}/rollback": {
+      post: {
+        tags: ["配置版本"],
+        operationId: "rollbackConfigVersion",
+        summary: "回滚配置版本",
+        description:
+          "先把当前默认方案状态自动存为新快照（可撤销回滚），再把成员站点集合恢复到目标版本。已删除的站点无法恢复，仅在 missingIds 中提示。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "目标版本 id" },
+        ],
+        responses: {
+          "200": {
+            description: "回滚完成，返回 autoSnapshotId、enabled、disabled、missingIds",
+          },
+          "400": { description: "版本 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "版本不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 直播源 ============================== */
+    "/api/lives": {
+      get: {
+        tags: ["直播源"],
+        operationId: "listLiveGroups",
+        summary: "直播分组列表",
+        description: "返回全部分组及其嵌套频道（频道按 id 升序）。",
+        responses: {
+          "200": {
+            description: "直播分组列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/LiveGroup" } } },
+                },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["直播源"],
+        operationId: "createLiveGroup",
+        summary: "新建直播分组",
+        description: "创建空分组；名称不可为空、最长 50 字，且不可重名。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveGroupInput" },
+              example: { name: "央视" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "名称非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "同名分组已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/{id}": {
+      put: {
+        tags: ["直播源"],
+        operationId: "updateLiveGroup",
+        summary: "重命名直播分组",
+        description: "更新分组名称。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveGroupInput" },
+              example: { name: "央视" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id 或名称非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["直播源"],
+        operationId: "deleteLiveGroup",
+        summary: "删除直播分组",
+        description: "删除分组，组内频道随外键级联删除。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "分组 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/{id}/channels": {
+      post: {
+        tags: ["直播源"],
+        operationId: "createLiveChannel",
+        summary: "新建直播频道",
+        description: "在指定分组下新建频道；至少需要一个合法的 http(s) 播放地址。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveChannelInput" },
+              example: { name: "CCTV-1", urls: ["https://example.com/cctv1.m3u8"] },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "名称或地址非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/channels/{id}": {
+      put: {
+        tags: ["直播源"],
+        operationId: "updateLiveChannel",
+        summary: "更新直播频道",
+        description: "部分更新频道名称或播放地址；提供 urls 时至少保留一个合法地址。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "频道 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveChannelUpdateInput" },
+              example: { urls: ["https://example.com/cctv1-hd.m3u8"] },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id、名称或地址非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "频道不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["直播源"],
+        operationId: "deleteLiveChannel",
+        summary: "删除直播频道",
+        description: "删除指定频道。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "频道 id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "频道 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "频道不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/import-txt": {
+      post: {
+        tags: ["直播源"],
+        operationId: "importLiveTxt",
+        summary: "导入直播源 TXT",
+        description: "解析 TXT 并入库：同名分组归并，同频道地址合并去重，返回各类统计与解析告警。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveTxtImportRequest" },
+              example: { text: "央视,#genre#\nCCTV-1,https://example.com/cctv1.m3u8" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "导入完成",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/LiveTxtImportResponse" } },
+            },
+          },
+          "400": { description: "TXT 内容为空", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "422": { description: "未解析出任何分组", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/export-txt": {
+      get: {
+        tags: ["直播源"],
+        operationId: "exportLiveTxt",
+        summary: "导出直播源 TXT",
+        description: "导出全部直播分组与频道为 TXT（备份/分享用，与方案成员无关）。",
+        responses: {
+          "200": {
+            description: "TXT 文本",
+            content: {
+              "text/plain": {
+                schema: { type: "string" },
+                example: "央视,#genre#\nCCTV-1,https://example.com/cctv1.m3u8\n",
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 解析器 ============================== */
+    "/api/parses": {
+      get: {
+        tags: ["解析器"],
+        operationId: "listParses",
+        summary: "解析器列表",
+        description: "按 id 升序返回全部解析器（与配置输出顺序一致）。",
+        responses: {
+          "200": {
+            description: "解析器列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/Parse" } } },
+                },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["解析器"],
+        operationId: "createParse",
+        summary: "新建解析器",
+        description: "名称最长 50 字，类型必须是 0/1/2/3/4，地址最长 200 字。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ParseInput" },
+              example: { name: "示例解析", type: 0, url: "https://example.com/parse?url=" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "请求体校验失败", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/parses/{id}": {
+      put: {
+        tags: ["解析器"],
+        operationId: "updateParse",
+        summary: "更新解析器",
+        description: "部分更新解析器名称、类型或地址。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "解析器 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ParseUpdateInput" },
+              example: { name: "改名后的解析" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id 或请求体非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "解析器不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["解析器"],
+        operationId: "deleteParse",
+        summary: "删除解析器",
+        description: "删除指定解析器。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "解析器 id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "解析器 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "解析器不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 配置方案 ============================== */
+    "/api/profiles/pool-options": {
+      get: {
+        tags: ["配置方案"],
+        operationId: "getProfilePoolOptions",
+        summary: "方案搭配选项",
+        description: "只读返回 flags 池的 value 集合，以及壁纸、spider jar 池的 id/name/url，供方案编辑器搭配区使用。",
+        responses: {
+          "200": {
+            description: "可选设置项",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ProfilePoolOptionsResponse" } },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/profiles": {
+      get: {
+        tags: ["配置方案"],
+        operationId: "listProfiles",
+        summary: "方案列表",
+        description: "按创建序返回全部方案（默认方案在最前）。",
+        responses: {
+          "200": {
+            description: "方案列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/Profile" } } },
+                },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["配置方案"],
+        operationId: "createProfile",
+        summary: "新建方案",
+        description: "名称最长 50 字；slug 必须符合 1~32 位小写字母/数字/连字符且不可使用保留字，重复时返回 409。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ProfileCreateInput" },
+              example: { name: "客厅方案", slug: "living-room" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "名称或 slug 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "slug 已被使用", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/profiles/{key}": {
+      put: {
+        tags: ["配置方案"],
+        operationId: "updateProfile",
+        summary: "更新方案",
+        description:
+          "按 id 或 slug 寻址（纯数字优先按 id）。可改名、整体替换 flags 多选、单选/取消壁纸与 spider jar；slug 创建后不可修改。",
+        parameters: [
+          {
+            name: "key",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+            description: "方案 id 或 slug（默认方案可传 default）",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ProfileUpdateInput" },
+              example: { name: "客厅方案（改）", flagValues: ["youku", "qq"], wallpaperId: 1 },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功，返回方案字段与 flagValues" },
+          "400": { description: "请求体非法或尝试修改 slug", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "方案不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["配置方案"],
+        operationId: "deleteProfile",
+        summary: "删除方案",
+        description: "按 id 或 slug 寻址删除方案；默认方案（slug=default）不可删除，成员关系随方案级联清理。",
+        parameters: [
+          {
+            name: "key",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+            description: "方案 id 或 slug（默认方案可传 default）",
+          },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "尝试删除默认方案", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "方案不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/profiles/{key}/members": {
+      get: {
+        tags: ["配置方案"],
+        operationId: "getProfileMembers",
+        summary: "读取方案成员",
+        description: "按 id 或 slug 寻址，返回成员站点/频道/解析器 id 集合，并附带该方案已选的 flags。",
+        parameters: [
+          {
+            name: "key",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+            description: "方案 id 或 slug（默认方案可传 default）",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "成员集合与 flags",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ProfileMembersWithFlags" } },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "方案不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      put: {
+        tags: ["配置方案"],
+        operationId: "replaceProfileMembers",
+        summary: "整体替换方案成员",
+        description: "按 set-replace 语义整体替换站点/频道/解析器成员集合；省略的集合按空数组处理。flags 不在此维护。",
+        parameters: [
+          {
+            name: "key",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+            description: "方案 id 或 slug（默认方案可传 default）",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ProfileMembersInput" },
+              example: { siteIds: [1, 2], channelIds: [1], parseIds: [1] },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "替换成功，返回最新成员集合与 flags" },
+          "400": { description: "成员集合不是正整数 id 数组", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "方案不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 设置项池 ============================== */
+    "/api/settings-pools": {
+      get: {
+        tags: ["设置项池"],
+        operationId: "getSettingsPools",
+        summary: "设置项池总览",
+        description: "一次返回 flags、壁纸、spider jar 三个池的全部条目，并附各自的引用方案（删除前提示用）。",
+        responses: {
+          "200": {
+            description: "三类设置项池",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/SettingsPoolsResponse" } },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/settings-pools/flags": {
+      post: {
+        tags: ["设置项池"],
+        operationId: "createFlag",
+        summary: "新增 flag",
+        description: "flag 值不能为空、最长 50 字、不能含空白字符，且全局唯一。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/FlagInput" },
+              example: { value: "m3u8" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "flag 值非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "flag 已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/settings-pools/flags/{id}": {
+      put: {
+        tags: ["设置项池"],
+        operationId: "updateFlag",
+        summary: "更新 flag",
+        description: "修改 flag 值；与其它条目重复时返回 409。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "flag id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/FlagInput" },
+              example: { value: "m3u8" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id 或 flag 值非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "flag 不存在", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "flag 已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["设置项池"],
+        operationId: "deleteFlag",
+        summary: "删除 flag",
+        description: "删除 flag；引用该 flag 的方案随外键级联，不再包含该值。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "flag id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "flag id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "flag 不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/settings-pools/wallpapers": {
+      post: {
+        tags: ["设置项池"],
+        operationId: "createWallpaper",
+        summary: "新增壁纸",
+        description: "名称最长 50 字，地址必须是 http(s):// 绝对地址且最长 500 字。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/WallpaperInput" },
+              example: { name: "深色壁纸", url: "https://example.com/wallpaper.jpg" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "名称或地址非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/settings-pools/wallpapers/{id}": {
+      put: {
+        tags: ["设置项池"],
+        operationId: "updateWallpaper",
+        summary: "更新壁纸",
+        description: "名称与地址均为必填（整体更新）。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "壁纸 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/WallpaperInput" },
+              example: { name: "深色壁纸", url: "https://example.com/wallpaper.jpg" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id、名称或地址非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "壁纸不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["设置项池"],
+        operationId: "deleteWallpaper",
+        summary: "删除壁纸",
+        description: "删除壁纸；引用它的方案 wallpaperId 由外键置 null。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "壁纸 id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "壁纸 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "壁纸不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/settings-pools/spider-jars": {
+      post: {
+        tags: ["设置项池"],
+        operationId: "createSpiderJar",
+        summary: "新增 spider jar",
+        description: "名称最长 50 字，地址必须是 http(s):// 绝对地址且最长 500 字。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SpiderJarInput" },
+              example: { name: "官方 spider", url: "https://example.com/spider.jar" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "名称或地址非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/settings-pools/spider-jars/{id}": {
+      put: {
+        tags: ["设置项池"],
+        operationId: "updateSpiderJar",
+        summary: "更新 spider jar",
+        description: "名称与地址均为必填（整体更新）。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "spider jar id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SpiderJarInput" },
+              example: { name: "官方 spider", url: "https://example.com/spider.jar" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id、名称或地址非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Spider 不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["设置项池"],
+        operationId: "deleteSpiderJar",
+        summary: "删除 spider jar",
+        description: "删除 spider jar；引用它的方案 spiderId 由外键置 null。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "spider jar id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "spider jar id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Spider 不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 外部配置源 ============================== */
+    "/api/external-configs": {
+      get: {
+        tags: ["外部配置源"],
+        operationId: "listExternalConfigs",
+        summary: "外部配置源列表",
+        description: "按 id 升序返回全部收藏的 TVBox 配置地址及最近一次地址级测活结果。",
+        responses: {
+          "200": {
+            description: "外部配置源列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/ExternalConfig" } } },
+                },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["外部配置源"],
+        operationId: "createExternalConfig",
+        summary: "新增外部配置源",
+        description: "名称最长 50 字，地址必须是 http(s):// 开头且最长 500 字，备注最长 200 字；地址不要求唯一。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ExternalConfigInput" },
+              example: { name: "社区配置", url: "https://example.com/tvbox.json", remark: "收藏备用" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "请求体校验失败", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-configs/{id}": {
+      put: {
+        tags: ["外部配置源"],
+        operationId: "updateExternalConfig",
+        summary: "更新外部配置源",
+        description: "部分更新，至少提供一个字段。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ExternalConfigUpdateInput" },
+              example: { remark: "已过期" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "id 或请求体非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["外部配置源"],
+        operationId: "deleteExternalConfig",
+        summary: "删除外部配置源",
+        description: "删除收藏记录（无引用关系，可直接删）。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "400": { description: "外部源 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-configs/{id}/check": {
+      post: {
+        tags: ["外部配置源"],
+        operationId: "checkExternalConfig",
+        summary: "外部源地址级测活",
+        description:
+          "抓取该地址并尝试解析为 TVBox 配置，把最新结果写回记录（成功记站点数，失败记原因摘要）。仅地址级，站点级结果不落库。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+        ],
+        responses: {
+          "200": {
+            description: "测活完成",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ExternalConfigCheckResult" } },
+            },
+          },
+          "400": { description: "外部源 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 站点测活 ============================== */
+    "/api/site-checks/batch": {
+      post: {
+        tags: ["站点测活"],
+        operationId: "batchCheckSites",
+        summary: "批量探测站点",
+        description:
+          "按 {type, api} 探测，不依赖站点 id，导入前即可测活；纯探测，不写 sites / health_checks 表。单次最多 100 条，结果顺序与请求一致。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/BatchSiteCheckRequest" },
+              example: {
+                checks: [
+                  { type: 1, api: "https://example.com/api.php/provide/vod/" },
+                  { type: 0, api: "https://example.com/api.php/provide/vod/?ac=list" },
+                ],
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "探测完成",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/BatchSiteCheckResponse" } },
+            },
+          },
+          "400": { description: "checks 缺失/为空/超限或条目非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 配置输出 ============================== */
+    "/api/config/live.txt": {
+      get: {
+        tags: ["配置输出"],
+        operationId: "getDefaultLiveTxt",
+        summary: "默认方案直播源输出",
+        description:
+          "公开端点：TVBox 客户端 lives 指向的直播源地址。内容为默认方案成员频道，分组由频道成员派生。",
+        security: [],
+        responses: {
+          "200": {
+            description: "直播源 TXT",
+            content: {
+              "text/plain": {
+                schema: { type: "string" },
+                example: "央视,#genre#\nCCTV-1,https://example.com/cctv1.m3u8\n",
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/config/repo.json": {
+      get: {
+        tags: ["配置输出"],
+        operationId: "getDefaultRepoConfig",
+        summary: "默认方案单仓配置输出",
+        description:
+          "公开端点：默认方案（slug=default）生成的 TVBox 单仓配置，地址固定，供电视端零感知接入。lives 指向该方案的 live.txt 地址。",
+        security: [],
+        responses: {
+          "200": {
+            description: "TVBox 单仓配置",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/TvboxRepoConfig" } },
+            },
+          },
+        },
+      },
+    },
+    "/api/config/p/{file}": {
+      get: {
+        tags: ["配置输出"],
+        operationId: "getProfileConfig",
+        summary: "自定义方案配置输出",
+        description:
+          "公开端点：按文件名输出自定义方案配置。file 形如 `{slug}.json`（返回单仓配置）或 `{slug}.txt`（返回该方案的直播源 TXT）。文件名不匹配或方案不存在时返回 404。",
+        security: [],
+        parameters: [
+          {
+            name: "file",
+            in: "path",
+            required: true,
+            schema: { type: "string", pattern: "^[a-z0-9-]+\\.(json|txt)$" },
+            description: "文件名：方案 slug 加 .json 或 .txt 后缀",
+            example: "living-room.json",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "方案配置：.json 返回单仓配置，.txt 返回直播源文本",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/TvboxRepoConfig" } },
+              "text/plain": {
+                schema: { type: "string" },
+                example: "央视,#genre#\nCCTV-1,https://example.com/cctv1.m3u8\n",
+              },
+            },
+          },
+          "404": {
+            description: "文件名不合法或方案不存在",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+  },
+};

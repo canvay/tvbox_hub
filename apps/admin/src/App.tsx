@@ -9,6 +9,7 @@ import {
   History,
   Layers,
   Settings2,
+  BookOpen,
 } from "lucide-react";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
@@ -96,6 +97,16 @@ export default function App() {
               {item.label}
             </a>
           ))}
+          {/* 接口文档（票 23）：服务端渲染的独立页面，新标签打开，不参与内部页面状态 */}
+          <a
+            href="/docs"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <BookOpen className="size-4 shrink-0" />
+            接口文档
+          </a>
         </nav>
         <div className="flex-1" />
         <div className="flex items-center gap-2.5 border-t border-border px-2.5 pt-3 text-xs text-muted-foreground">

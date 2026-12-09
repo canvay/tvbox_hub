@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.14.0",
+    "@scalar/hono-api-reference": "^0.12.30",
     "@tvbox-hub/shared": "workspace:*",
     "better-sqlite3": "^12.0.0",
     "drizzle-orm": "^0.44.0",

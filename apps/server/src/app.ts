@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { Scalar } from "@scalar/hono-api-reference";
 import { existsSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { type PingResponse } from "@tvbox-hub/shared";
@@ -27,6 +28,7 @@ import {
   getProfileMembers,
 } from "./profiles/membership.js";
 import { renderRepoConfig } from "./profiles/output.js";
+import { openapiSpec } from "./openapi.js";
 
 export interface CreateAppOptions {
   /** 提供时启用登录鉴权；缺省时全部 API 不设防（供最小冒烟测试使用） */
@@ -157,6 +159,19 @@ export function createApp(options: CreateAppOptions = {}) {
       return c.json(await renderRepoConfig(db, { profileId: profile.id, liveTxtUrl }));
     });
   }
+
+  // 接口文档（票 23）：/docs 由 Scalar 渲染，/docs/openapi.json 提供规范。
+  // 不挂在 /api 下，因此不受登录中间件拦截；试请求依赖同源 cookie。
+  // 前端资源用仓库自带的 UMD 单文件（随 admin 静态产物托管），不依赖外网 CDN。
+  app.route(
+    "/docs",
+    Scalar.serve({
+      document: openapiSpec,
+      pageTitle: "TVBox Hub API",
+      cdn: "/scalar/standalone.min.js",
+      bundle: false,
+    }),
+  );
 
   // 单镜像部署：同一服务端托管后台静态产物（开发时后台由 Vite 提供）
   // 目录不存在时跳过，避免本地未构建 admin 时报根路径错

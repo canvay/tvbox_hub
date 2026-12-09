@@ -18,6 +18,11 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: true,
       },
+      // 接口文档由服务端渲染（票 23）；/scalar 静态资源由 Vite publicDir 直接提供
+      "/docs": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
     },
   },
 });
