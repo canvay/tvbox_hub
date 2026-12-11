@@ -10,7 +10,7 @@ test("解析器旅程：添加、成员关系、配置输出与排除、删除",
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("link", { name: "解析器" }).click();
+  await page.getByRole("link", { name: "解析" }).click();
 
   // 添加解析器（默认类型 0 · Url解析；入池不入方案）
   await page.getByRole("button", { name: "添加解析器" }).click();

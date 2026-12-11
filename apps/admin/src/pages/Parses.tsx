@@ -130,7 +130,7 @@ export default function Parses() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>解析器</CardTitle>
+        <CardTitle>解析</CardTitle>
         <Button onClick={openCreate}>
           <Plus />
           添加解析器

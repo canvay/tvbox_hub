@@ -10,7 +10,7 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("link", { name: "直播源" }).click();
+  await page.getByRole("link", { name: "直播" }).click();
 
   // 添加分组（断言限定左侧列表，避免与右侧卡片标题 strict mode 冲突）
   await page.getByRole("button", { name: "添加分组" }).click();

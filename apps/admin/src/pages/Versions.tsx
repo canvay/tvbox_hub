@@ -108,7 +108,7 @@ export default function Versions() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>配置版本</CardTitle>
+        <CardTitle>版本</CardTitle>
         <Button disabled={generating} onClick={() => void handleGenerate()}>
           <History />
           生成版本

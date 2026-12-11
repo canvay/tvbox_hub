@@ -3,7 +3,7 @@ import { E2E_ADMIN } from "../playwright.config";
 
 // 方案旅程：准备分组站点 → 新建方案 → 按组勾选成员 → 输出地址内容一致 →
 // flags 搭配 → 移出成员 → 预览页方案选择器 → 删除方案地址失效
-test("方案旅程：新建方案、按组勾选、输出一致、预览选择器、删除", async ({ page }) => {
+test("方案旅程：新建方案、按组勾选、输出一致、JSON 弹窗、删除", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -29,8 +29,8 @@ test("方案旅程：新建方案、按组勾选、输出一致、预览选择�
   await page.request.put(`/api/sites/${a.id}`, { data: { groupId: group.id } });
   await page.request.put(`/api/sites/${b.id}`, { data: { groupId: group.id } });
 
-  // 进入配置方案页，新建方案
-  await page.getByRole("link", { name: "配置方案" }).click();
+  // 进入方案页，新建方案
+  await page.getByRole("link", { name: "方案" }).click();
   await page.getByRole("button", { name: "新建方案" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("方案名称").fill("e2e方案");
@@ -66,18 +66,24 @@ test("方案旅程：新建方案、按组勾选、输出一致、预览选择�
   ).json()) as { sites: Array<{ name: string }> };
   expect(cfg2.sites.map((s) => s.name)).toEqual(["e2e方案站乙"]);
 
-  // 配置预览页：方案选择器切换到 e2e方案
-  await page.getByRole("link", { name: "配置预览" }).click();
-  await page.getByLabel("选择方案").click();
-  await page.getByRole("option", { name: /e2e方案/ }).click();
-  await expect(page.getByText(/当前 1 个站点/)).toBeVisible();
-  const previewJson = await page.getByTestId("config-json").innerText();
+  // 方案页行内 JSON 弹窗（票 24，原配置预览页并入）：查看 e2e方案 的输出
+  const planRow = page
+    .locator("main")
+    .getByRole("listitem")
+    .filter({ hasText: "/api/config/p/e2e-plan.json" });
+  await planRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
+  const jsonDialog = page.getByRole("dialog");
+  await expect(jsonDialog.getByText(/当前 1 个站点/)).toBeVisible();
+  const previewJson = await jsonDialog.getByTestId("config-json").innerText();
   expect(previewJson).toContain("e2e方案站乙");
-  // 输出地址显示为页面上的 code 元素（切换方案后跟随变化）
-  await expect(page.getByText("/api/config/p/e2e-plan.json")).toBeVisible();
+  // 弹窗内展示输出地址
+  await expect(jsonDialog.getByText("/api/config/p/e2e-plan.json")).toBeVisible();
+  await jsonDialog.getByRole("button", { name: "复制" }).click();
+  await expect(page.getByText("配置地址已复制")).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // 删除方案 → 成员关系随之清除，配置地址立即失效
-  await page.getByRole("link", { name: "配置方案" }).click();
+  await page.getByRole("link", { name: "方案" }).click();
   await page.getByRole("button", { name: "删除" }).click();
   await page.getByRole("button", { name: "确定" }).click();
   await expect(page.getByText("方案已删除")).toBeVisible();

@@ -339,7 +339,7 @@ export default function Sites() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>站点管理</CardTitle>
+        <CardTitle>站点</CardTitle>
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => setGroupModalOpen(true)}>
             <FolderOpen />

@@ -3,61 +3,67 @@ import {
   LogOut,
   MonitorPlay,
   Database,
-  Eye,
+  Image,
+  Tag,
+  Package,
   Tv,
   Puzzle,
   History,
   Layers,
   Link2,
   FolderTree,
-  Settings2,
+  Boxes,
   BookOpen,
   ChevronDown,
 } from "lucide-react";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
 import Sites from "./pages/Sites";
-import Preview from "./pages/Preview";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
 import Parses from "./pages/Parses";
 import Profiles from "./pages/Profiles";
+import PoolPage from "./pages/PoolPage";
 import ExternalConfigs from "./pages/ExternalConfigs";
-import SettingsPools from "./pages/SettingsPools";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
-/** 后台导航：票 09/10/06/13/14 逐步填充直播源、解析器、配置版本、方案页 */
+/** 后台导航（票 24）：数据流向两组——内容源（内容从哪来）与配置管理（配置怎么出） */
 const NAV_ITEMS = [
   { key: "overview", label: "概览", icon: MonitorPlay },
-  { key: "sites", label: "站点管理", icon: Database },
-  { key: "preview", label: "配置预览", icon: Eye },
-  { key: "lives", label: "直播源", icon: Tv },
-  { key: "parses", label: "解析器", icon: Puzzle },
-  { key: "settings", label: "配置设置", icon: Settings2 },
-  { key: "profiles", label: "配置方案", icon: Layers },
-  { key: "external", label: "外部配置源", icon: Link2 },
-  { key: "versions", label: "配置版本", icon: History },
+  { key: "sites", label: "站点", icon: Database },
+  { key: "lives", label: "直播", icon: Tv },
+  { key: "parses", label: "解析", icon: Puzzle },
+  { key: "flags", label: "Flags", icon: Tag },
+  { key: "wallpapers", label: "壁纸", icon: Image },
+  { key: "spiderJars", label: "Spider Jar", icon: Package },
+  { key: "profiles", label: "方案", icon: Layers },
+  { key: "versions", label: "版本", icon: History },
+  { key: "external", label: "外部源", icon: Link2 },
 ] as const;
 
 type AuthState = "checking" | "anon" | "authed";
 type PageKey = (typeof NAV_ITEMS)[number]["key"];
 
-/** 一级导航项（「配置」为可展开收起的父级，其子页作为二级缩进显示） */
-const TOP_LEVEL_KEYS: PageKey[] = ["overview", "sites", "lives", "parses"];
-const CONFIG_GROUP = {
-  key: "config" as const,
-  label: "配置管理",
-  icon: FolderTree,
-  children: ["preview", "settings", "profiles", "external", "versions"] as PageKey[],
-};
+/** 可展开收起的一级组：caption 为组名，keys 为二级项 */
+const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }> = [
+  {
+    caption: "内容源",
+    icon: Boxes,
+    keys: ["sites", "lives", "parses", "flags", "wallpapers", "spiderJars"],
+  },
+  { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "external"] },
+];
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [page, setPage] = useState<PageKey>("overview");
-  // 「配置」分组的折叠态；默认展开，避免初始时隐藏分组内页面
-  const [configOpen, setConfigOpen] = useState(true);
+  // 各组折叠态：默认展开，避免初始时隐藏分组内页面
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    内容源: true,
+    配置管理: true,
+  });
 
   // 启动时探测登录态
   useEffect(() => {
@@ -96,11 +102,11 @@ export default function App() {
           <div className="text-sm font-bold">TVBox Hub</div>
         </div>
         <nav className="flex flex-col gap-0.5" aria-label="主导航">
-          {TOP_LEVEL_KEYS.map((key) => {
-            const item = NAV_ITEMS.find((m) => m.key === key)!;
+          {/* 概览：唯一平铺的一级页 */}
+          {(() => {
+            const item = NAV_ITEMS.find((m) => m.key === "overview")!;
             return (
               <a
-                key={item.key}
                 href="#"
                 onClick={(e) => {
                   e.preventDefault();
@@ -115,54 +121,63 @@ export default function App() {
                 {item.label}
               </a>
             );
+          })()}
+
+          {/* 两个一级组：点击展开/收起；子页激活而组收起时父级高亮 */}
+          {NAV_GROUPS.map((group) => {
+            const isOpen = openGroups[group.caption] ?? true;
+            const containsActive = group.keys.includes(page);
+            return (
+              <div key={group.caption} className="mt-3 flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenGroups((s) => ({ ...s, [group.caption]: !isOpen }))}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                    containsActive && !isOpen && "bg-accent font-semibold text-accent-foreground",
+                  )}
+                >
+                  <group.icon className="size-4 shrink-0" />
+                  {group.caption}
+                  <ChevronDown
+                    className={cn("ml-auto size-4 shrink-0 transition-transform", !isOpen && "-rotate-90")}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="ml-6 flex flex-col gap-0.5 border-l border-border pl-2.5">
+                    {group.keys.map((key) => {
+                      const item = NAV_ITEMS.find((m) => m.key === key)!;
+                      return (
+                        <a
+                          key={item.key}
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setPage(item.key);
+                          }}
+                          className={cn(
+                            "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                            page === item.key && "bg-accent font-semibold text-accent-foreground",
+                          )}
+                        >
+                          <item.icon className="size-3.5 shrink-0" />
+                          {item.label}
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
           })}
 
-          {/* 一级「配置」：点击展开/收起二级菜单；子页激活时父级高亮 */}
-          <button
-            type="button"
-            aria-expanded={configOpen}
-            onClick={() => setConfigOpen((v) => !v)}
-            className={cn(
-              "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-              CONFIG_GROUP.children.includes(page) && !configOpen && "bg-accent font-semibold text-accent-foreground",
-            )}
-          >
-            <CONFIG_GROUP.icon className="size-4 shrink-0" />
-            {CONFIG_GROUP.label}
-            <ChevronDown
-              className={cn("ml-auto size-4 shrink-0 transition-transform", !configOpen && "-rotate-90")}
-            />
-          </button>
-          {configOpen && (
-            <div className="ml-6 flex flex-col gap-0.5 border-l border-border pl-2.5">
-              {CONFIG_GROUP.children.map((key) => {
-                const item = NAV_ITEMS.find((m) => m.key === key)!;
-                return (
-                  <a
-                    key={item.key}
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPage(item.key);
-                    }}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-                      page === item.key && "bg-accent font-semibold text-accent-foreground",
-                    )}
-                  >
-                    <item.icon className="size-3.5 shrink-0" />
-                    {item.label}
-                  </a>
-                );
-              })}
-            </div>
-          )}
           {/* 接口文档（票 23）：服务端渲染的独立页面，新标签打开，不参与内部页面状态 */}
           <a
             href="/docs"
             target="_blank"
             rel="noreferrer"
-            className="mt-3 flex items-center gap-2.5 rounded-base border-t border-border px-2.5 pt-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="mt-3 flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <BookOpen className="size-4 shrink-0" />
             接口文档
@@ -189,10 +204,11 @@ export default function App() {
         <main className="flex-1 px-6 py-5">
           {page === "overview" && <Overview />}
           {page === "sites" && <Sites />}
-          {page === "preview" && <Preview />}
           {page === "lives" && <Lives />}
           {page === "parses" && <Parses />}
-          {page === "settings" && <SettingsPools />}
+          {page === "flags" && <PoolPage kind="flags" />}
+          {page === "wallpapers" && <PoolPage kind="wallpapers" />}
+          {page === "spiderJars" && <PoolPage kind="spider-jars" />}
           {page === "profiles" && <Profiles />}
           {page === "external" && <ExternalConfigs />}
           {page === "versions" && <Versions />}

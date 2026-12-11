@@ -233,7 +233,7 @@ export default function Lives() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>直播源</CardTitle>
+        <CardTitle>直播</CardTitle>
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => void openImport()}>
             <Upload />

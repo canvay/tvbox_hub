@@ -13,7 +13,7 @@ test("配置端点无需鉴权，直接返回合法单仓 JSON", async ({ reques
   expect(cfg.flags.length).toBeGreaterThan(0);
 });
 
-test("配置预览：添加站点并加入默认方案后，JSON 中出现该站点", async ({ page }) => {
+test("方案页 JSON 查看：添加站点并加入默认方案后，JSON 中出现该站点", async ({ page }) => {
   // 登录
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
@@ -23,7 +23,7 @@ test("配置预览：添加站点并加入默认方案后，JSON 中出现该站
   await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 添加一个站点
-  await page.getByRole("link", { name: "站点管理" }).click();
+  await page.getByRole("link", { name: "站点" }).click();
   await page.getByRole("button", { name: "添加站点" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page
@@ -45,12 +45,18 @@ test("配置预览：添加站点并加入默认方案后，JSON 中出现该站
     data: { siteIds: [...members.siteIds, siteId], channelIds: [], parseIds: [] },
   });
 
-  // 打开配置预览：JSON 包含站点，填入地址可见
+  // 方案页行内 JSON 弹窗（票 24，原配置预览页并入）：查看默认方案输出
   // （串行旅程共用同一临时库，站点计数不固定，只断言格式）
-  await page.getByRole("link", { name: "配置预览" }).click();
-  await expect(page.getByText(/当前 \d+ 个站点/)).toBeVisible();
-  const json = await page.getByTestId("config-json").innerText();
+  await page.getByRole("link", { name: "方案" }).click();
+  const defaultRow = page
+    .locator("main")
+    .getByRole("listitem")
+    .filter({ hasText: "/api/config/repo.json" });
+  await defaultRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
+  const jsonDialog = page.getByRole("dialog");
+  await expect(jsonDialog.getByText(/当前 \d+ 个站点/)).toBeVisible();
+  const json = await jsonDialog.getByTestId("config-json").innerText();
   expect(json).toContain(SITE_NAME);
   expect(json).toContain("hub_");
-  await expect(page.getByText("/api/config/repo.json").first()).toBeVisible();
+  await expect(jsonDialog.getByText("/api/config/repo.json")).toBeVisible();
 });

@@ -255,10 +255,10 @@ export default function Overview() {
           </CardContent>
         </Card>
 
-        {/* 配置方案 */}
+        {/* 方案 */}
         <Card>
           <CardHeader>
-            <CardTitle>配置方案</CardTitle>
+            <CardTitle>方案</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
             <div className="flex items-baseline gap-2">
@@ -289,10 +289,10 @@ export default function Overview() {
           </CardContent>
         </Card>
 
-        {/* 配置版本 */}
+        {/* 版本 */}
         <Card>
           <CardHeader>
-            <CardTitle>配置版本</CardTitle>
+            <CardTitle>版本</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
             <div className="flex items-baseline gap-2">

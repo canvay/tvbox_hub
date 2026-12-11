@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Copy, Lock, Plus, Trash2 } from "lucide-react";
-import type { Parse, Site } from "@tvbox-hub/shared";
+import { Braces, Copy, Lock, Plus, Trash2 } from "lucide-react";
+import JSONView from "@uiw/react-json-view";
+import { lightTheme } from "@uiw/react-json-view/light";
+import type { Parse, Site, TvboxRepoConfig } from "@tvbox-hub/shared";
 import { validateProfileSlug } from "@tvbox-hub/shared";
 import {
   AlertDialog,
@@ -154,6 +156,12 @@ export default function Profiles() {
 
   /* 删除确认 */
   const [deleteTarget, setDeleteTarget] = useState<ProfileListItem | null>(null);
+
+  /* JSON 查看弹窗（票 24：原配置预览页并入此处） */
+  const [jsonTarget, setJsonTarget] = useState<ProfileListItem | null>(null);
+  const [jsonConfig, setJsonConfig] = useState<TvboxRepoConfig | null>(null);
+  const [jsonLoading, setJsonLoading] = useState(false);
+  const [jsonError, setJsonError] = useState<string | null>(null);
 
   const current = profiles.find((p) => p.id === selectedId) ?? null;
   const isDefault = current?.slug === "default";
@@ -390,8 +398,35 @@ export default function Profiles() {
     await loadProfiles(body.id);
   }
 
-  async function handleDelete(profile: ProfileListItem) {
-    const res = await fetch(`/api/profiles/${profile.id}`, { method: "DELETE" });
+  /* ---------------- JSON 查看（弹窗） ---------------- */
+
+  /** 打开弹窗并按方案 slug 拉取输出 JSON */
+  async function openJson(profile: ProfileListItem) {
+    setJsonTarget(profile);
+    setJsonConfig(null);
+    setJsonError(null);
+    setJsonLoading(true);
+    try {
+      const path =
+        profile.slug === "default" ? "/api/config/repo.json" : `/api/config/p/${profile.slug}.json`;
+      const res = await fetch(path);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setJsonConfig((await res.json()) as TvboxRepoConfig);
+    } catch (err) {
+      setJsonError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setJsonLoading(false);
+    }
+  }
+
+  /** 弹窗内展示的输出地址（默认方案固定地址，自定义按 slug） */
+  const jsonUrl =
+    jsonTarget &&
+    (jsonTarget.slug === "default"
+      ? `${window.location.origin}/api/config/repo.json`
+      : `${window.location.origin}/api/config/p/${jsonTarget.slug}.json`);
+
+  async function handleDelete(profile: ProfileListItem) {    const res = await fetch(`/api/profiles/${profile.id}`, { method: "DELETE" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       toast.error(body.error ?? "删除失败");
@@ -437,20 +472,33 @@ export default function Profiles() {
                       {p.slug === "default" ? "/api/config/repo.json" : `/api/config/p/${p.slug}.json`}
                     </div>
                   </div>
-                  {p.slug !== "default" && (
+                  <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                     <Button
-                      variant="link-danger"
+                      variant="ghost"
                       size="sm"
-                      className="opacity-0 transition-opacity group-hover:opacity-100"
+                      aria-label={`查看 ${p.name} 的配置 JSON`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        setDeleteTarget(p);
+                        void openJson(p);
                       }}
                     >
-                      <Trash2 />
-                      删除
+                      <Braces />
+                      查看 JSON
                     </Button>
-                  )}
+                    {p.slug !== "default" && (
+                      <Button
+                        variant="link-danger"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteTarget(p);
+                        }}
+                      >
+                        <Trash2 />
+                        删除
+                      </Button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -507,7 +555,7 @@ export default function Profiles() {
               <div className="flex flex-col gap-2">
                 <Label className="text-xs text-muted-foreground">flags（可多选）</Label>
                 {pool.flagValues.length === 0 ? (
-                  <p className="text-xs text-subtle">flags 池为空——先在「配置设置」页维护</p>
+                  <p className="text-xs text-subtle">flags 池为空——先到「Flags」页维护</p>
                 ) : (
                   <div className="flex flex-wrap gap-x-5 gap-y-2">
                     {pool.flagValues.map((v) => (
@@ -571,7 +619,7 @@ export default function Profiles() {
                 站点成员（按组批量勾选）
               </h3>
               {siteGroupsView.length === 0 ? (
-                <p className="text-xs text-subtle">还没有站点——先到「站点管理」添加</p>
+                <p className="text-xs text-subtle">还没有站点——先到「站点」添加</p>
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
                   {siteGroupsView.map((g) => (
@@ -596,7 +644,7 @@ export default function Profiles() {
                 直播频道成员（按分组勾选，分组随频道自动输出）
               </h3>
               {channelGroupsView.length === 0 ? (
-                <p className="text-xs text-subtle">还没有直播频道——先到「直播源」添加</p>
+                <p className="text-xs text-subtle">还没有直播频道——先到「直播」添加</p>
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
                   {channelGroupsView.map((g) => (
@@ -619,7 +667,7 @@ export default function Profiles() {
             <section className="flex flex-col gap-2.5">
               <h3 className="text-sm font-semibold text-muted-foreground">解析器成员</h3>
               {parseGroupView.items.length === 0 ? (
-                <p className="text-xs text-subtle">还没有解析器——先到「解析器」添加</p>
+                <p className="text-xs text-subtle">还没有解析器——先到「解析」添加</p>
               ) : (
                 <MemberGroupBlock
                   group={parseGroupView}
@@ -648,6 +696,59 @@ export default function Profiles() {
           </CardContent>
         </Card>
       )}
+
+      {/* JSON 查看弹窗（原配置预览页的能力：地址 + 复制 + 只读 JSON） */}
+      <Dialog open={jsonTarget !== null} onOpenChange={(open) => !open && setJsonTarget(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>
+              配置 JSON：{jsonTarget?.name}
+              {jsonTarget?.slug === "default" && "（默认方案）"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
+                {jsonUrl}
+              </code>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                onClick={() => {
+                  void navigator.clipboard.writeText(jsonUrl ?? "");
+                  toast.success("配置地址已复制，粘贴到 TVBox 配置即可");
+                }}
+              >
+                <Copy />
+                复制
+              </Button>
+            </div>
+            {jsonLoading && <Spinner text="正在读取输出…" />}
+            {jsonError && <p className="text-xs text-danger">加载失败：{jsonError}</p>}
+            {jsonConfig && (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  当前 {jsonConfig.sites.length} 个站点、{jsonConfig.lives.length} 个直播组、
+                  {jsonConfig.parses.length} 个解析器
+                </p>
+                {/* JSON 树查看器：默认全展开（家庭库规模小），点击箭头可折叠 */}
+                <div
+                  data-testid="config-json"
+                  className="max-h-[24rem] overflow-auto rounded-base bg-muted p-4 text-xs"
+                >
+                  <JSONView
+                    value={jsonConfig}
+                    displayDataTypes={false}
+                    shortenTextAfterLength={80}
+                    style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* 新建弹窗 */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
