@@ -22,7 +22,7 @@ import type {
   ParsedSiteEntry,
   ParsedSpiderEntry,
 } from "@tvbox-hub/shared";
-import { PARSE_TYPE_LABELS, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
+import { PARSE_TYPE_LABELS, SITE_TYPE_LABELS, parseLooseJson } from "@tvbox-hub/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1119,7 +1119,7 @@ export default function ExternalConfigs() {
             {jsonText !== null &&
               (() => {
                 try {
-                  const parsed = JSON.parse(jsonText) as object;
+                  const parsed = parseLooseJson(jsonText) as object;
                   return (
                     <div
                       data-testid="config-json"

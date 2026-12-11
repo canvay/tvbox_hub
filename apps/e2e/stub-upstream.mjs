@@ -15,7 +15,7 @@ const MACMS_JSON = JSON.stringify({
   class: [],
 });
 
-const CONFIG_JSON = JSON.stringify({
+const CONFIG_OBJECT = {
   // 票 25：解析子页的 spider 区块（相对路径按配置地址补全，md5 后缀保留）
   spider: "./spider/e2e导入爬虫.jar;md5;abc123",
   sites: [
@@ -47,7 +47,10 @@ const CONFIG_JSON = JSON.stringify({
   // 命名与 lives-journey / parses-journey 自建的条目错开，避免同名冲突影响串行旅程
   lives: [{ name: "e2e配置直播组", type: 0, url: "http://localhost:3198/live.txt" }],
   parses: [{ name: "e2e导入解析器", type: 0, url: "http://localhost:3198/jx.php" }],
-});
+};
+
+// 配置带注释（JSONC 风格），验证解析导入与「查看 JSON」都容忍注释
+const CONFIG_JSON = `{\n// E2E 注释：TVBox 社区配置常带注释\n${JSON.stringify(CONFIG_OBJECT).slice(1)}`;
 
 createServer((req, res) => {
   const path = (req.url ?? "").split("?")[0];

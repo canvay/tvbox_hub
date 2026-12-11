@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
-import { parseTvboxConfig } from "@tvbox-hub/shared";
+import { parseLooseJson, parseTvboxConfig } from "@tvbox-hub/shared";
 import type { ParsedSiteEntry, Site } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -106,18 +106,33 @@ describe("parseTvboxConfig 纯函数", () => {
     expect(noBase.warnings.some((w) => w.includes("无法按配置地址补全"))).toBe(true);
   });
 
-  it("容忍社区配置的注释与尾逗号，字符串内 // 原样保留", () => {
+  it("容忍社区配置的注释、尾逗号与 JS 风格转义，字符串内 // 原样保留", () => {
     const loose = `{
 //数据接口
 "sites": [
-  { "key": "a", "name": "注释配置站", "type": 1, "api": "https://loose.example.com/api.php/provide/vod", }, // 行尾注释
+  { "key": "a", "name": "注释配置站", "type": 1, "api": "https://loose.example.com/api.php/provide/vod", "ext": "updatePlayerSource(\\'&&\\', this\\)", }, // 行尾注释
   /* 块注释 */
   { "key": "b", "name": "第二站", "type": 1, "api": "https://loose.example.com/2/vod", },
 ],}`;
     const { sites, warnings } = parseTvboxConfig(loose);
     expect(sites).toHaveLength(2);
     expect(sites[0]!.api).toBe("https://loose.example.com/api.php/provide/vod");
+    // 非法转义 \' 与 \) 按字面字符处理（JSON5 NonEscapeCharacter）
+    expect(sites[0]!.ext).toBe("updatePlayerSource('&&', this)");
     expect(warnings).toHaveLength(0);
+  });
+
+  it("parseLooseJson：注释、尾逗号与非法转义都能解析", () => {
+    const text = String.raw`{
+  // 行注释
+  "name": "A",
+  "note": "updatePlayerSource(\'&&\', this\)",
+  "list": [1, 2,],
+}`;
+    const parsed = parseLooseJson<{ name: string; note: string; list: number[] }>(text);
+    expect(parsed.name).toBe("A");
+    expect(parsed.note).toBe("updatePlayerSource('&&', this)");
+    expect(parsed.list).toEqual([1, 2]);
   });
 });
 

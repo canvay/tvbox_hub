@@ -306,24 +306,44 @@ export interface BatchSiteCheckResultItem {
   reason: string | null;
 }
 
+/** JSON 合法转义字符；其余反斜杠按 JSON5 的 NonEscapeCharacter 处理（见 loosenJson） */
+const JSON_ESCAPE_CHARS = new Set(['"', "\\", "/", "b", "f", "n", "r", "t", "u"]);
+
 /**
- * 宽松 JSON 预处理：剥离字符串外的 // 行注释与块注释、清理 } ] 前的尾逗号。
+ * 宽松 JSON 预处理：剥离字符串外的 // 行注释与块注释、清理 } ] 前的尾逗号，
+ * 并把 JS 风格的非法转义（如社区配置里的 \'、\(）按 JSON5 规则当作字面字符。
  * 字符串内的 "//"（如 URL "https://…"）原样保留。
  */
 function loosenJson(text: string): string {
-  // 第一遍：剥注释（字符串感知）
+  // 第一遍：剥注释 + 规整转义（字符串感知）
   let out = "";
   let i = 0;
   let inString = false;
   while (i < text.length) {
     const ch = text[i]!;
     if (inString) {
-      out += ch;
       if (ch === "\\") {
-        out += text[i + 1] ?? "";
+        const next = text[i + 1];
+        if (next === undefined) break;
+        if (JSON_ESCAPE_CHARS.has(next)) {
+          out += ch + next;
+          i += 2;
+          continue;
+        }
+        // JSON5：非法转义按字面字符处理；反斜杠 + 换行视为续行
+        if (next === "\r" && text[i + 2] === "\n") {
+          i += 3;
+          continue;
+        }
+        if (next === "\n" || next === "\r") {
+          i += 2;
+          continue;
+        }
+        out += next;
         i += 2;
         continue;
       }
+      out += ch;
       if (ch === '"') inString = false;
       i++;
       continue;
@@ -386,11 +406,23 @@ function loosenJson(text: string): string {
 }
 
 /**
+ * 宽松 JSON 解析：先按标准 JSON 解析；失败时剥离注释、尾逗号与 JS 风格非法转义后重试。
+ * TVBox 社区配置常为 JSON5 风格，供解析导入与 JSON 查看器共用。
+ */
+export function parseLooseJson<T = unknown>(text: string): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return JSON.parse(loosenJson(text)) as T;
+  }
+}
+
+/**
  * 解析 TVBox 单仓配置文本，提取 sites / lives / parses / spiders 为可导入条目。
  * 致命问题（非法 JSON / 无 sites 数组）抛 Error；
  * 单条问题（类型非法、空 api 等）跳过并记入 warnings。
  * 各类别内部按地址去重（只保留第一条）。
- * 社区配置常带 JS 风格注释与尾逗号，先用宽松预处理再按 JSON 解析。
+ * 社区配置常带注释、尾逗号与 JS 风格转义，用 parseLooseJson 宽松解析。
  * options.baseUrl：spider 支持相对路径（如 ./jar/x.jar），按配置源地址补全（TVBox 客户端同语义）。
  */
 export function parseTvboxConfig(
@@ -399,13 +431,9 @@ export function parseTvboxConfig(
 ): ParseConfigResult {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = parseLooseJson(text);
   } catch {
-    try {
-      raw = JSON.parse(loosenJson(text));
-    } catch {
-      throw new Error("响应不是合法 JSON，请确认地址指向 TVBox 配置文件");
-    }
+    throw new Error("响应不是合法 JSON，请确认地址指向 TVBox 配置文件");
   }
   const obj = raw as { sites?: unknown; lives?: unknown; parses?: unknown; spider?: unknown };
   if (!obj || !Array.isArray(obj.sites)) {
