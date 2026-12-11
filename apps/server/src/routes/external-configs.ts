@@ -140,6 +140,24 @@ export function registerExternalConfigRoutes(
     return c.json({ ok: true });
   });
 
+  // 查看配置原文（票 26）：按记录地址抓取，供前端 JSON 树展示。
+  // 前端直连会有 CORS 与可达性问题，必须经服务端（含 gh-proxy 回退）。
+  router.post("/:id/raw", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的外部源 id" }, 400);
+    }
+    const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
+    if (!record) return c.json({ error: "外部源不存在" }, 404);
+
+    try {
+      const fetched = await fetchConfigText(record.url, fetchFn);
+      return c.json({ text: fetched.text, via: fetched.via });
+    } catch (err) {
+      return c.json({ error: `抓取失败：${String((err as Error).message ?? err)}` }, 502);
+    }
+  });
+
   // 地址级测活：抓取地址并尝试解析，把最新结果写回记录（仅地址级，站点级不落库）
   router.post("/:id/check", async (c) => {
     const id = Number(c.req.param("id"));

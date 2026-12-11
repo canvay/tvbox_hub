@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  Braces,
   ChevronDown,
   CircleAlert,
   Download,
@@ -11,6 +12,8 @@ import {
   TriangleAlert,
   Zap,
 } from "lucide-react";
+import JSONView from "@uiw/react-json-view";
+import { lightTheme } from "@uiw/react-json-view/light";
 import type {
   BatchSiteCheckResultItem,
   ExternalConfig,
@@ -792,6 +795,13 @@ export default function ExternalConfigs() {
   const [deleteTarget, setDeleteTarget] = useState<ExternalConfig | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
 
+  /* 查看 JSON 弹窗（票 26） */
+  const [jsonTarget, setJsonTarget] = useState<ExternalConfig | null>(null);
+  const [jsonText, setJsonText] = useState<string | null>(null);
+  const [jsonVia, setJsonVia] = useState<string | null>(null);
+  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [jsonLoading, setJsonLoading] = useState(false);
+
   /* 解析导入子页：非 null 时整页渲染导入视图；"" = 从地址导入（不保存直接用），有值 = 从记录导入 */
   const [importView, setImportView] = useState<string | null>(null);
 
@@ -859,6 +869,32 @@ export default function ExternalConfigs() {
     }
     toast.success("外部源已删除");
     await load();
+  }
+
+  /* ---------------- 查看 JSON（票 26：服务端抓取原文 + JSON 树展示） ---------------- */
+
+  /** 打开弹窗并按记录地址抓取配置原文 */
+  async function openJson(rec: ExternalConfig) {
+    setJsonTarget(rec);
+    setJsonText(null);
+    setJsonError(null);
+    setJsonLoading(true);
+    try {
+      const res = await fetch(`/api/external-configs/${rec.id}/raw`, { method: "POST" });
+      const body = (await res.json().catch(() => ({}))) as {
+        text?: string;
+        via?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setJsonError(body.error ?? `抓取失败（HTTP ${res.status}）`);
+        return;
+      }
+      setJsonText(body.text ?? "");
+      setJsonVia(body.via ?? null);
+    } finally {
+      setJsonLoading(false);
+    }
   }
 
   /** 地址级测活：写回记录并刷新行 */
@@ -977,6 +1013,16 @@ export default function ExternalConfigs() {
                       <Button
                         variant="link"
                         size="sm"
+                        aria-label={`查看 ${rec.name} 的配置 JSON`}
+                        disabled={jsonLoading && jsonTarget?.id === rec.id}
+                        onClick={() => void openJson(rec)}
+                      >
+                        <Braces />
+                        查看 JSON
+                      </Button>
+                      <Button
+                        variant="link"
+                        size="sm"
                         disabled={checkingId === rec.id}
                         onClick={() => void handleCheck(rec)}
                       >
@@ -1048,6 +1094,54 @@ export default function ExternalConfigs() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 查看 JSON 弹窗（票 26）：JSON 配置用树查看器，非 JSON（如直播 TXT）回退原文 */}
+      <Dialog open={jsonTarget !== null} onOpenChange={(open) => !open && setJsonTarget(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>配置 JSON：{jsonTarget?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
+                {jsonTarget?.url}
+              </code>
+              {jsonVia && (
+                <Badge variant="outline" className="shrink-0">
+                  来源：{jsonVia}
+                </Badge>
+              )}
+            </div>
+            {jsonLoading && <Spinner text="正在抓取配置…" />}
+            {jsonError && <p className="text-xs text-danger">{jsonError}</p>}
+            {jsonText !== null &&
+              (() => {
+                try {
+                  const parsed = JSON.parse(jsonText) as object;
+                  return (
+                    <div
+                      data-testid="config-json"
+                      className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
+                    >
+                      <JSONView
+                        value={parsed}
+                        displayDataTypes={false}
+                        shortenTextAfterLength={80}
+                        style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
+                      />
+                    </div>
+                  );
+                } catch {
+                  return (
+                    <pre className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 font-mono text-xs leading-relaxed">
+                      {jsonText.slice(0, 20_000)}
+                    </pre>
+                  );
+                }
+              })()}
+          </div>
         </DialogContent>
       </Dialog>
 

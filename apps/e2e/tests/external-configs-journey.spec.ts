@@ -58,6 +58,15 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保分�
   await sourceRow.getByRole("button", { name: /测活/ }).click();
   await expect(sourceRow.getByText(/解析出 2 个站点/)).toBeVisible();
 
+  // 查看 JSON（票 26）：服务端抓取原文，JSON 树中可见站点名
+  await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
+  const jsonDialog = page.getByRole("dialog");
+  await expect(jsonDialog.getByTestId("config-json")).toBeVisible();
+  await expect(jsonDialog.getByText("e2e导入站甲")).toBeVisible();
+  await expect(jsonDialog.getByText(/来源：/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(jsonDialog).toBeHidden();
+
   // 从记录导入：进入解析子页（票 22，不再是弹窗），地址已带入
   await sourceRow.getByRole("button", { name: "导入", exact: true }).click();
   await expect(page.getByText("从配置导入")).toBeVisible();

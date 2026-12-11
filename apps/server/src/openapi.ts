@@ -2144,6 +2144,40 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/external-configs/{id}/raw": {
+      post: {
+        tags: ["外部配置源"],
+        operationId: "getExternalConfigRaw",
+        summary: "抓取外部源配置原文",
+        description:
+          "按记录地址抓取配置原文（服务端抓取，含 GitHub raw 镜像回退），供前端 JSON 树展示；不解析、不落库。非 JSON 内容（如直播 TXT）原样返回。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+        ],
+        responses: {
+          "200": {
+            description: "配置原文",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["text", "via"],
+                  properties: {
+                    text: { type: "string", description: "配置原文" },
+                    via: { type: "string", description: "实际抓取来源标签（直连或镜像名）" },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "502": { description: "抓取失败", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
     "/api/external-configs/{id}/check": {
       post: {
         tags: ["外部配置源"],

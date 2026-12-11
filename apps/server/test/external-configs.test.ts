@@ -162,6 +162,41 @@ describe("外部源 CRUD", () => {
   });
 });
 
+describe("查看配置原文（票 26）", () => {
+  it("按记录地址抓取并返回原文与 via；抓取失败 502", async () => {
+    const { req } = await makeApp(okFetch);
+    const created = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "可看源", url: "https://view.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+
+    const res = await req(`/api/external-configs/${created.id}/raw`, { method: "POST" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { text: string; via: string };
+    expect(body.text).toBe(SAMPLE_CONFIG);
+    expect(body.via).toBe("直连");
+
+    // 不存在 / 抓取失败
+    const missing = await req("/api/external-configs/9999/raw", { method: "POST" });
+    expect(missing.status).toBe(404);
+
+    const { req: failReq } = await makeApp(async () => {
+      throw new Error("connection refused");
+    });
+    const dead = (await (
+      await failReq("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "死源", url: "https://dead.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+    const failed = await failReq(`/api/external-configs/${dead.id}/raw`, { method: "POST" });
+    expect(failed.status).toBe(502);
+    expect(((await failed.json()) as { error: string }).error).toContain("抓取失败");
+  });
+});
+
 describe("站点级批量测活（不落库）", () => {
   it("按 {type, api} 并行探测，结果与请求顺序一致，不写 sites/health_checks", async () => {
     const checkFetch: typeof fetch = async (input) => {
