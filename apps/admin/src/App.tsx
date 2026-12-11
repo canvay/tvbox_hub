@@ -8,8 +8,11 @@ import {
   Puzzle,
   History,
   Layers,
+  Link2,
+  FolderTree,
   Settings2,
   BookOpen,
+  ChevronDown,
 } from "lucide-react";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
@@ -18,7 +21,8 @@ import Preview from "./pages/Preview";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
 import Parses from "./pages/Parses";
-import Profiles from "./pages/ConfigManagement";
+import Profiles from "./pages/Profiles";
+import ExternalConfigs from "./pages/ExternalConfigs";
 import SettingsPools from "./pages/SettingsPools";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,16 +36,28 @@ const NAV_ITEMS = [
   { key: "lives", label: "直播源", icon: Tv },
   { key: "parses", label: "解析器", icon: Puzzle },
   { key: "settings", label: "配置设置", icon: Settings2 },
-  { key: "profiles", label: "配置管理", icon: Layers },
+  { key: "profiles", label: "配置方案", icon: Layers },
+  { key: "external", label: "外部配置源", icon: Link2 },
   { key: "versions", label: "配置版本", icon: History },
 ] as const;
 
 type AuthState = "checking" | "anon" | "authed";
 type PageKey = (typeof NAV_ITEMS)[number]["key"];
 
+/** 一级导航项（「配置」为可展开收起的父级，其子页作为二级缩进显示） */
+const TOP_LEVEL_KEYS: PageKey[] = ["overview", "sites", "lives", "parses"];
+const CONFIG_GROUP = {
+  key: "config" as const,
+  label: "配置管理",
+  icon: FolderTree,
+  children: ["preview", "settings", "profiles", "external", "versions"] as PageKey[],
+};
+
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [page, setPage] = useState<PageKey>("overview");
+  // 「配置」分组的折叠态；默认展开，避免初始时隐藏分组内页面
+  const [configOpen, setConfigOpen] = useState(true);
 
   // 启动时探测登录态
   useEffect(() => {
@@ -80,29 +96,73 @@ export default function App() {
           <div className="text-sm font-bold">TVBox Hub</div>
         </div>
         <nav className="flex flex-col gap-0.5" aria-label="主导航">
-          {NAV_ITEMS.map((item) => (
-            <a
-              key={item.key}
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                setPage(item.key);
-              }}
-              className={cn(
-                "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-                page === item.key && "bg-accent font-semibold text-accent-foreground",
-              )}
-            >
-              <item.icon className="size-4 shrink-0" />
-              {item.label}
-            </a>
-          ))}
+          {TOP_LEVEL_KEYS.map((key) => {
+            const item = NAV_ITEMS.find((m) => m.key === key)!;
+            return (
+              <a
+                key={item.key}
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setPage(item.key);
+                }}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                  page === item.key && "bg-accent font-semibold text-accent-foreground",
+                )}
+              >
+                <item.icon className="size-4 shrink-0" />
+                {item.label}
+              </a>
+            );
+          })}
+
+          {/* 一级「配置」：点击展开/收起二级菜单；子页激活时父级高亮 */}
+          <button
+            type="button"
+            aria-expanded={configOpen}
+            onClick={() => setConfigOpen((v) => !v)}
+            className={cn(
+              "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+              CONFIG_GROUP.children.includes(page) && !configOpen && "bg-accent font-semibold text-accent-foreground",
+            )}
+          >
+            <CONFIG_GROUP.icon className="size-4 shrink-0" />
+            {CONFIG_GROUP.label}
+            <ChevronDown
+              className={cn("ml-auto size-4 shrink-0 transition-transform", !configOpen && "-rotate-90")}
+            />
+          </button>
+          {configOpen && (
+            <div className="ml-6 flex flex-col gap-0.5 border-l border-border pl-2.5">
+              {CONFIG_GROUP.children.map((key) => {
+                const item = NAV_ITEMS.find((m) => m.key === key)!;
+                return (
+                  <a
+                    key={item.key}
+                    href="#"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setPage(item.key);
+                    }}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                      page === item.key && "bg-accent font-semibold text-accent-foreground",
+                    )}
+                  >
+                    <item.icon className="size-3.5 shrink-0" />
+                    {item.label}
+                  </a>
+                );
+              })}
+            </div>
+          )}
           {/* 接口文档（票 23）：服务端渲染的独立页面，新标签打开，不参与内部页面状态 */}
           <a
             href="/docs"
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="mt-3 flex items-center gap-2.5 rounded-base border-t border-border px-2.5 pt-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <BookOpen className="size-4 shrink-0" />
             接口文档
@@ -134,6 +194,7 @@ export default function App() {
           {page === "parses" && <Parses />}
           {page === "settings" && <SettingsPools />}
           {page === "profiles" && <Profiles />}
+          {page === "external" && <ExternalConfigs />}
           {page === "versions" && <Versions />}
         </main>
       </div>

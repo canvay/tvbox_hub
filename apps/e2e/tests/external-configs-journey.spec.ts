@@ -40,10 +40,8 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保分�
   await siteModal.getByRole("button", { name: "确定" }).click();
   await expect(page.getByRole("row", { name: /旧名甲/ })).toBeVisible();
 
-  /* 配置管理 → 外部配置源 */
-  await page.getByRole("link", { name: "配置管理" }).click();
-  await expect(page.getByText("方案列表")).toBeVisible(); // 默认停在「我的方案」
-  await page.getByRole("tab", { name: "外部配置源" }).click();
+  /* 侧栏「配置管理 → 外部配置源」二级菜单直达外部源页 */
+  await page.getByRole("link", { name: "外部配置源" }).click();
 
   // 新增外部源
   await page.getByRole("button", { name: /新增外部源/ }).click();
@@ -115,8 +113,7 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保分�
   await expect(page.getByRole("row", { name: /e2e导入站乙/ })).toBeVisible();
 
   /* 从地址导入（不保存直接用）+ 顺手保存为外部源，返回列表断言落库 */
-  await page.getByRole("link", { name: "配置管理" }).click();
-  await page.getByRole("tab", { name: "外部配置源" }).click();
+  await page.getByRole("link", { name: "外部配置源" }).click();
   await page.getByRole("button", { name: /从地址导入/ }).click();
   await expect(page.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue("");
   await page.getByPlaceholder(/粘贴 TVBox 配置地址/).fill("http://localhost:3198/config.json");
