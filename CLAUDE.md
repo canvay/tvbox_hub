@@ -10,7 +10,7 @@
 
 ### Issue tracker
 
-Issues 以本地 Markdown 文件形式存放在 `.scratch/<feature-slug>/`。见 `docs/agents/issue-tracker.md`。
+Issues 以 GitHub Issues 为准（`canvay/tvbox_hub`），用 `gh` CLI 读写。`.scratch/tvbox-hub-v1/` 是迁移前的只读归档。见 `docs/agents/issue-tracker.md`。
 
 ### Domain docs
 
