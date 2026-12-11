@@ -10,7 +10,7 @@
 
 ### Issue tracker
 
-Issues 以 GitHub Issues 为准（`canvay/tvbox_hub`），用 `gh` CLI 读写。`.scratch/tvbox-hub-v1/` 是迁移前的只读归档。见 `docs/agents/issue-tracker.md`。
+Issues 以 GitHub Issues 为准（`canvay/tvbox_hub`），用 `gh` CLI 读写。v1 规格见 `docs/specs/v1.md`。见 `docs/agents/issue-tracker.md`。
 
 ### Domain docs
 

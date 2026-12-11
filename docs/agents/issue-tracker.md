@@ -2,7 +2,7 @@
 
 本仓库的 issues 以 GitHub Issues 为准：<https://github.com/canvay/tvbox_hub/issues>，用 `gh` CLI 读写。
 
-`.scratch/tvbox-hub-v1/`（spec 与票 01–26）已于 2026-12-11 迁入 GitHub（issue #1–#26），本地文件保留为**只读归档**，不再更新。
+v1 的票 01–26 已于 2026-12-11 迁入 GitHub（issue #1–#26），本地副本已删除；规格文档在 `docs/specs/v1.md`（票面里的「spec 故事 N」指向它）。
 
 ## 编号与状态
 
