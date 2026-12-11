@@ -10,6 +10,7 @@ import {
   type ParsedLiveEntry,
   type ParsedParseEntry,
   type ParsedSiteEntry,
+  type ParsedSpiderEntry,
   type Site,
   type SiteType,
 } from "@tvbox-hub/shared";
@@ -21,6 +22,7 @@ import {
   parses,
   siteGroups,
   sites,
+  spiderJars,
   type SiteRow,
 } from "../db/schema.js";
 import { performCheck } from "../health/check.js";
@@ -365,24 +367,29 @@ export function registerSiteRoutes(
 
     let parsed;
     try {
-      parsed = parseTvboxConfig(fetched.text);
+      // baseUrl 供 spider 相对路径补全（相对配置源地址，与 TVBox 客户端一致）
+      parsed = parseTvboxConfig(fetched.text, { baseUrl: url });
     } catch (err) {
       return c.json({ error: (err as Error).message }, 422);
     }
 
-    const [existingSiteUrls, existingParseUrls, existingGroupNames] = await Promise.all([
-      db.select({ url: sites.url }).from(sites),
-      db.select({ url: parses.url }).from(parses),
-      db.select({ name: liveGroups.name }).from(liveGroups),
-    ]);
+    const [existingSiteUrls, existingParseUrls, existingGroupNames, existingSpiderUrls] =
+      await Promise.all([
+        db.select({ url: sites.url }).from(sites),
+        db.select({ url: parses.url }).from(parses),
+        db.select({ name: liveGroups.name }).from(liveGroups),
+        db.select({ url: spiderJars.url }).from(spiderJars),
+      ]);
     const siteUrls = new Set(existingSiteUrls.map((r) => r.url));
     const parseUrls = new Set(existingParseUrls.map((r) => r.url));
     const groupNames = new Set(existingGroupNames.map((r) => r.name));
+    const spiderUrls = new Set(existingSpiderUrls.map((r) => r.url));
 
     return c.json({
       sites: parsed.sites.map((s) => ({ ...s, existing: siteUrls.has(s.api) })),
       lives: parsed.lives.map((l) => ({ ...l, groupExists: groupNames.has(l.name) })),
       parses: parsed.parses.map((p) => ({ ...p, existing: parseUrls.has(p.url) })),
+      spiders: parsed.spiders.map((s) => ({ ...s, existing: spiderUrls.has(s.url) })),
       warnings: parsed.warnings,
       via: fetched.via,
     });
@@ -394,7 +401,7 @@ export function registerSiteRoutes(
   // 直播条目（票 21）：按组名复用已有分组（无则新建），组内建一条频道（urls=[地址]）
   router.post("/import", async (c) => {
     const body = await c.req
-      .json<{ sites?: unknown; lives?: unknown; parses?: unknown }>()
+      .json<{ sites?: unknown; lives?: unknown; parses?: unknown; spiders?: unknown }>()
       .catch(() => null);
     if (!body) {
       return c.json({ error: "请提供要导入的条目列表" }, 400);
@@ -402,7 +409,13 @@ export function registerSiteRoutes(
     const rawSites = Array.isArray(body.sites) ? body.sites : [];
     const rawLives = Array.isArray(body.lives) ? body.lives : [];
     const rawParses = Array.isArray(body.parses) ? body.parses : [];
-    if (rawSites.length === 0 && rawLives.length === 0 && rawParses.length === 0) {
+    const rawSpiders = Array.isArray(body.spiders) ? body.spiders : [];
+    if (
+      rawSites.length === 0 &&
+      rawLives.length === 0 &&
+      rawParses.length === 0 &&
+      rawSpiders.length === 0
+    ) {
       return c.json({ error: "未选择任何条目" }, 400);
     }
 
@@ -543,6 +556,39 @@ export function registerSiteRoutes(
       parsesImported++;
     }
 
+    /* ---------------- spider jar（票 25）：url 匹配键，overwrite 覆盖更新名称 ---------------- */
+    const SPIDER_URL_MAX = 500;
+    const spiderRows = await db.select({ id: spiderJars.id, url: spiderJars.url }).from(spiderJars);
+    const spiderByUrl = new Map(spiderRows.map((r) => [r.url, r.id]));
+    const seenSpiderBatch = new Set<string>();
+    let spidersImported = 0;
+    let spidersUpdated = 0;
+    for (const raw of rawSpiders as Array<Record<string, unknown>>) {
+      const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
+      const url = typeof raw.url === "string" && raw.url.trim() ? raw.url.trim() : null;
+      if (!name || !url || url.length > SPIDER_URL_MAX || !/^https?:\/\/.+/i.test(url)) {
+        skipped.push(`${name ?? url ?? "未知 spider 条目"}：spider 数据不完整`);
+        continue;
+      }
+      if (seenSpiderBatch.has(url)) {
+        skipped.push(`${name}：批内重复`);
+        continue;
+      }
+      seenSpiderBatch.add(url);
+      const existingId = spiderByUrl.get(url);
+      if (existingId !== undefined) {
+        if (raw.overwrite === true) {
+          await db.update(spiderJars).set({ name }).where(eq(spiderJars.id, existingId));
+          spidersUpdated++;
+        } else {
+          skipped.push(`${name}：spider 地址已存在`);
+        }
+        continue;
+      }
+      await db.insert(spiderJars).values({ name, url });
+      spidersImported++;
+    }
+
     // 导入即自动测活（并行；type 3 跳过并保持 unknown）
     const checkResults = await Promise.all(
       inserted.map(async (site) => {
@@ -570,6 +616,8 @@ export function registerSiteRoutes(
       livesImported,
       parsesImported,
       parsesUpdated,
+      spidersImported,
+      spidersUpdated,
       skipped,
       checkResults,
     });

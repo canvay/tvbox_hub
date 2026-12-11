@@ -17,6 +17,7 @@ import type {
   ParsedLiveEntry,
   ParsedParseEntry,
   ParsedSiteEntry,
+  ParsedSpiderEntry,
 } from "@tvbox-hub/shared";
 import { PARSE_TYPE_LABELS, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import {
@@ -52,6 +53,7 @@ const URL_PATTERN = /^https?:\/\/.+/i;
 type PreviewEntry = ParsedSiteEntry & { existing: boolean };
 type PreviewLive = ParsedLiveEntry & { groupExists: boolean };
 type PreviewParse = ParsedParseEntry & { existing: boolean };
+type PreviewSpider = ParsedSpiderEntry & { existing: boolean };
 
 interface SourceFormState {
   name: string;
@@ -93,7 +95,7 @@ function SectionHeader({
   );
 }
 
-/* ---------------- 解析导入子页（票 22：替代弹窗，全宽展示三区块） ---------------- */
+/* ---------------- 解析导入子页（票 22：替代弹窗，全宽展示四区块：站点、直播、解析器、spider jar） ---------------- */
 
 function ImportView({
   initialUrl,
@@ -111,12 +113,14 @@ function ImportView({
   const [preview, setPreview] = useState<PreviewEntry[] | null>(null);
   const [previewLives, setPreviewLives] = useState<PreviewLive[] | null>(null);
   const [previewParses, setPreviewParses] = useState<PreviewParse[] | null>(null);
+  const [previewSpiders, setPreviewSpiders] = useState<PreviewSpider[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [via, setVia] = useState<string | null>(null);
-  /** 三类选中集合均按各自预览列表下标记录（编辑后仍保持勾选关系） */
+  /** 四类选中集合均按各自预览列表下标记录（编辑后仍保持勾选关系） */
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selectedLives, setSelectedLives] = useState<Set<number>>(new Set());
   const [selectedParses, setSelectedParses] = useState<Set<number>>(new Set());
+  const [selectedSpiders, setSelectedSpiders] = useState<Set<number>>(new Set());
   /** 站点级测活结果：下标 → 结果（临时展示，不落库） */
   const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
   const [checkingAll, setCheckingAll] = useState(false);
@@ -125,10 +129,11 @@ function ImportView({
   const [importing, setImporting] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [savingSource, setSavingSource] = useState(false);
-  /* 三区块折叠状态（默认展开） */
+  /* 四区块折叠状态（默认展开） */
   const [openSites, setOpenSites] = useState(true);
   const [openLives, setOpenLives] = useState(true);
   const [openParses, setOpenParses] = useState(true);
+  const [openSpiders, setOpenSpiders] = useState(true);
 
   function toggleIn(setter: typeof setSelected, index: number, checked: boolean) {
     setter((prev) => {
@@ -164,9 +169,20 @@ function ImportView({
     return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
   });
 
-  const totalSelected = selected.size + selectedLives.size + selectedParses.size;
+  const visibleSpiderIndexes = (previewSpiders ?? []).map((_, i) => i).filter((i) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const entry = previewSpiders![i]!;
+    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+  });
+
+  const totalSelected =
+    selected.size + selectedLives.size + selectedParses.size + selectedSpiders.size;
   const totalEntries =
-    (preview?.length ?? 0) + (previewLives?.length ?? 0) + (previewParses?.length ?? 0);
+    (preview?.length ?? 0) +
+    (previewLives?.length ?? 0) +
+    (previewParses?.length ?? 0) +
+    (previewSpiders?.length ?? 0);
   const hasAnyEntries = preview !== null && totalEntries > 0;
 
   /** 站点级批量测活：给定的预览下标集合（不落库，仅对话框内展示） */
@@ -211,9 +227,11 @@ function ImportView({
     setPreview(null);
     setPreviewLives(null);
     setPreviewParses(null);
+    setPreviewSpiders(null);
     setSelected(new Set());
     setSelectedLives(new Set());
     setSelectedParses(new Set());
+    setSelectedSpiders(new Set());
     setChecks({});
     try {
       const res = await fetch("/api/sites/import/preview", {
@@ -225,6 +243,7 @@ function ImportView({
         sites?: Array<ParsedSiteEntry & { existing: boolean }>;
         lives?: Array<ParsedLiveEntry & { groupExists: boolean }>;
         parses?: Array<ParsedParseEntry & { existing: boolean }>;
+        spiders?: Array<ParsedSpiderEntry & { existing: boolean }>;
         warnings?: string[];
         via?: string;
         error?: string;
@@ -236,16 +255,21 @@ function ImportView({
       const sites = body.sites ?? [];
       const lives = body.lives ?? [];
       const parseEntries = body.parses ?? [];
+      const spiderEntries = body.spiders ?? [];
       setPreview(sites);
       setPreviewLives(lives);
       setPreviewParses(parseEntries);
+      setPreviewSpiders(spiderEntries);
       setWarnings(body.warnings ?? []);
       setVia(body.via ?? null);
-      // 默认勾选：站点/解析器取非重复条目（已存在的勾选即覆盖更新），直播全部勾选
+      // 默认勾选：站点/解析器/spider 取非重复条目（已存在的勾选即覆盖更新），直播全部勾选
       setSelected(new Set(sites.map((s, i) => (s.existing ? -1 : i)).filter((i) => i >= 0)));
       setSelectedLives(new Set(lives.map((_, i) => i)));
       setSelectedParses(
         new Set(parseEntries.map((p, i) => (p.existing ? -1 : i)).filter((i) => i >= 0)),
+      );
+      setSelectedSpiders(
+        new Set(spiderEntries.map((s, i) => (s.existing ? -1 : i)).filter((i) => i >= 0)),
       );
     } finally {
       setParsing(false);
@@ -256,6 +280,7 @@ function ImportView({
     const pickedSites = [...selected];
     const pickedLives = [...selectedLives];
     const pickedParses = [...selectedParses];
+    const pickedSpiders = [...selectedSpiders];
     if (totalSelected === 0) {
       toast.warning("请至少选择一个要导入的条目");
       return;
@@ -279,6 +304,14 @@ function ImportView({
                 })),
               }
             : {}),
+          ...(pickedSpiders.length
+            ? {
+                spiders: pickedSpiders.map((i) => ({
+                  ...previewSpiders![i]!,
+                  overwrite: previewSpiders![i]!.existing,
+                })),
+              }
+            : {}),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
@@ -287,6 +320,8 @@ function ImportView({
         livesImported?: number;
         parsesImported?: number;
         parsesUpdated?: number;
+        spidersImported?: number;
+        spidersUpdated?: number;
         skipped?: string[];
         error?: string;
       };
@@ -300,6 +335,8 @@ function ImportView({
       if (body.livesImported) parts.push(`直播分组 ${body.livesImported}`);
       if (body.parsesImported) parts.push(`解析器 ${body.parsesImported}`);
       if (body.parsesUpdated) parts.push(`更新解析器 ${body.parsesUpdated}`);
+      if (body.spidersImported) parts.push(`Spider jar ${body.spidersImported}`);
+      if (body.spidersUpdated) parts.push(`更新 Spider jar ${body.spidersUpdated}`);
       toast.success(
         `已导入 ${parts.join("、") || "0 个条目"}` +
           (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : ""),
@@ -629,6 +666,61 @@ function ImportView({
                                   <Badge variant="outline">
                                     {entry.type} · {PARSE_TYPE_LABELS[entry.type]}
                                   </Badge>
+                                </TableCell>
+                                <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
+                                  {entry.url}
+                                </TableCell>
+                                <TableCell>
+                                  {entry.existing && (
+                                    <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </section>
+              )}
+              {/* spider jar 区块（票 25，只读 + 可折叠） */}
+              {previewSpiders!.length > 0 && (
+                <section className="rounded-base border border-border">
+                  <SectionHeader
+                    label="Spider jar"
+                    count={previewSpiders!.length}
+                    selectedCount={selectedSpiders.size}
+                    open={openSpiders}
+                    onToggle={() => setOpenSpiders((o) => !o)}
+                  />
+                  {openSpiders && (
+                    <div className="border-t border-border">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-10">选择</TableHead>
+                            <TableHead>名称</TableHead>
+                            <TableHead>地址</TableHead>
+                            <TableHead>标记</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {visibleSpiderIndexes.map((index) => {
+                            const entry = previewSpiders![index]!;
+                            return (
+                              <TableRow key={index}>
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selectedSpiders.has(index)}
+                                    onCheckedChange={(checked) =>
+                                      toggleIn(setSelectedSpiders, index, checked === true)
+                                    }
+                                    aria-label={`选择 spider ${entry.name}`}
+                                  />
+                                </TableCell>
+                                <TableCell className="max-w-44 truncate font-medium">
+                                  {entry.name}
                                 </TableCell>
                                 <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
                                   {entry.url}

@@ -81,28 +81,33 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保分�
   await page.getByRole("button", { name: /站点（2）/ }).click();
   await expect(page.getByText("e2e导入站甲")).toBeVisible();
 
-  // 票 21：直播与解析器区块可见，默认全勾（均为新条目）
+  // 票 21/25：直播、解析器与 spider jar 区块可见，默认全勾（均为新条目）
   await expect(page.getByText(/直播（1）/)).toBeVisible();
   await expect(page.getByText(/解析器（1）/)).toBeVisible();
+  await expect(page.getByText(/Spider jar（1）/)).toBeVisible();
   const checkLive = page.getByRole("checkbox", { name: "选择直播 e2e配置直播组" });
   await expect(checkLive).toBeChecked();
   const checkParse = page.getByRole("checkbox", { name: "选择解析器 e2e导入解析器" });
   await expect(checkParse).toBeChecked();
+  const checkSpider = page.getByRole("checkbox", { name: /选择 spider e2e导入爬虫\.jar/ });
+  await expect(checkSpider).toBeChecked();
 
   // 站点级批量测活：两条都是 stub maccms 上游 → 可用
   await page.getByRole("button", { name: /站点测活/ }).click();
   await expect(page.getByText(/可用 \d+ms/).first()).toBeVisible();
 
-  // 勾选甲（= 覆盖更新），连同乙 + 直播 + 解析器一起导入；成功后回到列表
+  // 勾选甲（= 覆盖更新），连同乙 + 直播 + 解析器 + spider 一起导入；成功后回到列表
   await checkA.check();
   await page.getByRole("button", { name: /导入所选/ }).click();
   await expect(page.getByRole("button", { name: /从地址导入/ })).toBeVisible();
 
-  /* 断言直播分组与解析器已落库 */
+  /* 断言直播分组、解析器与 spider jar 已落库 */
   await page.getByRole("link", { name: "直播" }).click();
   await expect(page.getByText("e2e配置直播组").first()).toBeVisible();
   await page.getByRole("link", { name: "解析" }).click();
   await expect(page.getByText("e2e导入解析器").first()).toBeVisible();
+  await page.getByRole("link", { name: "Spider Jar" }).click();
+  await expect(page.getByText("e2e导入爬虫.jar").first()).toBeVisible();
 
   /* 断言覆盖更新：甲改名进方案但没有冲掉分组与备注；乙是新导入 */
   await page.getByRole("link", { name: "站点" }).click();

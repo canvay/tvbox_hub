@@ -155,7 +155,8 @@ export function registerExternalConfigRoutes(
     let via: string | undefined;
     try {
       const fetched = await fetchConfigText(record.url, fetchFn);
-      const parsed = parseTvboxConfig(fetched.text);
+      // baseUrl 供 spider 相对路径补全（相对配置源地址，与 TVBox 客户端一致）
+      const parsed = parseTvboxConfig(fetched.text, { baseUrl: record.url });
       ok = true;
       siteCount = parsed.sites.length;
       via = fetched.via;

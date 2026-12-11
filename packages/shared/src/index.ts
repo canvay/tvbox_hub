@@ -224,12 +224,20 @@ export interface ParsedParseEntry {
   url: string;
 }
 
+/** 解析出的单个 spider jar 条目（票 25：顶层 spider 字段，地址可带 ;md5;hash 后缀） */
+export interface ParsedSpiderEntry {
+  name: string;
+  url: string;
+}
+
 export interface ParseConfigResult {
   sites: ParsedSiteEntry[];
   /** 直播源条目（票 21 起提取；旧调用方按需取用） */
   lives: ParsedLiveEntry[];
   /** 解析器条目（票 21 起提取） */
   parses: ParsedParseEntry[];
+  /** spider jar 条目（票 25 起提取；名称从 URL 文件名派生） */
+  spiders: ParsedSpiderEntry[];
   /** 被跳过的条目及原因（不阻断解析） */
   warnings: string[];
 }
@@ -378,13 +386,17 @@ function loosenJson(text: string): string {
 }
 
 /**
- * 解析 TVBox 单仓配置文本，提取 sites / lives / parses 为可导入条目。
+ * 解析 TVBox 单仓配置文本，提取 sites / lives / parses / spiders 为可导入条目。
  * 致命问题（非法 JSON / 无 sites 数组）抛 Error；
  * 单条问题（类型非法、空 api 等）跳过并记入 warnings。
  * 各类别内部按地址去重（只保留第一条）。
  * 社区配置常带 JS 风格注释与尾逗号，先用宽松预处理再按 JSON 解析。
+ * options.baseUrl：spider 支持相对路径（如 ./jar/x.jar），按配置源地址补全（TVBox 客户端同语义）。
  */
-export function parseTvboxConfig(text: string): ParseConfigResult {
+export function parseTvboxConfig(
+  text: string,
+  options: { baseUrl?: string } = {},
+): ParseConfigResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -482,7 +494,62 @@ export function parseTvboxConfig(text: string): ParseConfigResult {
     });
   }
 
-  return { sites, lives, parses, warnings };
+  /* spider jar 条目（票 25）：顶层 spider 字符串，无名称字段——名称取 URL 文件名。
+     逗号拆多 jar；分号后缀（;md5;hash）按池约定原样保留在 url 里。 */
+  const spiders: ParsedSpiderEntry[] = [];
+  const seenSpiderUrls = new Set<string>();
+  if (typeof obj.spider === "string" && obj.spider.trim()) {
+    const baseUrl = options.baseUrl?.trim();
+    obj.spider.split(",").forEach((seg, index) => {
+      const item = seg.trim();
+      if (!item) return;
+      const rawPath = item.split(";")[0]!.trim();
+      // 分号后的部分（;md5;hash）原样保留，拼在补全后的地址后面
+      const suffix = item.slice(rawPath.length);
+      let urlPart = rawPath;
+      if (!/^https?:\/\//i.test(rawPath)) {
+        // 相对路径：按配置源地址补全（与 TVBox 客户端一致）；无 baseUrl 则跳过
+        if (baseUrl && /^https?:\/\//i.test(baseUrl)) {
+          try {
+            const resolved = new URL(rawPath, baseUrl);
+            // href 会把路径里的非 ASCII 百分号编码；解码回可读形态（请求时浏览器会自行再编码）
+            let decodedPath = resolved.pathname;
+            try {
+              decodedPath = decodeURIComponent(decodedPath);
+            } catch {
+              /* 畸形编码序列保持原样 */
+            }
+            urlPart = `${resolved.origin}${decodedPath}${resolved.search}${resolved.hash}`;
+          } catch {
+            warnings.push(`spider 第 ${index + 1} 段：相对路径无法按配置地址补全，已跳过`);
+            return;
+          }
+          // 补全后仍非 http(s)（如 ftp:// 绝对地址）同样跳过
+          if (!/^https?:\/\//i.test(urlPart)) {
+            warnings.push(`spider 第 ${index + 1} 段：不是 http(s) URL，已跳过`);
+            return;
+          }
+        } else {
+          warnings.push(
+            `spider 第 ${index + 1} 段：不是 http(s) URL 且无法按配置地址补全，已跳过`,
+          );
+          return;
+        }
+      }
+      const fullUrl = urlPart + suffix;
+      if (seenSpiderUrls.has(fullUrl)) {
+        warnings.push(`spider ${item}：地址重复，已跳过`);
+        return;
+      }
+      seenSpiderUrls.add(fullUrl);
+      // 名称取 URL 路径末段文件名（不用 URL 构造器——pathname 会把非 ASCII 百分号编码）
+      const file = urlPart.split("?")[0]!.split("/").filter(Boolean).pop();
+      const name = file || "spider.jar";
+      spiders.push({ name, url: fullUrl });
+    });
+  }
+
+  return { sites, lives, parses, spiders, warnings };
 }
 
 /* ------------------------------------------------------------------ */

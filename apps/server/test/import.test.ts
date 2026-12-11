@@ -50,11 +50,12 @@ const SAMPLE_CONFIG = JSON.stringify({
     { name: "示例解析器", type: 0, url: "https://parse.example.com/jx.php" },
     { name: "坏type解析", type: 9, url: "https://x.com/jx.php" },
   ],
+  spider: "https://jar.example.com/spider.jar;md5;abc123,https://jar2.example.com/x.jar,not-a-url",
 });
 
 describe("parseTvboxConfig 纯函数", () => {
   it("提取合法条目、跳过非法条目并给出 warnings、批内去重", () => {
-    const { sites, lives, parses, warnings } = parseTvboxConfig(SAMPLE_CONFIG);
+    const { sites, lives, parses, spiders, warnings } = parseTvboxConfig(SAMPLE_CONFIG);
     expect(sites.map((s) => s.name)).toEqual(["好站", "爬虫源"]);
     expect(sites[0]!.type).toBe(1);
     expect(sites[1]!.type).toBe(3);
@@ -64,17 +65,45 @@ describe("parseTvboxConfig 纯函数", () => {
     expect(lives[0]!.url).toBe("https://live.example.com/tv.txt");
     expect(parses.map((p) => p.name)).toEqual(["示例解析器"]);
     expect(parses[0]!.type).toBe(0);
-    expect(warnings).toHaveLength(6);
+    // spider 条目（票 25）：md5 后缀保留、多 jar 逗号拆分、非法段跳过、名称取文件名
+    expect(spiders).toHaveLength(2);
+    expect(spiders[0]).toEqual({
+      name: "spider.jar",
+      url: "https://jar.example.com/spider.jar;md5;abc123",
+    });
+    expect(spiders[1]).toEqual({ name: "x.jar", url: "https://jar2.example.com/x.jar" });
+    expect(warnings).toHaveLength(7);
     expect(warnings.some((w) => w.includes("缺少 api"))).toBe(true);
     expect(warnings.some((w) => w.includes("type 必须是"))).toBe(true);
     expect(warnings.some((w) => w.includes("直播条目缺少 url"))).toBe(true);
     expect(warnings.some((w) => w.includes("直播地址重复"))).toBe(true);
     expect(warnings.some((w) => w.includes("解析器 type 必须是"))).toBe(true);
+    expect(warnings.some((w) => w.includes("不是 http(s) URL"))).toBe(true);
   });
 
   it("非法 JSON / 无 sites 数组抛出明确错误", () => {
     expect(() => parseTvboxConfig("<html>err</html>")).toThrow("不是合法 JSON");
     expect(() => parseTvboxConfig(JSON.stringify({ storeHouse: [] }))).toThrow("sites 数组");
+  });
+
+  it("spider 相对路径按 baseUrl 补全（票 25；qist 形状 ./jar/x.txt;md5;…）", () => {
+    const relative = JSON.stringify({
+      sites: [{ key: "a", name: "占位站", type: 1, api: "https://a.example.com/api" }],
+      spider: "./jar/fan.txt;md5;260ed9feb9da3e76147be7ee9e017005",
+    });
+    // 有 baseUrl：补全为绝对地址，md5 后缀保留
+    const withBase = parseTvboxConfig(relative, { baseUrl: "https://q.example.com/master/fty.json" });
+    expect(withBase.spiders).toHaveLength(1);
+    expect(withBase.spiders[0]).toEqual({
+      name: "fan.txt",
+      url: "https://q.example.com/master/jar/fan.txt;md5;260ed9feb9da3e76147be7ee9e017005",
+    });
+    expect(withBase.warnings).toHaveLength(0);
+
+    // 无 baseUrl：无法补全，跳过并给 warning
+    const noBase = parseTvboxConfig(relative);
+    expect(noBase.spiders).toHaveLength(0);
+    expect(noBase.warnings.some((w) => w.includes("无法按配置地址补全"))).toBe(true);
   });
 
   it("容忍社区配置的注释与尾逗号，字符串内 // 原样保留", () => {
@@ -123,6 +152,7 @@ describe("导入端点", () => {
       sites: Array<ParsedSiteEntry & { existing: boolean }>;
       lives: Array<{ name: string; url: string; groupExists: boolean }>;
       parses: Array<{ name: string; url: string; existing: boolean }>;
+      spiders: Array<{ name: string; url: string; existing: boolean }>;
       warnings: string[];
     };
     expect(body.sites.map((s) => s.name)).toEqual(["好站", "爬虫源"]);
@@ -133,6 +163,10 @@ describe("导入端点", () => {
     expect(body.lives[0]!.groupExists).toBe(false);
     expect(body.parses.map((p) => p.name)).toEqual(["示例解析器"]);
     expect(body.parses[0]!.existing).toBe(false);
+    // spider 预览（票 25）：预览传了 baseUrl，"not-a-url" 段作为相对路径被补全，共 3 条
+    expect(body.spiders).toHaveLength(3);
+    expect(body.spiders[0]!.name).toBe("spider.jar");
+    expect(body.spiders[0]!.existing).toBe(false);
     expect(body.warnings).toHaveLength(6);
   });
 
@@ -340,6 +374,52 @@ describe("直播与解析器导入（票 21）", () => {
     const updated = list.items.find((p) => p.url === "https://p.example.com/jx.php")!;
     expect(updated.name).toBe("新名");
     expect(updated.type).toBe(2);
+  });
+
+  it("spider jar 条目导入（票 25）：建池条目；重复跳过；overwrite 覆盖更新名称", async () => {
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        spiders: [{ name: "导入爬虫.jar", url: "https://s.example.com/spider.jar;md5;xyz" }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { spidersImported: number; spidersUpdated: number };
+    expect(body.spidersImported).toBe(1);
+    expect(body.spidersUpdated).toBe(0);
+
+    // 不带 overwrite：跳过
+    const skipRes = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        spiders: [{ name: "新名.jar", url: "https://s.example.com/spider.jar;md5;xyz" }],
+      }),
+    });
+    const skipBody = (await skipRes.json()) as { spidersImported: number; skipped: string[] };
+    expect(skipBody.parsesImported === undefined || skipBody.parsesImported === 0).toBe(true);
+    expect(skipBody.spidersImported).toBe(0);
+    expect(skipBody.skipped.some((s) => s.includes("spider 地址已存在"))).toBe(true);
+
+    // 带 overwrite：更新名称（url 匹配键不变，md5 后缀保留）
+    const upRes = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        spiders: [
+          { name: "新名.jar", url: "https://s.example.com/spider.jar;md5;xyz", overwrite: true },
+        ],
+      }),
+    });
+    const upBody = (await upRes.json()) as { spidersUpdated: number };
+    expect(upBody.spidersUpdated).toBe(1);
+
+    const pools = (await (await req("/api/settings-pools")).json()) as {
+      spiderJars: Array<{ name: string; url: string }>;
+    };
+    const updated = pools.spiderJars.find(
+      (j) => j.url === "https://s.example.com/spider.jar;md5;xyz",
+    )!;
+    expect(updated).toBeTruthy();
+    expect(updated.name).toBe("新名.jar");
   });
 
   it("只导直播/解析器时不需要 sites；全空仍然 400", async () => {

@@ -508,7 +508,7 @@ export const openapiSpec: OpenApiDocument = {
       },
       SiteImportPreviewResponse: {
         type: "object",
-        required: ["sites", "lives", "parses", "warnings", "via"],
+        required: ["sites", "lives", "parses", "spiders", "warnings", "via"],
         properties: {
           sites: {
             type: "array",
@@ -549,13 +549,25 @@ export const openapiSpec: OpenApiDocument = {
               },
             },
           },
+          spiders: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["name", "url", "existing"],
+              properties: {
+                name: { type: "string", description: "从 URL 文件名派生" },
+                url: { type: "string", description: "jar 地址，可带 ;md5;hash 后缀" },
+                existing: { type: "boolean", description: "Spider Jar 池内是否已存在同地址条目" },
+              },
+            },
+          },
           warnings: { type: "array", items: { type: "string" }, description: "被跳过的条目及原因" },
           via: { type: "string", description: "实际抓取来源标签（直连或镜像名）" },
         },
       },
       SiteImportRequest: {
         type: "object",
-        description: "至少选择一条站点/直播/解析器条目；各数组内条目可带 overwrite 覆盖同名地址",
+        description: "至少选择一条站点/直播/解析器/spider jar 条目；各数组内条目可带 overwrite 覆盖同名地址",
         properties: {
           sites: {
             type: "array",
@@ -595,6 +607,23 @@ export const openapiSpec: OpenApiDocument = {
               },
             },
           },
+          spiders: {
+            type: "array",
+            description: "spider jar 条目（票 25）：落到 Spider Jar 池",
+            items: {
+              type: "object",
+              required: ["name", "url"],
+              properties: {
+                name: { type: "string", description: "名称（解析时从 URL 文件名派生）" },
+                url: {
+                  type: "string",
+                  maxLength: 500,
+                  description: "jar 地址，可带 ;md5;hash 后缀（匹配键）",
+                },
+                overwrite: { type: "boolean", description: "地址已存在时是否覆盖更新名称" },
+              },
+            },
+          },
         },
         example: {
           sites: [
@@ -607,6 +636,7 @@ export const openapiSpec: OpenApiDocument = {
           ],
           lives: [{ name: "直播", url: "https://example.com/live.txt" }],
           parses: [{ name: "示例解析", type: 0, url: "https://example.com/parse?url=" }],
+          spiders: [{ name: "spider.jar", url: "https://example.com/spider.jar;md5;abc123" }],
         },
       },
       SiteCheckResultItem: {
@@ -1155,7 +1185,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "importSiteEntries",
         summary: "执行配置导入",
         description:
-          "按选中条目创建站点/直播频道/解析器。站点地址已存在时需显式 overwrite 才覆盖更新；直播按组名复用分组；导入的站点会自动测活（type 3 保持 unknown）。返回各类导入统计与被跳过的条目。",
+          "按选中条目创建站点/直播频道/解析器/spider jar。站点地址已存在时需显式 overwrite 才覆盖更新；直播按组名复用分组；spider jar 按地址匹配池（overwrite 覆盖更新名称）；导入的站点会自动测活（type 3 保持 unknown）。返回各类导入统计与被跳过的条目。",
         requestBody: {
           required: true,
           content: {

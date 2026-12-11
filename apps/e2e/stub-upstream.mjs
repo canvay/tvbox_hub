@@ -16,7 +16,8 @@ const MACMS_JSON = JSON.stringify({
 });
 
 const CONFIG_JSON = JSON.stringify({
-  spider: "",
+  // 票 25：解析子页的 spider 区块（相对路径按配置地址补全，md5 后缀保留）
+  spider: "./spider/e2e导入爬虫.jar;md5;abc123",
   sites: [
     {
       key: "stub_import_a",
