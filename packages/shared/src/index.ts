@@ -240,6 +240,8 @@ export interface ParsedSiteEntry {
   ext?: string;
   /** type=3 的引擎推断值；仅导入预览展示，执行时服务端重新推断 */
   spiderType?: SpiderType | null;
+  /** java 站点所在 jar 包地址（站点 jar 优先，否则顶层 spider 全局 jar）；非 java 为 null */
+  jarUrl?: string | null;
 }
 
 /** 解析出的单个直播源条目（TVBox lives 元素：通常是一个 TXT 直播源地址） */
@@ -255,10 +257,14 @@ export interface ParsedParseEntry {
   url: string;
 }
 
-/** 解析出的单个 spider jar 条目（票 25：顶层 spider 字段，地址可带 ;md5;hash 后缀） */
+/** 解析出的单个 spider jar 条目（地址可带 ;md5;hash 后缀） */
 export interface ParsedSpiderEntry {
   name: string;
   url: string;
+  /** jar 来源：顶层 spider / 站点 jar / 直播 jar */
+  source?: "spider" | "site" | "live";
+  /** 来源名（站点或直播条目名），顶层 spider 无 */
+  detail?: string;
 }
 
 export interface ParseConfigResult {
@@ -293,6 +299,14 @@ export interface ExternalConfig {
   /** 失败时的原因摘要 */
   lastCheckReason: string | null;
   lastCheckedAt: string | null;
+  /** 是否已有拉取快照（列表用；原文不随列表返回，避免大字段） */
+  hasConfigJson: boolean;
+  /** 最近一次拉取的配置原文（null = 从未拉取）；列表不返回大字段，由 /raw 端点单独读取 */
+  lastConfigJson: string | null;
+  /** 最近一次拉取来源（直连 / 镜像名） */
+  lastFetchVia: string | null;
+  /** 最近一次拉取时间（ISO 8601） */
+  lastFetchedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -437,6 +451,35 @@ function loosenJson(text: string): string {
 }
 
 /**
+ * 把相对地址按配置源地址补全为绝对地址（TVBox 客户端同语义）。
+ * - 绝对地址（含任意 scheme）原样返回；
+ * - 非路径形态（如 csp_ 类名、解析器 type 2 的 Serial/Demo 等特殊值）原样返回；
+ * - 形如 ./x、../x、/x 或含 / 的相对路径按 baseUrl 补全；无有效 baseUrl 或补全失败时原样返回。
+ * 纯函数，不抛异常。
+ */
+export function resolveConfigUrl(value: string, baseUrl?: string): string {
+  const raw = value.trim();
+  if (!raw || !baseUrl || !/^https?:\/\//i.test(baseUrl)) return raw;
+  // 已带 scheme（http/https/ftp 等）：原样保留
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) return raw;
+  // 非路径形态：csp_ 类名、Serial/Demo 等特殊值不含 / 也不以 . 开头
+  if (!raw.startsWith(".") && !raw.includes("/")) return raw;
+  try {
+    const resolved = new URL(raw, baseUrl);
+    // pathname 的非 ASCII 会被百分号编码；解码回可读形态（请求时浏览器会自行再编码）
+    let decodedPath = resolved.pathname;
+    try {
+      decodedPath = decodeURIComponent(decodedPath);
+    } catch {
+      /* 畸形编码序列保持原样 */
+    }
+    return `${resolved.origin}${decodedPath}${resolved.search}${resolved.hash}`;
+  } catch {
+    return raw;
+  }
+}
+
+/**
  * 宽松 JSON 解析：先按标准 JSON 解析；失败时剥离注释、尾逗号与 JS 风格非法转义后重试。
  * TVBox 社区配置常为 JSON5 风格，供解析导入与 JSON 查看器共用。
  */
@@ -454,7 +497,8 @@ export function parseLooseJson<T = unknown>(text: string): T {
  * 单条问题（类型非法、空 api 等）跳过并记入 warnings。
  * 各类别内部按地址去重（只保留第一条）。
  * 社区配置常带注释、尾逗号与 JS 风格转义，用 parseLooseJson 宽松解析。
- * options.baseUrl：spider 支持相对路径（如 ./jar/x.jar），按配置源地址补全（TVBox 客户端同语义）。
+ * options.baseUrl：站点接口、直播地址、解析器地址与 spider 均支持相对路径，
+ * 按配置源地址补全为绝对地址（TVBox 客户端同语义）；csp_ 类名等非路径形态原样保留。
  */
 export function parseTvboxConfig(
   text: string,
@@ -475,8 +519,21 @@ export function parseTvboxConfig(
   const seenApis = new Set<string>();
   const sites: ParsedSiteEntry[] = [];
 
+  // 顶层 spider 全局 jar（去掉 ;md5;hash 后缀、按配置源补全），供未单独写 jar 的 Java 站点回退
+  const spiderText = typeof obj.spider === "string" ? obj.spider.trim() : "";
+  const globalJar = spiderText
+    ? resolveConfigUrl(spiderText.split(",")[0]!.split(";")[0]!.trim(), options.baseUrl) || null
+    : null;
+
   obj.sites.forEach((entry, index) => {
-    const s = entry as { name?: unknown; key?: unknown; type?: unknown; api?: unknown; ext?: unknown };
+    const s = entry as {
+      name?: unknown;
+      key?: unknown;
+      type?: unknown;
+      api?: unknown;
+      ext?: unknown;
+      jar?: unknown;
+    };
     const label = typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : `第 ${index + 1} 条`;
 
     if (!SITE_TYPES.includes(s.type as SiteType)) {
@@ -484,11 +541,13 @@ export function parseTvboxConfig(
       return;
     }
     const type = s.type as SiteType;
-    const api = typeof s.api === "string" ? s.api.trim() : "";
-    if (!api) {
+    const rawApi = typeof s.api === "string" ? s.api.trim() : "";
+    if (!rawApi) {
       warnings.push(`${label}：缺少 api 字段，已跳过`);
       return;
     }
+    // 相对地址按配置源补全（csp_ 类名等非路径形态原样保留）
+    const api = resolveConfigUrl(rawApi, options.baseUrl);
     // 非 URL 形式的 api 仅允许爬虫源（csp_ 类名等）
     if (type !== 3 && !/^https?:\/\//i.test(api)) {
       warnings.push(`${label}：接口地址不是 http(s) URL，已跳过`);
@@ -499,12 +558,20 @@ export function parseTvboxConfig(
       return;
     }
     seenApis.add(api);
+    const spiderType = type === 3 ? inferSpiderType(api) : null;
+    // Java 站点：站点级 jar（去掉 ;md5;hash 后缀）优先，否则用顶层 spider 全局 jar
+    let jarUrl: string | null = null;
+    if (spiderType === "java") {
+      const siteJar = typeof s.jar === "string" ? s.jar.trim().split(";")[0]!.trim() : "";
+      jarUrl = siteJar ? resolveConfigUrl(siteJar, options.baseUrl) || null : globalJar;
+    }
     sites.push({
       name: label,
       type,
       api,
       ext: typeof s.ext === "string" ? s.ext : undefined,
-      spiderType: type === 3 ? inferSpiderType(api) : null,
+      spiderType,
+      jarUrl,
     });
   });
 
@@ -515,11 +582,12 @@ export function parseTvboxConfig(
     obj.lives.forEach((entry, index) => {
       const l = entry as { name?: unknown; url?: unknown };
       const label = typeof l.name === "string" && l.name.trim() ? l.name.trim() : `直播第 ${index + 1} 条`;
-      const url = typeof l.url === "string" ? l.url.trim() : "";
-      if (!url) {
+      const rawUrl = typeof l.url === "string" ? l.url.trim() : "";
+      if (!rawUrl) {
         warnings.push(`${label}：直播条目缺少 url，已跳过`);
         return;
       }
+      const url = resolveConfigUrl(rawUrl, options.baseUrl);
       if (seenLiveUrls.has(url)) {
         warnings.push(`${label}：直播地址重复，已跳过`);
         return;
@@ -540,11 +608,13 @@ export function parseTvboxConfig(
         warnings.push(`${label}：解析器 type 必须是 ${PARSE_TYPES.join("/")}，已跳过`);
         return;
       }
-      const url = typeof p.url === "string" ? p.url.trim() : "";
-      if (!url) {
+      const rawUrl = typeof p.url === "string" ? p.url.trim() : "";
+      if (!rawUrl) {
         warnings.push(`${label}：解析器缺少 url，已跳过`);
         return;
       }
+      // type 2 的 Serial/Demo 等特殊值无路径形态，resolveConfigUrl 会原样保留
+      const url = resolveConfigUrl(rawUrl, options.baseUrl);
       if (seenParseUrls.has(url)) {
         warnings.push(`${label}：解析器地址重复，已跳过`);
         return;
@@ -554,58 +624,78 @@ export function parseTvboxConfig(
     });
   }
 
-  /* spider jar 条目（票 25）：顶层 spider 字符串，无名称字段——名称取 URL 文件名。
-     逗号拆多 jar；分号后缀（;md5;hash）按池约定原样保留在 url 里。 */
+  /* spider jar 条目：汇总配置里所有 jar 来源——顶层 spider、各站点 jar、各直播 jar。
+     名称取 URL 文件名；逗号拆多 jar；分号后缀（;md5;hash）按池约定原样保留在 url 里；
+     相对路径按配置源补全；按完整地址去重（顶层优先）。 */
   const spiders: ParsedSpiderEntry[] = [];
   const seenSpiderUrls = new Set<string>();
-  if (typeof obj.spider === "string" && obj.spider.trim()) {
-    const baseUrl = options.baseUrl?.trim();
-    obj.spider.split(",").forEach((seg, index) => {
-      const item = seg.trim();
-      if (!item) return;
-      const rawPath = item.split(";")[0]!.trim();
-      // 分号后的部分（;md5;hash）原样保留，拼在补全后的地址后面
-      const suffix = item.slice(rawPath.length);
-      let urlPart = rawPath;
-      if (!/^https?:\/\//i.test(rawPath)) {
-        // 相对路径：按配置源地址补全（与 TVBox 客户端一致）；无 baseUrl 则跳过
-        if (baseUrl && /^https?:\/\//i.test(baseUrl)) {
+  const baseUrl = options.baseUrl?.trim();
+
+  function addSpiderJar(
+    item: string,
+    source: ParsedSpiderEntry["source"],
+    detail?: string,
+  ): void {
+    const raw = item.trim();
+    if (!raw) return;
+    const rawPath = raw.split(";")[0]!.trim();
+    // 分号后的部分（;md5;hash）原样保留，拼在补全后的地址后面
+    const suffix = raw.slice(rawPath.length);
+    let urlPart = rawPath;
+    if (!/^https?:\/\//i.test(rawPath)) {
+      // 相对路径一律按配置源补全（与客户端一致，含无扩展名的裸路径）
+      if (baseUrl && /^https?:\/\//i.test(baseUrl)) {
+        try {
+          const resolved = new URL(rawPath, baseUrl);
+          let decodedPath = resolved.pathname;
           try {
-            const resolved = new URL(rawPath, baseUrl);
-            // href 会把路径里的非 ASCII 百分号编码；解码回可读形态（请求时浏览器会自行再编码）
-            let decodedPath = resolved.pathname;
-            try {
-              decodedPath = decodeURIComponent(decodedPath);
-            } catch {
-              /* 畸形编码序列保持原样 */
-            }
-            urlPart = `${resolved.origin}${decodedPath}${resolved.search}${resolved.hash}`;
+            decodedPath = decodeURIComponent(decodedPath);
           } catch {
-            warnings.push(`spider 第 ${index + 1} 段：相对路径无法按配置地址补全，已跳过`);
-            return;
+            /* 畸形编码序列保持原样 */
           }
-          // 补全后仍非 http(s)（如 ftp:// 绝对地址）同样跳过
-          if (!/^https?:\/\//i.test(urlPart)) {
-            warnings.push(`spider 第 ${index + 1} 段：不是 http(s) URL，已跳过`);
-            return;
-          }
-        } else {
-          warnings.push(
-            `spider 第 ${index + 1} 段：不是 http(s) URL 且无法按配置地址补全，已跳过`,
-          );
-          return;
+          urlPart = `${resolved.origin}${decodedPath}${resolved.search}${resolved.hash}`;
+        } catch {
+          urlPart = rawPath;
         }
       }
-      const fullUrl = urlPart + suffix;
-      if (seenSpiderUrls.has(fullUrl)) {
-        warnings.push(`spider ${item}：地址重复，已跳过`);
-        return;
+    }
+    if (!/^https?:\/\//i.test(urlPart)) {
+      warnings.push(
+        `${detail ?? "spider"} 的 jar「${raw}」不是 http(s) URL 且无法按配置地址补全，已跳过`,
+      );
+      return;
+    }
+    const fullUrl = urlPart + suffix;
+    if (seenSpiderUrls.has(fullUrl)) return; // 顶层/站点/直播重复只保留先出现的
+    seenSpiderUrls.add(fullUrl);
+    // 名称取 URL 路径末段文件名（不用 URL 构造器——pathname 会把非 ASCII 百分号编码）
+    const file = urlPart.split("?")[0]!.split("/").filter(Boolean).pop();
+    const name = file || "spider.jar";
+    spiders.push({ name, url: fullUrl, source, detail });
+  }
+
+  // 1) 顶层 spider（可逗号分隔多个）
+  if (typeof obj.spider === "string" && obj.spider.trim()) {
+    obj.spider.split(",").forEach((seg) => addSpiderJar(seg, "spider"));
+  }
+  // 2) 各站点的 jar 字段（Java 源常用）
+  if (Array.isArray(obj.sites)) {
+    obj.sites.forEach((entry) => {
+      const s = entry as { name?: unknown; key?: unknown; jar?: unknown };
+      if (typeof s.jar === "string" && s.jar.trim()) {
+        const label = typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : "站点";
+        s.jar.split(",").forEach((seg) => addSpiderJar(seg, "site", label));
       }
-      seenSpiderUrls.add(fullUrl);
-      // 名称取 URL 路径末段文件名（不用 URL 构造器——pathname 会把非 ASCII 百分号编码）
-      const file = urlPart.split("?")[0]!.split("/").filter(Boolean).pop();
-      const name = file || "spider.jar";
-      spiders.push({ name, url: fullUrl });
+    });
+  }
+  // 3) 各直播的 jar 字段
+  if (Array.isArray(obj.lives)) {
+    obj.lives.forEach((entry) => {
+      const l = entry as { name?: unknown; jar?: unknown };
+      if (typeof l.jar === "string" && l.jar.trim()) {
+        const label = typeof l.name === "string" && l.name.trim() ? l.name : "直播";
+        l.jar.split(",").forEach((seg) => addSpiderJar(seg, "live", label));
+      }
     });
   }
 

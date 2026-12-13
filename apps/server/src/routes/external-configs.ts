@@ -21,6 +21,11 @@ function toDto(row: ExternalConfigRow) {
     lastCheckSiteCount: row.lastCheckSiteCount,
     lastCheckReason: row.lastCheckReason,
     lastCheckedAt: row.lastCheckedAt ? row.lastCheckedAt.toISOString() : null,
+    // 列表不返回 JSON 原文（可能很大），仅给是否已有快照的标记，原文用 /raw 读取
+    hasConfigJson: row.lastConfigJson !== null,
+    lastConfigJson: null,
+    lastFetchVia: row.lastFetchVia,
+    lastFetchedAt: row.lastFetchedAt ? row.lastFetchedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -140,8 +145,24 @@ export function registerExternalConfigRoutes(
     return c.json({ ok: true });
   });
 
-  // 查看配置原文（票 26）：按记录地址抓取，供前端 JSON 树展示。
-  // 前端直连会有 CORS 与可达性问题，必须经服务端（含 gh-proxy 回退）。
+  // 读取最近一次拉取的配置原文快照（不访问网络，前端 JSON 树展示）
+  // 前端直连会有 CORS 与可达性问题，必须经服务端代理拉取。
+  router.get("/:id/raw", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的外部源 id" }, 400);
+    }
+    const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
+    if (!record) return c.json({ error: "外部源不存在" }, 404);
+    return c.json({
+      text: record.lastConfigJson,
+      via: record.lastFetchVia,
+      fetchedAt: record.lastFetchedAt ? record.lastFetchedAt.toISOString() : null,
+    });
+  });
+
+  // 重新拉取配置原文并覆盖快照（更新前由前端让用户确认）。
+  // 抓取结果落库，供列表标记与解析页 JSON 区块复用。
   router.post("/:id/raw", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
@@ -152,7 +173,21 @@ export function registerExternalConfigRoutes(
 
     try {
       const fetched = await fetchConfigText(record.url, fetchFn);
-      return c.json({ text: fetched.text, via: fetched.via });
+      const now = new Date();
+      await db
+        .update(externalConfigs)
+        .set({
+          lastConfigJson: fetched.text,
+          lastFetchVia: fetched.via,
+          lastFetchedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(externalConfigs.id, id));
+      return c.json({
+        text: fetched.text,
+        via: fetched.via,
+        fetchedAt: now.toISOString(),
+      });
     } catch (err) {
       return c.json({ error: `抓取失败：${String((err as Error).message ?? err)}` }, 502);
     }

@@ -8,6 +8,7 @@ import {
   Info,
   Plus,
   RefreshCw,
+  Save,
   Trash2,
   TriangleAlert,
   Zap,
@@ -23,10 +24,12 @@ import type {
   ParsedSpiderEntry,
 } from "@tvbox-hub/shared";
 import {
+  PARSE_TYPES,
   PARSE_TYPE_LABELS,
   SITE_TYPES,
   SITE_TYPE_LABELS,
   SPIDER_TYPE_LABELS,
+  SPIDER_TYPES,
   parseLooseJson,
 } from "@tvbox-hub/shared";
 import {
@@ -71,6 +74,18 @@ const URL_PATTERN = /^https?:\/\/.+/i;
 const SITE_TYPE_OPTIONS = SITE_TYPES.map((t) => ({
   value: String(t),
   label: `${t} · ${SITE_TYPE_LABELS[t]}`,
+}));
+
+/** 爬虫类型筛选项（与站点页一致） */
+const SPIDER_TYPE_OPTIONS = SPIDER_TYPES.map((t) => ({
+  value: t,
+  label: SPIDER_TYPE_LABELS[t],
+}));
+
+/** 解析器类型筛选项 */
+const PARSE_TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
+  value: String(t),
+  label: `${t} · ${PARSE_TYPE_LABELS[t]}`,
 }));
 
 type PreviewEntry = ParsedSiteEntry & { existing: boolean };
@@ -139,6 +154,9 @@ function ImportView({
   const [previewSpiders, setPreviewSpiders] = useState<PreviewSpider[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [via, setVia] = useState<string | null>(null);
+  /** 本次解析抓取的配置原文，供可折叠 JSON 区块展示 */
+  const [configText, setConfigText] = useState<string | null>(null);
+  const [openConfigJson, setOpenConfigJson] = useState(false);
   /** 四类选中集合均按各自预览列表下标记录（编辑后仍保持勾选关系） */
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selectedLives, setSelectedLives] = useState<Set<number>>(new Set());
@@ -149,8 +167,10 @@ function ImportView({
   const [checkingAll, setCheckingAll] = useState(false);
   const [checkingOne, setCheckingOne] = useState<number | null>(null);
   const [search, setSearch] = useState("");
-  /** 站点类型筛选（all = 全部），只作用于站点区块 */
+  /** 站点/解析器类型筛选（all = 全部），各自只作用于对应区块 */
   const [siteTypeFilter, setSiteTypeFilter] = useState("all");
+  const [spiderTypeFilter, setSpiderTypeFilter] = useState("all");
+  const [parseTypeFilter, setParseTypeFilter] = useState("all");
   /** 跳过条目默认折叠，避免大配置一次渲染上千条 */
   const [openWarnings, setOpenWarnings] = useState(false);
   /** 四个区块各自分页（客户端），共用每页条数 */
@@ -160,7 +180,11 @@ function ImportView({
   const [pageParses, setPageParses] = useState(1);
   const [pageSpiders, setPageSpiders] = useState(1);
   const [importing, setImporting] = useState(false);
-  const [saveName, setSaveName] = useState("");
+  /** 批量导入模式：默认只读，点「批量导入」后才显示勾选框与导入操作 */
+  const [selectMode, setSelectMode] = useState(false);
+  /* 保存为外部源弹窗：地址行「保存」按钮触发 */
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveForm, setSaveForm] = useState<SourceFormState>(EMPTY_SOURCE_FORM);
   const [savingSource, setSavingSource] = useState(false);
   /* 四区块折叠状态（默认展开） */
   const [openSites, setOpenSites] = useState(true);
@@ -181,9 +205,33 @@ function ImportView({
     toggleIn(setSelected, index, checked);
   }
 
+  /** 区块内的全选/反选按钮：只作用于本区块的可见条目 */
+  function sectionSelectOps(
+    visible: number[],
+    setter: typeof setSelected,
+  ) {
+    if (!selectMode) return null;
+    const invert = (prev: Set<number>) => {
+      const next = new Set<number>();
+      for (const i of visible) if (!prev.has(i)) next.add(i);
+      return next;
+    };
+    return (
+      <>
+        <Button variant="secondary" size="sm" onClick={() => setter(new Set(visible))}>
+          全选
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setter(invert)}>
+          反选
+        </Button>
+      </>
+    );
+  }
+
   const visibleIndexes = (preview ?? []).map((_, i) => i).filter((i) => {
     const entry = preview![i]!;
     if (siteTypeFilter !== "all" && String(entry.type) !== siteTypeFilter) return false;
+    if (spiderTypeFilter !== "all" && entry.spiderType !== spiderTypeFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return entry.name.toLowerCase().includes(q) || entry.api.toLowerCase().includes(q);
@@ -197,9 +245,10 @@ function ImportView({
   });
 
   const visibleParseIndexes = (previewParses ?? []).map((_, i) => i).filter((i) => {
+    const entry = previewParses![i]!;
+    if (parseTypeFilter !== "all" && String(entry.type) !== parseTypeFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    const entry = previewParses![i]!;
     return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
   });
 
@@ -216,7 +265,7 @@ function ImportView({
     setPageLives(1);
     setPageParses(1);
     setPageSpiders(1);
-  }, [search, siteTypeFilter]);
+  }, [search, siteTypeFilter, spiderTypeFilter, parseTypeFilter]);
 
   const pagedSites = paginate(visibleIndexes, pageSites, previewPageSize);
   const pagedLives = paginate(visibleLiveIndexes, pageLives, previewPageSize);
@@ -278,6 +327,7 @@ function ImportView({
 
   async function handleParse() {
     setParsing(true);
+    setSelectMode(false);
     setParseError(null);
     setPreview(null);
     setPreviewLives(null);
@@ -289,6 +339,7 @@ function ImportView({
     setSelectedSpiders(new Set());
     setChecks({});
     setSiteTypeFilter("all");
+    setSpiderTypeFilter("all");
     setOpenWarnings(false);
     setPageSites(1);
     setPageLives(1);
@@ -307,6 +358,7 @@ function ImportView({
         spiders?: Array<ParsedSpiderEntry & { existing: boolean }>;
         warnings?: string[];
         via?: string;
+        text?: string;
         error?: string;
       };
       if (!res.ok) {
@@ -323,15 +375,13 @@ function ImportView({
       setPreviewSpiders(spiderEntries);
       setWarnings(body.warnings ?? []);
       setVia(body.via ?? null);
-      // 默认勾选：站点/解析器/spider 取非重复条目（已存在的勾选即覆盖更新），直播全部勾选
-      setSelected(new Set(sites.map((s, i) => (s.existing ? -1 : i)).filter((i) => i >= 0)));
-      setSelectedLives(new Set(lives.map((_, i) => i)));
-      setSelectedParses(
-        new Set(parseEntries.map((p, i) => (p.existing ? -1 : i)).filter((i) => i >= 0)),
-      );
-      setSelectedSpiders(
-        new Set(spiderEntries.map((s, i) => (s.existing ? -1 : i)).filter((i) => i >= 0)),
-      );
+      setConfigText(body.text ?? null);
+      setOpenConfigJson(false);
+      // 默认全部不勾选：进入批量导入模式后再逐项选择
+      setSelected(new Set());
+      setSelectedLives(new Set());
+      setSelectedParses(new Set());
+      setSelectedSpiders(new Set());
     } finally {
       setParsing(false);
     }
@@ -408,14 +458,17 @@ function ImportView({
     }
   }
 
+  /** 地址行「保存」按钮：带出当前地址，打开保存弹窗 */
+  function openSaveSource() {
+    setSaveForm({ name: "", url: url.trim(), remark: "" });
+    setSaveOpen(true);
+  }
+
   /** 保存为外部源（可选动作：不保存也可直接解析导入） */
-  async function handleSaveSource() {
-    if (!saveName.trim()) {
-      toast.error("请填写外部源名称");
-      return;
-    }
-    if (!URL_PATTERN.test(url.trim())) {
-      toast.error("配置地址必须是 http(s):// 开头的 URL");
+  async function handleSaveSource(e: React.FormEvent) {
+    e.preventDefault();
+    if (!saveForm.name.trim() || !URL_PATTERN.test(saveForm.url.trim())) {
+      toast.error("名称不能为空，地址必须是 http(s):// 开头的 URL");
       return;
     }
     setSavingSource(true);
@@ -423,7 +476,11 @@ function ImportView({
       const res = await fetch("/api/external-configs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: saveName.trim(), url: url.trim() }),
+        body: JSON.stringify({
+          name: saveForm.name.trim(),
+          url: saveForm.url.trim(),
+          remark: saveForm.remark.trim() || undefined,
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -431,7 +488,8 @@ function ImportView({
         return;
       }
       toast.success("已保存为外部源");
-      setSaveName("");
+      setSaveOpen(false);
+      setSaveForm(EMPTY_SOURCE_FORM);
       onSourcesChanged();
     } finally {
       setSavingSource(false);
@@ -456,6 +514,10 @@ function ImportView({
           />
           <Button disabled={parsing || !url.trim()} onClick={() => void handleParse()}>
             解析
+          </Button>
+          <Button variant="secondary" disabled={!url.trim()} onClick={openSaveSource}>
+            <Save />
+            保存
           </Button>
         </div>
         {parseError && (
@@ -499,6 +561,54 @@ function ImportView({
             </div>
           </Alert>
         )}
+        {/* 配置原文：可展开收起查看（JSON 树，非 JSON 回退原文） */}
+        {configText !== null && (
+          <section className="rounded-base border border-border">
+            <button
+              type="button"
+              aria-expanded={openConfigJson}
+              onClick={() => setOpenConfigJson((o) => !o)}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-base px-3 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <ChevronDown
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform",
+                  !openConfigJson && "-rotate-90",
+                )}
+              />
+              <span className="text-sm font-semibold text-muted-foreground">配置原文</span>
+              <span className="ml-auto text-xs text-subtle">本次解析抓取，可展开查看</span>
+            </button>
+            {openConfigJson &&
+              (() => {
+                try {
+                  const parsed = parseLooseJson(configText) as object;
+                  return (
+                    <div
+                      data-testid="parse-config-json"
+                      className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
+                    >
+                      <JSONView
+                        value={parsed}
+                        displayDataTypes={false}
+                        shortenTextAfterLength={80}
+                        style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
+                      />
+                    </div>
+                  );
+                } catch {
+                  return (
+                    <pre
+                      data-testid="parse-config-json"
+                      className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 font-mono text-xs leading-relaxed"
+                    >
+                      {configText.slice(0, 20_000)}
+                    </pre>
+                  );
+                }
+              })()}
+          </section>
+        )}
         {!hasAnyEntries && preview !== null && !parsing && (
           <Alert variant="info">
             <Info />
@@ -507,7 +617,7 @@ function ImportView({
         )}
         {hasAnyEntries && (
           <>
-            {/* 工具行：搜索过滤（作用于全部区块）+ 全选/反选 + 站点批量测活 */}
+            {/* 全局工具行：搜索 + 批量导入开关 + 已选统计；类型筛选与各区块操作按钮放进对应模块 */}
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 placeholder="按名称或地址过滤"
@@ -515,62 +625,20 @@ function ImportView({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              <Select value={siteTypeFilter} onValueChange={setSiteTypeFilter}>
-                <SelectTrigger className="w-40" aria-label="站点类型筛选">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">全部站点类型</SelectItem>
-                  {SITE_TYPE_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSelected(new Set(visibleIndexes));
-                  setSelectedLives(new Set(visibleLiveIndexes));
-                  setSelectedParses(new Set(visibleParseIndexes));
-                  setSelectedSpiders(new Set(visibleSpiderIndexes));
-                }}
-              >
-                全选
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  const invert = (prev: Set<number>, visible: number[]) => {
-                    const next = new Set<number>();
-                    for (const i of visible) if (!prev.has(i)) next.add(i);
-                    return next;
-                  };
-                  setSelected((prev) => invert(prev, visibleIndexes));
-                  setSelectedLives((prev) => invert(prev, visibleLiveIndexes));
-                  setSelectedParses((prev) => invert(prev, visibleParseIndexes));
-                  setSelectedSpiders((prev) => invert(prev, visibleSpiderIndexes));
-                }}
-              >
-                反选
-              </Button>
-              {preview!.length > 0 && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={checkingAll}
-                  onClick={() => void runChecks(preview!.map((_, i) => i))}
-                >
-                  <Zap />
-                  站点测活
+              {selectMode ? (
+                <Button variant="ghost" size="sm" onClick={() => setSelectMode(false)}>
+                  取消勾选
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => setSelectMode(true)}>
+                  批量导入
                 </Button>
               )}
-              <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                已选 {totalSelected}/{totalEntries}
-              </span>
+              {selectMode && (
+                <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+                  已选 {totalSelected}/{totalEntries}
+                </span>
+              )}
             </div>
             <div className="flex flex-col gap-3">
               {/* 站点区块（只读 + 可折叠） */}
@@ -585,10 +653,50 @@ function ImportView({
                   />
                   {openSites && (
                     <div className="border-t border-border">
+                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                        <Select value={siteTypeFilter} onValueChange={setSiteTypeFilter}>
+                          <SelectTrigger className="w-40" aria-label="站点类型筛选">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">全部站点类型</SelectItem>
+                            {SITE_TYPE_OPTIONS.map((o) => (
+                              <SelectItem key={o.value} value={o.value}>
+                                {o.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Select value={spiderTypeFilter} onValueChange={setSpiderTypeFilter}>
+                          <SelectTrigger className="w-40" aria-label="爬虫类型筛选">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">全部爬虫类型</SelectItem>
+                            {SPIDER_TYPE_OPTIONS.map((o) => (
+                              <SelectItem key={o.value} value={o.value}>
+                                {o.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {sectionSelectOps(visibleIndexes, setSelected)}
+                        {preview!.length > 0 && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={checkingAll}
+                            onClick={() => void runChecks(preview!.map((_, i) => i))}
+                          >
+                            <Zap />
+                            站点测活
+                          </Button>
+                        )}
+                      </div>
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-10">选择</TableHead>
+                            {selectMode && <TableHead className="w-10">选择</TableHead>}
                             <TableHead>名称</TableHead>
                             <TableHead>类型</TableHead>
                             <TableHead>爬虫类型</TableHead>
@@ -603,13 +711,15 @@ function ImportView({
                             const check = checks[index];
                             return (
                               <TableRow key={index}>
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selected.has(index)}
-                                    onCheckedChange={(checked) => toggle(index, checked === true)}
-                                    aria-label={`选择 ${entry.name}`}
-                                  />
-                                </TableCell>
+                                {selectMode && (
+                                  <TableCell>
+                                    <Checkbox
+                                      checked={selected.has(index)}
+                                      onCheckedChange={(checked) => toggle(index, checked === true)}
+                                      aria-label={`选择 ${entry.name}`}
+                                    />
+                                  </TableCell>
+                                )}
                                 <TableCell className="max-w-44 truncate font-medium">
                                   {entry.name}
                                 </TableCell>
@@ -629,8 +739,18 @@ function ImportView({
                                     <span className="text-subtle">-</span>
                                   )}
                                 </TableCell>
-                                <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
-                                  {entry.api}
+                                <TableCell className="max-w-80 font-mono text-xs text-muted-foreground">
+                                  <div className="truncate" title={entry.api}>
+                                    {entry.api}
+                                  </div>
+                                  {entry.spiderType === "java" && (
+                                    <div
+                                      className="truncate text-subtle"
+                                      title={entry.jarUrl ?? undefined}
+                                    >
+                                      {entry.jarUrl ? `JAR: ${entry.jarUrl}` : "JAR: 未指定"}
+                                    </div>
+                                  )}
                                 </TableCell>
                                 <TableCell>
                                   <div className="flex flex-wrap items-center gap-1.5">
@@ -686,13 +806,18 @@ function ImportView({
                   />
                   {openLives && (
                     <div className="border-t border-border">
+                      {selectMode && (
+                        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                          {sectionSelectOps(visibleLiveIndexes, setSelectedLives)}
+                        </div>
+                      )}
                       <p className="px-3 pt-2 text-xs text-subtle">
                         每条落为一个分组 + 一条频道；频道展开用「直播源」页 TXT 导入
                       </p>
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-10">选择</TableHead>
+                            {selectMode && <TableHead className="w-10">选择</TableHead>}
                             <TableHead>分组名</TableHead>
                             <TableHead>源地址</TableHead>
                             <TableHead>标记</TableHead>
@@ -703,15 +828,17 @@ function ImportView({
                             const entry = previewLives![index]!;
                             return (
                               <TableRow key={index}>
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selectedLives.has(index)}
-                                    onCheckedChange={(checked) =>
-                                      toggleIn(setSelectedLives, index, checked === true)
-                                    }
-                                    aria-label={`选择直播 ${entry.name}`}
-                                  />
-                                </TableCell>
+                                {selectMode && (
+                                  <TableCell>
+                                    <Checkbox
+                                      checked={selectedLives.has(index)}
+                                      onCheckedChange={(checked) =>
+                                        toggleIn(setSelectedLives, index, checked === true)
+                                      }
+                                      aria-label={`选择直播 ${entry.name}`}
+                                    />
+                                  </TableCell>
+                                )}
                                 <TableCell className="max-w-44 truncate font-medium">
                                   {entry.name}
                                 </TableCell>
@@ -752,10 +879,26 @@ function ImportView({
                   />
                   {openParses && (
                     <div className="border-t border-border">
+                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                        <Select value={parseTypeFilter} onValueChange={setParseTypeFilter}>
+                          <SelectTrigger className="w-40" aria-label="解析器类型筛选">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">全部解析器类型</SelectItem>
+                            {PARSE_TYPE_OPTIONS.map((o) => (
+                              <SelectItem key={o.value} value={o.value}>
+                                {o.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {sectionSelectOps(visibleParseIndexes, setSelectedParses)}
+                      </div>
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-10">选择</TableHead>
+                            {selectMode && <TableHead className="w-10">选择</TableHead>}
                             <TableHead>名称</TableHead>
                             <TableHead>类型</TableHead>
                             <TableHead>地址</TableHead>
@@ -767,15 +910,17 @@ function ImportView({
                             const entry = previewParses![index]!;
                             return (
                               <TableRow key={index}>
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selectedParses.has(index)}
-                                    onCheckedChange={(checked) =>
-                                      toggleIn(setSelectedParses, index, checked === true)
-                                    }
-                                    aria-label={`选择解析器 ${entry.name}`}
-                                  />
-                                </TableCell>
+                                {selectMode && (
+                                  <TableCell>
+                                    <Checkbox
+                                      checked={selectedParses.has(index)}
+                                      onCheckedChange={(checked) =>
+                                        toggleIn(setSelectedParses, index, checked === true)
+                                      }
+                                      aria-label={`选择解析器 ${entry.name}`}
+                                    />
+                                  </TableCell>
+                                )}
                                 <TableCell className="max-w-44 truncate font-medium">
                                   {entry.name}
                                 </TableCell>
@@ -821,11 +966,17 @@ function ImportView({
                   />
                   {openSpiders && (
                     <div className="border-t border-border">
+                      {selectMode && (
+                        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                          {sectionSelectOps(visibleSpiderIndexes, setSelectedSpiders)}
+                        </div>
+                      )}
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-10">选择</TableHead>
+                            {selectMode && <TableHead className="w-10">选择</TableHead>}
                             <TableHead>名称</TableHead>
+                            <TableHead>来源</TableHead>
                             <TableHead>地址</TableHead>
                             <TableHead>标记</TableHead>
                           </TableRow>
@@ -835,17 +986,28 @@ function ImportView({
                             const entry = previewSpiders![index]!;
                             return (
                               <TableRow key={index}>
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selectedSpiders.has(index)}
-                                    onCheckedChange={(checked) =>
-                                      toggleIn(setSelectedSpiders, index, checked === true)
-                                    }
-                                    aria-label={`选择 spider ${entry.name}`}
-                                  />
-                                </TableCell>
+                                {selectMode && (
+                                  <TableCell>
+                                    <Checkbox
+                                      checked={selectedSpiders.has(index)}
+                                      onCheckedChange={(checked) =>
+                                        toggleIn(setSelectedSpiders, index, checked === true)
+                                      }
+                                      aria-label={`选择 spider ${entry.name}`}
+                                    />
+                                  </TableCell>
+                                )}
                                 <TableCell className="max-w-44 truncate font-medium">
                                   {entry.name}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="outline">
+                                    {entry.source === "site"
+                                      ? `站点${entry.detail ? ` · ${entry.detail}` : ""}`
+                                      : entry.source === "live"
+                                        ? `直播${entry.detail ? ` · ${entry.detail}` : ""}`
+                                        : "顶层 spider"}
+                                  </Badge>
                                 </TableCell>
                                 <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
                                   {entry.url}
@@ -875,39 +1037,72 @@ function ImportView({
             </div>
           </>
         )}
-        {/* 底部：保存为外部源（可选动作）+ 操作按钮 */}
-        <div className="flex flex-col gap-3 border-t border-border pt-4">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="import-save-name" className="shrink-0 text-xs text-muted-foreground">
-              保存为外部源
-            </Label>
-            <Input
-              id="import-save-name"
-              placeholder="名称（选填，保存后可随时回来重新解析）"
-              className="flex-1"
-              maxLength={50}
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-            />
-            <Button
-              variant="secondary"
-              className="shrink-0"
-              disabled={savingSource || !saveName.trim() || !url.trim()}
-              onClick={() => void handleSaveSource()}
-            >
-              保存
-            </Button>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={onBack}>
-              返回列表
-            </Button>
+        {/* 底部操作按钮 */}
+        <div className="flex justify-end gap-2 border-t border-border pt-4">
+          <Button variant="secondary" onClick={onBack}>
+            返回列表
+          </Button>
+          {selectMode && (
             <Button disabled={importing || totalSelected === 0} onClick={() => void handleImport()}>
               导入所选（{totalSelected}）
             </Button>
-          </div>
+          )}
         </div>
       </CardContent>
+
+      {/* 保存为外部源弹窗 */}
+      <Dialog
+        open={saveOpen}
+        onOpenChange={(open) => {
+          setSaveOpen(open);
+          if (!open) setSaveForm(EMPTY_SOURCE_FORM);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>保存为外部源</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveSource} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="import-save-name">名称</Label>
+              <Input
+                id="import-save-name"
+                placeholder="如：儿童模式源"
+                maxLength={50}
+                value={saveForm.name}
+                onChange={(e) => setSaveForm({ ...saveForm, name: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="import-save-url">配置地址</Label>
+              <Input
+                id="import-save-url"
+                placeholder="https://example.com/config.json"
+                value={saveForm.url}
+                onChange={(e) => setSaveForm({ ...saveForm, url: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="import-save-remark">备注</Label>
+              <Input
+                id="import-save-remark"
+                placeholder="选填"
+                maxLength={200}
+                value={saveForm.remark}
+                onChange={(e) => setSaveForm({ ...saveForm, remark: e.target.value })}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="secondary" onClick={() => setSaveOpen(false)}>
+                取消
+              </Button>
+              <Button type="submit" disabled={savingSource}>
+                保存
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
@@ -925,14 +1120,16 @@ export default function ExternalConfigs() {
   const [deleteTarget, setDeleteTarget] = useState<ExternalConfig | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
 
-  /* 查看 JSON 弹窗（票 26） */
+  /* 查看 JSON 弹窗：读取最近一次拉取快照，可确认后重新拉取 */
   const [jsonTarget, setJsonTarget] = useState<ExternalConfig | null>(null);
   const [jsonText, setJsonText] = useState<string | null>(null);
   const [jsonVia, setJsonVia] = useState<string | null>(null);
+  const [jsonFetchedAt, setJsonFetchedAt] = useState<string | null>(null);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [jsonLoading, setJsonLoading] = useState(false);
+  const [jsonRefreshOpen, setJsonRefreshOpen] = useState(false);
 
-  /* 解析导入子页：非 null 时整页渲染导入视图；"" = 从地址导入（不保存直接用），有值 = 从记录导入 */
+  /* 解析导入子页：非 null 时整页渲染导入视图；"" = 从地址解析（不保存直接用），有值 = 从记录解析 */
   const [importView, setImportView] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -1001,19 +1198,48 @@ export default function ExternalConfigs() {
     await load();
   }
 
-  /* ---------------- 查看 JSON（票 26：服务端抓取原文 + JSON 树展示） ---------------- */
+  /* ---------------- 查看 JSON：读取最近拉取快照 + 确认后重新拉取 ---------------- */
 
-  /** 打开弹窗并按记录地址抓取配置原文 */
+  /** 读取已保存的最近一次拉取快照（不访问网络） */
   async function openJson(rec: ExternalConfig) {
     setJsonTarget(rec);
     setJsonText(null);
+    setJsonVia(null);
+    setJsonFetchedAt(null);
     setJsonError(null);
     setJsonLoading(true);
     try {
-      const res = await fetch(`/api/external-configs/${rec.id}/raw`, { method: "POST" });
+      const res = await fetch(`/api/external-configs/${rec.id}/raw`);
+      const body = (await res.json().catch(() => ({}))) as {
+        text?: string | null;
+        via?: string | null;
+        fetchedAt?: string | null;
+        error?: string;
+      };
+      if (!res.ok) {
+        setJsonError(body.error ?? `读取失败（HTTP ${res.status}）`);
+        return;
+      }
+      setJsonText(body.text ?? null);
+      setJsonVia(body.via ?? null);
+      setJsonFetchedAt(body.fetchedAt ?? null);
+    } finally {
+      setJsonLoading(false);
+    }
+  }
+
+  /** 重新拉取配置原文并覆盖快照（先弹确认框再调用） */
+  async function refreshJson() {
+    if (!jsonTarget) return;
+    setJsonRefreshOpen(false);
+    setJsonError(null);
+    setJsonLoading(true);
+    try {
+      const res = await fetch(`/api/external-configs/${jsonTarget.id}/raw`, { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as {
         text?: string;
         via?: string;
+        fetchedAt?: string;
         error?: string;
       };
       if (!res.ok) {
@@ -1022,6 +1248,9 @@ export default function ExternalConfigs() {
       }
       setJsonText(body.text ?? "");
       setJsonVia(body.via ?? null);
+      setJsonFetchedAt(body.fetchedAt ?? null);
+      toast.success("已重新拉取并更新配置原文");
+      await load();
     } finally {
       setJsonLoading(false);
     }
@@ -1098,7 +1327,7 @@ export default function ExternalConfigs() {
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => setImportView("")}>
             <Download />
-            从地址导入
+            从地址解析
           </Button>
           <Button onClick={openCreate}>
             <Plus />
@@ -1114,7 +1343,7 @@ export default function ExternalConfigs() {
           <Spinner />
         ) : items.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有外部源——点右上角「新增外部源」，或直接「从地址导入」用完即走
+            还没有外部源——点右上角「新增外部源」，或直接「从地址解析」用完即走
           </p>
         ) : (
           <Table>
@@ -1160,7 +1389,7 @@ export default function ExternalConfigs() {
                         测活
                       </Button>
                       <Button variant="link" size="sm" onClick={() => setImportView(rec.url)}>
-                        导入
+                        解析
                       </Button>
                       <Button variant="link" size="sm" onClick={() => openEdit(rec)}>
                         编辑
@@ -1234,7 +1463,7 @@ export default function ExternalConfigs() {
             <DialogTitle>配置 JSON：{jsonTarget?.name}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
                 {jsonTarget?.url}
               </code>
@@ -1243,9 +1472,29 @@ export default function ExternalConfigs() {
                   来源：{jsonVia}
                 </Badge>
               )}
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                disabled={jsonLoading}
+                onClick={() => setJsonRefreshOpen(true)}
+              >
+                <RefreshCw />
+                {jsonText === null ? "拉取配置" : "重新拉取"}
+              </Button>
             </div>
-            {jsonLoading && <Spinner text="正在抓取配置…" />}
+            {jsonFetchedAt && (
+              <p className="text-xs text-subtle">
+                最近拉取：{new Date(jsonFetchedAt).toLocaleString("zh-CN")}
+              </p>
+            )}
+            {jsonLoading && <Spinner text="正在处理配置…" />}
             {jsonError && <p className="text-xs text-danger">{jsonError}</p>}
+            {!jsonLoading && jsonText === null && !jsonError && (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                还没有拉取过配置原文，点「拉取配置」获取并保存最近一次结果
+              </p>
+            )}
             {jsonText !== null &&
               (() => {
                 try {
@@ -1274,6 +1523,22 @@ export default function ExternalConfigs() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 重新拉取确认：覆盖最近一次拉取快照（票：更新前需用户确认） */}
+      <AlertDialog open={jsonRefreshOpen} onOpenChange={setJsonRefreshOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>重新拉取配置原文？</AlertDialogTitle>
+            <AlertDialogDescription>
+              将按「{jsonTarget?.name}」的地址重新抓取配置，并覆盖已保存的最近一次拉取结果。此操作不会改动已导入的站点。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void refreshJson()}>确认拉取</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 删除确认 */}
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
