@@ -385,6 +385,36 @@ describe("导入端点", () => {
     expect(byName["导入好站"]!.spiderType).toBeNull();
   });
 
+  it("导入：外部源名称作为标签打到新站点，覆盖更新时追加而不冲掉原标签", async () => {
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        tag: "e2e外部源",
+        sites: [{ name: "带源标签站", type: 1, api: "https://tagged.example.com/api.php" }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    let list = (await (await req("/api/sites")).json()) as { items: Site[] };
+    let site = list.items.find((s) => s.name === "带源标签站")!;
+    expect(site.tags).toEqual(["e2e外部源"]);
+
+    // 同名地址再次导入并覆盖：原有外部源标签保留，不会重复追加
+    const res2 = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        tag: "e2e外部源",
+        sites: [
+          { name: "带源标签站新名", type: 1, api: "https://tagged.example.com/api.php", overwrite: true },
+        ],
+      }),
+    });
+    expect(res2.status).toBe(200);
+    list = (await (await req("/api/sites")).json()) as { items: Site[] };
+    site = list.items.find((s) => s.id === site.id)!;
+    expect(site.name).toBe("带源标签站新名");
+    expect(site.tags).toEqual(["e2e外部源"]);
+  });
+
   it("导入执行以服务端推断为准，不信任预览 payload；覆盖更新保留爬虫类型", async () => {
     const newApi = "./fresh.js";
     const res = await req("/api/sites/import", {

@@ -119,14 +119,17 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await expect(page.getByText(/e2e非法条目：type 必须是/)).toBeVisible();
   await skippedToggle.click();
 
-  // 站点类型筛选：选 4 时无匹配行，切回 1 后恢复
-  const typeFilter = page.getByRole("combobox", { name: "站点类型筛选" });
+  // 站点类型树形多选筛选：选 4 时无匹配行，站点测活也禁用；切到 1 后恢复
+  const typeFilter = siteSection.getByRole("button", { name: "类型筛选", exact: true });
   await typeFilter.click();
-  await page.getByRole("option", { name: "4 · JSON 扩展" }).click();
+  await page.getByRole("checkbox", { name: "全选类型：4 · JSON 扩展" }).click();
   await expect(page.getByText("e2e导入站甲")).toBeHidden();
-  await typeFilter.click();
-  await page.getByRole("option", { name: "1 · CMS JSON" }).click();
+  await expect(siteSection.getByRole("button", { name: "站点测活" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "全选类型：4 · JSON 扩展" }).click();
+  await page.getByRole("checkbox", { name: "全选类型：1 · CMS JSON" }).click();
   await expect(page.getByText("e2e导入站甲")).toBeVisible();
+  await expect(siteSection.getByRole("button", { name: "站点测活" })).toBeEnabled();
+  await typeFilter.click();
 
   // 票 23：区块可折叠——折叠站点后条目隐藏，再展开恢复
   await page.getByRole("button", { name: /站点（2）/ }).click();
@@ -184,7 +187,11 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await expect(rowA).toBeVisible();
   await expect(rowA.getByText("e2e导入标签")).toBeVisible();
   await expect(rowA.getByText("手动备注")).toBeVisible();
-  await expect(page.getByRole("row", { name: /e2e导入站乙/ })).toBeVisible();
+  // 外部源名称统一作为标签：覆盖更新的甲追加标签，新导入的乙也带上
+  await expect(rowA.getByText("e2e外部源")).toBeVisible();
+  const rowB = page.getByRole("row", { name: /e2e导入站乙/ });
+  await expect(rowB).toBeVisible();
+  await expect(rowB.getByText("e2e外部源")).toBeVisible();
 
   /* 从地址解析（不保存直接用）+ 顺手保存为外部源，返回列表断言落库 */
   await page.getByRole("link", { name: "外部源" }).click();
