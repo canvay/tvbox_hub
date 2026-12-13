@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
@@ -30,6 +30,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { ExternalLink } from "@/components/external-link";
 
 /** 池类型：决定 API 路径与条目形态（flags 只有值，其余为名称 + 地址） */
 export type PoolKind = "flags" | "wallpapers" | "spider-jars";
@@ -106,7 +107,7 @@ function PoolRow({
   onDelete,
 }: {
   label: string;
-  sub?: string;
+  sub?: ReactNode;
   mono?: boolean;
   editLabel: string;
   onEdit: () => void;
@@ -341,7 +342,11 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
                   key={item.id}
                   label={"value" in item ? item.value : item.name}
                   mono={isFlags}
-                  sub={"url" in item ? item.url : undefined}
+                  sub={
+                    "url" in item ? (
+                      <ExternalLink href={item.url} className="text-subtle" />
+                    ) : undefined
+                  }
                   editLabel={`${meta.kindLabel} ${"value" in item ? item.value : item.name}`}
                   onEdit={() =>
                     setEdit({

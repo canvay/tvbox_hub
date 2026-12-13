@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TablePagination, paginate } from "@/components/table-pagination";
+import { ExternalLink } from "@/components/external-link";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -55,6 +56,22 @@ interface HealthRecord {
   latencyMs: number | null;
   reason: string | null;
   checkedAt: string;
+}
+
+/** 生命周期精测的单步结果 */
+interface SpiderStep {
+  action: string;
+  ok: boolean;
+  error: string | null;
+  host: string | null;
+  style: string;
+  mode?: string;
+  httpCode?: number | null;
+  url?: string | null;
+  result?: string | null;
+  hasData?: boolean;
+  ms: number;
+  logs: string[];
 }
 
 const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
@@ -127,6 +144,11 @@ export default function Sites() {
   const [recordsFor, setRecordsFor] = useState<Site | null>(null);
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
+  /* JS 爬虫生命周期精测 */
+  const [spiderFor, setSpiderFor] = useState<Site | null>(null);
+  const [spiderSteps, setSpiderSteps] = useState<SpiderStep[]>([]);
+  const [spiderRunning, setSpiderRunning] = useState(false);
+  const [spiderKeyword, setSpiderKeyword] = useState("测试");
 
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
@@ -305,6 +327,37 @@ export default function Sites() {
     }
   }
 
+  /** JS 爬虫生命周期精测：分步调用 init / home / search / full */
+  async function runSpiderTest(site: Site, action: "init" | "home" | "search" | "full") {
+    setSpiderRunning(true);
+    try {
+      const res = await fetch(`/api/sites/${site.id}/spider-test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, keyword: spiderKeyword }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        steps?: SpiderStep[];
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(body.error ?? "精测失败");
+        return;
+      }
+      setSpiderSteps(body.steps ?? []);
+    } finally {
+      setSpiderRunning(false);
+    }
+  }
+
+  function openSpiderTest(site: Site) {
+    setSpiderFor(site);
+    setSpiderSteps([]);
+    setSpiderKeyword("测试");
+    void runSpiderTest(site, "init");
+  }
+
   /** 全部测活：并行探测所有站点 */
   async function handleCheckAll() {
     setCheckingAll(true);
@@ -432,7 +485,7 @@ export default function Sites() {
                 <TableHead>爬虫类型</TableHead>
                 <TableHead>标签</TableHead>
                 <TableHead>接口地址</TableHead>
-                <TableHead>官网地址</TableHead>
+                <TableHead>资源站 Host</TableHead>
                 <TableHead>健康（最近延迟）</TableHead>
                 <TableHead>备注</TableHead>
                 <TableHead>操作</TableHead>
@@ -472,18 +525,20 @@ export default function Sites() {
                       </div>
                     </TableCell>
                     <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                      {site.url}
+                      {/^https?:\/\//i.test(site.url) ? (
+                        <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
+                      ) : (
+                        site.url
+                      )}
                     </TableCell>
-                    <TableCell className="max-w-40 truncate">
-                      {site.portalUrl ? (
-                        <a
-                          href={site.portalUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-foreground underline underline-offset-4 hover:text-primary"
+                    <TableCell className="max-w-40 truncate font-mono text-xs text-muted-foreground">
+                      {site.host ? (
+                        <ExternalLink
+                          href={`https://${site.host}`}
+                          className="text-xs text-muted-foreground"
                         >
-                          {site.portalUrl.replace(/^https?:\/\//, "")}
-                        </a>
+                          {site.host}
+                        </ExternalLink>
                       ) : (
                         <span className="text-subtle">-</span>
                       )}
@@ -513,6 +568,11 @@ export default function Sites() {
                         <Button variant="link" size="sm" disabled={checkingId === site.id} onClick={() => void handleCheck(site)}>
                           测活
                         </Button>
+                        {site.type === 3 && site.spiderType === "js" && (
+                          <Button variant="link" size="sm" onClick={() => openSpiderTest(site)}>
+                            精测
+                          </Button>
+                        )}
                         <Button variant="link" size="sm" onClick={() => void openRecords(site)}>
                           记录
                         </Button>
@@ -753,6 +813,72 @@ export default function Sites() {
               </Table>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* JS 爬虫生命周期精测 */}
+      <Dialog open={spiderFor !== null} onOpenChange={(open) => !open && setSpiderFor(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>JS 爬虫精测：{spiderFor?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              aria-label="搜索关键词"
+              className="w-40"
+              placeholder="搜索关键词"
+              value={spiderKeyword}
+              onChange={(e) => setSpiderKeyword(e.target.value)}
+            />
+            {(
+              [
+                ["init", "重新加载"],
+                ["home", "首页"],
+                ["search", "搜索"],
+                ["full", "全流程"],
+              ] as const
+            ).map(([action, label]) => (
+              <Button
+                key={action}
+                variant="secondary"
+                size="sm"
+                disabled={spiderRunning || spiderFor === null}
+                onClick={() => void runSpiderTest(spiderFor!, action)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {spiderRunning && <Spinner text="正在执行规则…" />}
+          <div className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto">
+            {spiderSteps.map((step, i) => (
+              <div key={`${step.action}-${i}`} className="rounded-base border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold">{step.action}</span>
+                  <Badge variant={step.ok ? "ok" : "danger"}>{step.ok ? "通过" : "失败"}</Badge>
+                  {step.hasData && <Badge variant="primary">有数据</Badge>}
+                  {step.mode && <Badge variant="outline">{step.mode}</Badge>}
+                  <span className="text-xs text-muted-foreground">{step.ms}ms</span>
+                  {step.host && (
+                    <ExternalLink href={`https://${step.host}`} className="text-xs text-subtle">
+                      {step.host}
+                    </ExternalLink>
+                  )}
+                </div>
+                {step.error && <p className="mt-2 text-xs text-danger">{step.error}</p>}
+                {step.result && (
+                  <pre className="mt-2 max-h-40 overflow-auto rounded-base bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
+                    {step.result}
+                  </pre>
+                )}
+                {step.logs.length > 0 && (
+                  <pre className="mt-2 max-h-32 overflow-auto rounded-base bg-muted p-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+                    {step.logs.join("\n")}
+                  </pre>
+                )}
+              </div>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
 

@@ -67,6 +67,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TablePagination, paginate } from "@/components/table-pagination";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { ExternalLink } from "@/components/external-link";
 
 const URL_PATTERN = /^https?:\/\/.+/i;
 
@@ -298,7 +299,14 @@ function ImportView({
       const res = await fetch("/api/site-checks/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checks: indexes.map((i) => ({ type: preview[i]!.type, api: preview[i]!.api })) }),
+        body: JSON.stringify({
+          checks: indexes.map((i) => ({
+            type: preview[i]!.type,
+            api: preview[i]!.api,
+            spiderType: preview[i]!.spiderType ?? null,
+            host: preview[i]!.host ?? null,
+          })),
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         results?: BatchSiteCheckResultItem[];
@@ -450,9 +458,11 @@ function ImportView({
       if (body.spidersUpdated) parts.push(`更新 Spider jar ${body.spidersUpdated}`);
       toast.success(
         `已导入 ${parts.join("、") || "0 个条目"}` +
-          (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : ""),
+          (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : "") +
+          "；已刷新解析结果，可继续勾选",
       );
-      onBack();
+      // 留在解析页：重新解析以刷新「已存在」标记与条目名称，并清空勾选
+      await handleParse();
     } finally {
       setImporting(false);
     }
@@ -626,18 +636,26 @@ function ImportView({
                 onChange={(e) => setSearch(e.target.value)}
               />
               {selectMode ? (
-                <Button variant="ghost" size="sm" onClick={() => setSelectMode(false)}>
-                  取消勾选
-                </Button>
+                <>
+                  <Button variant="ghost" size="sm" onClick={() => setSelectMode(false)}>
+                    取消勾选
+                  </Button>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    已选 {totalSelected}/{totalEntries}
+                  </span>
+                  <Button
+                    size="sm"
+                    className="ml-auto"
+                    disabled={importing || totalSelected === 0}
+                    onClick={() => void handleImport()}
+                  >
+                    导入所选（{totalSelected}）
+                  </Button>
+                </>
               ) : (
                 <Button size="sm" onClick={() => setSelectMode(true)}>
                   批量导入
                 </Button>
-              )}
-              {selectMode && (
-                <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                  已选 {totalSelected}/{totalEntries}
-                </span>
               )}
             </div>
             <div className="flex flex-col gap-3">
@@ -701,6 +719,7 @@ function ImportView({
                             <TableHead>类型</TableHead>
                             <TableHead>爬虫类型</TableHead>
                             <TableHead>接口地址</TableHead>
+                            <TableHead>资源站 Host</TableHead>
                             <TableHead>标记</TableHead>
                             <TableHead className="w-16">操作</TableHead>
                           </TableRow>
@@ -740,16 +759,44 @@ function ImportView({
                                   )}
                                 </TableCell>
                                 <TableCell className="max-w-80 font-mono text-xs text-muted-foreground">
-                                  <div className="truncate" title={entry.api}>
-                                    {entry.api}
+                                  <div className="truncate">
+                                    {/^https?:\/\//i.test(entry.api) ? (
+                                      <ExternalLink
+                                        href={entry.api}
+                                        className="text-muted-foreground"
+                                      />
+                                    ) : (
+                                      entry.api
+                                    )}
                                   </div>
                                   {entry.spiderType === "java" && (
-                                    <div
-                                      className="truncate text-subtle"
-                                      title={entry.jarUrl ?? undefined}
-                                    >
-                                      {entry.jarUrl ? `JAR: ${entry.jarUrl}` : "JAR: 未指定"}
+                                    <div className="truncate text-subtle">
+                                      {entry.jarUrl ? (
+                                        <>
+                                          JAR:{" "}
+                                          <ExternalLink href={entry.jarUrl} className="text-subtle" />
+                                        </>
+                                      ) : (
+                                        "JAR: 未指定"
+                                      )}
                                     </div>
+                                  )}
+                                </TableCell>
+                                <TableCell
+                                  className="max-w-40 truncate font-mono text-xs text-muted-foreground"
+                                  title={
+                                    entry.host ? "spider 实际抓取的资源站地址" : "jar 类型或未解析到资源站地址"
+                                  }
+                                >
+                                  {entry.host ? (
+                                    <ExternalLink
+                                      href={`https://${entry.host}`}
+                                      className="text-muted-foreground"
+                                    >
+                                      {entry.host}
+                                    </ExternalLink>
+                                  ) : (
+                                    <span className="text-subtle">-</span>
                                   )}
                                 </TableCell>
                                 <TableCell>
@@ -843,7 +890,7 @@ function ImportView({
                                   {entry.name}
                                 </TableCell>
                                 <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
-                                  {entry.url}
+                                  <ExternalLink href={entry.url} className="text-muted-foreground" />
                                 </TableCell>
                                 <TableCell>
                                   {entry.groupExists && (
@@ -930,7 +977,7 @@ function ImportView({
                                   </Badge>
                                 </TableCell>
                                 <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                                  {entry.url}
+                                  <ExternalLink href={entry.url} className="text-muted-foreground" />
                                 </TableCell>
                                 <TableCell>
                                   {entry.existing && (
@@ -1010,7 +1057,7 @@ function ImportView({
                                   </Badge>
                                 </TableCell>
                                 <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                                  {entry.url}
+                                  <ExternalLink href={entry.url} className="text-muted-foreground" />
                                 </TableCell>
                                 <TableCell>
                                   {entry.existing && (
@@ -1037,17 +1084,6 @@ function ImportView({
             </div>
           </>
         )}
-        {/* 底部操作按钮 */}
-        <div className="flex justify-end gap-2 border-t border-border pt-4">
-          <Button variant="secondary" onClick={onBack}>
-            返回列表
-          </Button>
-          {selectMode && (
-            <Button disabled={importing || totalSelected === 0} onClick={() => void handleImport()}>
-              导入所选（{totalSelected}）
-            </Button>
-          )}
-        </div>
       </CardContent>
 
       {/* 保存为外部源弹窗 */}
@@ -1361,7 +1397,7 @@ export default function ExternalConfigs() {
                 <TableRow key={rec.id}>
                   <TableCell className="max-w-40 truncate font-medium">{rec.name}</TableCell>
                   <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                    {rec.url}
+                    <ExternalLink href={rec.url} className="text-muted-foreground" />
                   </TableCell>
                   <TableCell className="max-w-32 truncate text-muted-foreground">
                     {rec.remark ?? "-"}
@@ -1465,7 +1501,7 @@ export default function ExternalConfigs() {
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
-                {jsonTarget?.url}
+                {jsonTarget && <ExternalLink href={jsonTarget.url} />}
               </code>
               {jsonVia && (
                 <Badge variant="outline" className="shrink-0">

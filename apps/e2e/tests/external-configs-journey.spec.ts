@@ -107,6 +107,9 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
     .filter({ has: page.getByRole("button", { name: /站点（2）/ }) });
   await expect(siteSection.getByRole("button", { name: "全选" })).toBeVisible();
   await expect(siteSection.getByRole("button", { name: "站点测活" })).toBeVisible();
+  // 资源站 Host 列：从站点配置里解析出的资源站域名
+  await expect(siteSection.getByRole("columnheader", { name: "资源站 Host" })).toBeVisible();
+  await expect(siteSection.getByText("localhost:3198").first()).toBeVisible();
 
   // 跳过条目默认折叠：只显示数量，展开后才渲染明细
   const skippedToggle = page.getByRole("button", { name: "已跳过 1 条" });
@@ -161,9 +164,11 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await siteSection.getByRole("button", { name: "站点测活" }).click();
   await expect(page.getByText(/可用 \d+ms/).first()).toBeVisible();
 
-  // 甲（已存在）= 覆盖更新，连同乙 + 直播 + 解析器 + spider 一起导入；成功后回到列表
+  // 甲（已存在）= 覆盖更新，连同乙 + 直播 + 解析器 + spider 一起导入；成功后留在解析页并刷新结果
   await page.getByRole("button", { name: /导入所选/ }).click();
-  await expect(page.getByRole("button", { name: /从地址解析/ })).toBeVisible();
+  await expect(page.getByText("从配置导入")).toBeVisible();
+  await expect(page.getByRole("button", { name: "批量导入" })).toBeVisible();
+  await expect(page.getByText(/已存在/).first()).toBeVisible();
 
   /* 断言直播分组、解析器与 spider jar 已落库 */
   await page.getByRole("link", { name: "直播" }).click();
