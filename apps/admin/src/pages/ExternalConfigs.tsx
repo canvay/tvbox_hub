@@ -26,6 +26,7 @@ import {
   PARSE_TYPE_LABELS,
   SITE_TYPES,
   SITE_TYPE_LABELS,
+  SPIDER_TYPE_LABELS,
   parseLooseJson,
 } from "@tvbox-hub/shared";
 import {
@@ -351,7 +352,7 @@ function ImportView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // 已存在且被勾选 = 覆盖更新（更新名称/类型，分组与测活历史保留）
+          // 已存在且被勾选 = 覆盖更新（更新名称/类型，标签与测活历史保留）
           ...(pickedSites.length
             ? { sites: pickedSites.map((i) => ({ ...preview![i]!, overwrite: preview![i]!.existing })) }
             : {}),
@@ -590,6 +591,7 @@ function ImportView({
                             <TableHead className="w-10">选择</TableHead>
                             <TableHead>名称</TableHead>
                             <TableHead>类型</TableHead>
+                            <TableHead>爬虫类型</TableHead>
                             <TableHead>接口地址</TableHead>
                             <TableHead>标记</TableHead>
                             <TableHead className="w-16">操作</TableHead>
@@ -615,6 +617,17 @@ function ImportView({
                                   <Badge variant="outline">
                                     {entry.type} · {SITE_TYPE_LABELS[entry.type]}
                                   </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  {entry.type === 3 ? (
+                                    <Badge variant="primary">
+                                      {entry.spiderType
+                                        ? SPIDER_TYPE_LABELS[entry.spiderType]
+                                        : "未分类"}
+                                    </Badge>
+                                  ) : (
+                                    <span className="text-subtle">-</span>
+                                  )}
                                 </TableCell>
                                 <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
                                   {entry.api}

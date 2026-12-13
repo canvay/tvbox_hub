@@ -1,17 +1,5 @@
 import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-/** 站点分组：与直播分组结构对称，站点可不属于任何分组 */
-export const siteGroups = sqliteTable("site_groups", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
-
-export type SiteGroupRow = typeof siteGroups.$inferSelect;
-export type NewSiteGroupRow = typeof siteGroups.$inferInsert;
-
 /**
  * 影视源站点表（源池）：是否进入某个方案的配置由方案成员关系决定，
  * 站点自身不再有启用状态。
@@ -25,10 +13,10 @@ export const sites = sqliteTable("sites", {
   /** 官网/门户地址（可选，供核验来源；null 表示未验证） */
   portalUrl: text("portal_url"),
   remark: text("remark"),
-  /** 所属分组（可空 = 未分组） */
-  groupId: integer("group_id").references(() => siteGroups.id, {
-    onDelete: "set null",
-  }),
+  /** 文本标签（JSON 数组字符串，可多个；空数组 = 无标签） */
+  tags: text("tags").notNull().default("[]"),
+  /** type=3 爬虫源的引擎分类：js / python / java / http / unknown；非爬虫源为 null */
+  spiderType: text("spider_type"),
   /** unknown | ok | failed（票 05 测活写入） */
   healthStatus: text("health_status").notNull().default("unknown"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })

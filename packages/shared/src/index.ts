@@ -31,6 +31,36 @@ export const SITE_TYPE_LABELS: Record<SiteType, string> = {
   4: "JSON 扩展",
 };
 
+/**
+ * type=3 爬虫源的引擎分类。客户端按 api 形态选择运行时，五种值与其一一对应；
+ * 社区细分（drpy/XBPQ/XYQ/XPath 等）仍落在引擎内，用自由文本标签表达。
+ */
+export const SPIDER_TYPES = ["js", "python", "java", "http", "unknown"] as const;
+export type SpiderType = (typeof SPIDER_TYPES)[number];
+
+export const SPIDER_TYPE_LABELS: Record<SpiderType, string> = {
+  js: "JavaScript 脚本",
+  python: "Python 脚本",
+  java: "Java JAR",
+  http: "HTTP 爬虫",
+  unknown: "未知/其它",
+};
+
+/**
+ * 按 api 形态推断爬虫引擎，规则与 FongMi/CatVod 客户端一致：
+ * http…/spider/ → .py → .js → csp_ → unknown。
+ * 去 query/hash 后判断，避免 ?x=.js 之类误命中。纯函数。
+ */
+export function inferSpiderType(api: string): SpiderType {
+  const clean = (api ?? "").trim().split(/[?#]/)[0]!.toLowerCase();
+  if (!clean) return "unknown";
+  if (/^https?:\/\/.*\/spider\//.test(clean)) return "http";
+  if (clean.includes(".py")) return "python";
+  if (clean.includes(".js")) return "js";
+  if (clean.startsWith("csp_")) return "java";
+  return "unknown";
+}
+
 /** 站点健康状态（票 05 测活开始实际写入） */
 export const HEALTH_STATUSES = ["unknown", "ok", "failed"] as const;
 export type HealthStatus = (typeof HEALTH_STATUSES)[number];
@@ -43,12 +73,6 @@ export interface LastCheckInfo {
   checkedAt: string;
 }
 
-/** 站点分组 */
-export interface SiteGroup {
-  id: number;
-  name: string;
-}
-
 /** 站点实体（API 传输形态，时间为 ISO 字符串）。是否进某方案的配置由方案成员关系决定 */
 export interface Site {
   id: number;
@@ -58,8 +82,10 @@ export interface Site {
   /** 官网/门户地址（可选，null 表示未验证） */
   portalUrl: string | null;
   remark: string | null;
-  /** 所属分组 id（null = 未分组） */
-  groupId: number | null;
+  /** 文本标签（可多个，通用自由分类；空数组表示无标签） */
+  tags: string[];
+  /** type=3 爬虫源的引擎分类；非爬虫源为 null */
+  spiderType: SpiderType | null;
   healthStatus: HealthStatus;
   /** 最近一次测活结果（null 表示从未测过） */
   lastCheck: LastCheckInfo | null;
@@ -74,7 +100,10 @@ export interface CreateSiteInput {
   /** 官网/门户地址（可选） */
   portalUrl?: string;
   remark?: string;
-  enabled?: boolean;
+  /** 文本标签（可选，多个） */
+  tags?: string[];
+  /** type=3 爬虫源的引擎分类；非爬虫源传 null 或省略 */
+  spiderType?: SpiderType | null;
 }
 
 export type UpdateSiteInput = Partial<CreateSiteInput>;
@@ -209,6 +238,8 @@ export interface ParsedSiteEntry {
   type: SiteType;
   api: string;
   ext?: string;
+  /** type=3 的引擎推断值；仅导入预览展示，执行时服务端重新推断 */
+  spiderType?: SpiderType | null;
 }
 
 /** 解析出的单个直播源条目（TVBox lives 元素：通常是一个 TXT 直播源地址） */
@@ -473,6 +504,7 @@ export function parseTvboxConfig(
       type,
       api,
       ext: typeof s.ext === "string" ? s.ext : undefined,
+      spiderType: type === 3 ? inferSpiderType(api) : null,
     });
   });
 

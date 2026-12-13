@@ -13,6 +13,7 @@ import {
   PARSE_TYPES,
   PROFILE_SLUG_PATTERN,
   SITE_TYPES,
+  SPIDER_TYPES,
 } from "@tvbox-hub/shared";
 
 /** 最小 OpenAPI 文档类型：避免 TS 对超大对象做深度字面量推断 */
@@ -40,8 +41,7 @@ export const openapiSpec: OpenApiDocument = {
   tags: [
     { name: "认证", description: "登录、会话查询与退出（基于 Cookie 会话）。" },
     { name: "系统", description: "服务健康检查。" },
-    { name: "站点", description: "影视源站点的增删改查、测活与配置导入。" },
-    { name: "站点分组", description: "站点分组的维护。" },
+    { name: "站点", description: "影视源站点的增删改查、文本标签、测活与配置导入。" },
     { name: "直播源", description: "直播分组、频道与 TXT 导入导出。" },
     { name: "解析器", description: "TVBox 解析器池的维护。" },
     { name: "配置方案", description: "多套配置方案、成员集合与设置项搭配。" },
@@ -111,7 +111,8 @@ export const openapiSpec: OpenApiDocument = {
           "url",
           "portalUrl",
           "remark",
-          "groupId",
+          "tags",
+          "spiderType",
           "healthStatus",
           "lastCheck",
           "createdAt",
@@ -121,10 +122,24 @@ export const openapiSpec: OpenApiDocument = {
           id: { type: "integer", minimum: 1 },
           name: { type: "string", maxLength: 100, description: "站点名称（1~100 字）" },
           type: { type: "integer", enum: [...SITE_TYPES], description: "站点接入类型：0 XML / 1 CMS JSON / 3 爬虫 / 4 JSON 扩展" },
-          url: { type: "string", format: "uri", description: "采集接口地址（http(s):// 开头）" },
+          url: {
+            type: "string",
+            format: "uri",
+            description: "采集接口地址（http(s):// 开头；type=3 爬虫源允许 csp_ 类名或 .js/.py 路径）",
+          },
           portalUrl: { type: ["string", "null"], format: "uri", description: "官网地址；null 表示未填写" },
           remark: { type: ["string", "null"], maxLength: 500, description: "备注" },
-          groupId: { type: ["integer", "null"], minimum: 1, description: "所属分组 id；null 表示未分组" },
+          tags: {
+            type: "array",
+            items: { type: "string", maxLength: 30 },
+            maxItems: 20,
+            description: "文本标签（可多个，通用自由分类；空数组表示无标签）",
+          },
+          spiderType: {
+            type: ["string", "null"],
+            enum: [...SPIDER_TYPES, null],
+            description: "type=3 爬虫源引擎：js(.js) / python(.py) / java(csp_) / http(/spider/) / unknown；非爬虫源为 null",
+          },
           healthStatus: { type: "string", enum: [...HEALTH_STATUSES], description: "健康状态：unknown / ok / failed" },
           lastCheck: {
             description: "最近一次测活结果；从未测过为 null",
@@ -133,20 +148,6 @@ export const openapiSpec: OpenApiDocument = {
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
-      },
-      SiteGroup: {
-        type: "object",
-        required: ["id", "name"],
-        properties: {
-          id: { type: "integer", minimum: 1 },
-          name: { type: "string", maxLength: 50, description: "分组名称（1~50 字）" },
-          siteCount: {
-            type: "integer",
-            minimum: 0,
-            description: "该分组下的站点数；仅列表与创建响应返回",
-          },
-        },
-        example: { id: 1, name: "影视", siteCount: 3 },
       },
       HealthCheckRecord: {
         type: "object",
@@ -463,10 +464,24 @@ export const openapiSpec: OpenApiDocument = {
         properties: {
           name: { type: "string", minLength: 1, maxLength: 100, description: "站点名称" },
           type: { type: "integer", enum: [...SITE_TYPES], description: "站点接入类型" },
-          url: { type: "string", format: "uri", description: "采集接口地址（http(s):// 开头）" },
+          url: {
+            type: "string",
+            format: "uri",
+            description: "采集接口地址（http(s):// 开头；type=3 爬虫源允许 csp_ 类名或 .js/.py 路径）",
+          },
           portalUrl: { type: ["string", "null"], format: "uri", description: "官网地址；可省略或传 null" },
           remark: { type: ["string", "null"], maxLength: 500, description: "备注；可省略或传 null" },
-          groupId: { type: ["integer", "null"], minimum: 1, description: "所属分组 id；null 表示未分组" },
+          tags: {
+            type: "array",
+            items: { type: "string", maxLength: 30 },
+            maxItems: 20,
+            description: "文本标签（可多个，自动去空白与去重）",
+          },
+          spiderType: {
+            type: ["string", "null"],
+            enum: [...SPIDER_TYPES, null],
+            description: "type=3 爬虫类型；省略则按 url 自动推断，显式传值（含 null）为手动覆盖",
+          },
         },
         example: {
           name: "示例站点",
@@ -474,7 +489,8 @@ export const openapiSpec: OpenApiDocument = {
           url: "https://example.com/api.php/provide/vod/",
           portalUrl: "https://example.com",
           remark: "自建 CMS",
-          groupId: null,
+          tags: ["常用", "爬虫"],
+          spiderType: null,
         },
       },
       SiteUpdateInput: {
@@ -486,17 +502,14 @@ export const openapiSpec: OpenApiDocument = {
           url: { type: "string", format: "uri" },
           portalUrl: { type: ["string", "null"], format: "uri" },
           remark: { type: ["string", "null"], maxLength: 500 },
-          groupId: { type: ["integer", "null"], minimum: 1 },
+          tags: { type: "array", items: { type: "string", maxLength: 30 }, maxItems: 20 },
+          spiderType: {
+            type: ["string", "null"],
+            enum: [...SPIDER_TYPES, null],
+            description: "手动覆盖爬虫类型；URL 变化后按新地址重新推断",
+          },
         },
-        example: { name: "改名后的站点", groupId: 2 },
-      },
-      SiteGroupInput: {
-        type: "object",
-        required: ["name"],
-        properties: {
-          name: { type: "string", minLength: 1, maxLength: 50, description: "分组名称（不可与现有分组重名）" },
-        },
-        example: { name: "影视" },
+        example: { name: "改名后的站点", tags: ["常用"] },
       },
       SiteImportPreviewRequest: {
         type: "object",
@@ -520,6 +533,11 @@ export const openapiSpec: OpenApiDocument = {
                 type: { type: "integer", enum: [...SITE_TYPES] },
                 api: { type: "string", description: "接口地址（导入时仍用 api 字段）" },
                 ext: { type: "string" },
+                spiderType: {
+                  type: ["string", "null"],
+                  enum: [...SPIDER_TYPES, null],
+                  description: "type=3 的引擎推断值；执行导入时服务端重新推断",
+                },
                 existing: { type: "boolean", description: "库内是否已存在同地址站点" },
               },
             },
@@ -974,11 +992,18 @@ export const openapiSpec: OpenApiDocument = {
             description: "按站点接入类型筛选：0 XML / 1 CMS JSON / 3 爬虫 / 4 JSON 扩展",
           },
           {
-            name: "groupId",
+            name: "tag",
             in: "query",
             required: false,
-            schema: { type: "integer", minimum: 1 },
-            description: "按站点分组 id 筛选",
+            schema: { type: "string" },
+            description: "按文本标签精确筛选（命中任一标签）",
+          },
+          {
+            name: "spiderType",
+            in: "query",
+            required: false,
+            schema: { type: "string", enum: [...SPIDER_TYPES] },
+            description: "按爬虫类型筛选：js / python / java / http / unknown",
           },
           {
             name: "health",
@@ -1035,7 +1060,7 @@ export const openapiSpec: OpenApiDocument = {
                 url: "https://example.com/api.php/provide/vod/",
                 portalUrl: "https://example.com",
                 remark: "自建 CMS",
-                groupId: null,
+                tags: ["常用", "爬虫"],
               },
             },
           },
@@ -1061,7 +1086,7 @@ export const openapiSpec: OpenApiDocument = {
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/SiteUpdateInput" },
-              example: { name: "改名后的站点", groupId: 2 },
+              example: { name: "改名后的站点", tags: ["常用"] },
             },
           },
         },
@@ -1213,94 +1238,6 @@ export const openapiSpec: OpenApiDocument = {
           },
           "400": { description: "未提供任何条目或请求体非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-    },
-
-    /* ============================== 站点分组 ============================== */
-    "/api/site-groups": {
-      get: {
-        tags: ["站点分组"],
-        operationId: "listSiteGroups",
-        summary: "站点分组列表",
-        description: "返回全部分组，并附每组下的站点数。",
-        responses: {
-          "200": {
-            description: "分组列表",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  required: ["items"],
-                  properties: { items: { type: "array", items: { $ref: "#/components/schemas/SiteGroup" } } },
-                },
-              },
-            },
-          },
-          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-      post: {
-        tags: ["站点分组"],
-        operationId: "createSiteGroup",
-        summary: "新建站点分组",
-        description: "创建分组；名称不可为空、最长 50 字，且不可与现有分组重名。",
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/SiteGroupInput" },
-              example: { name: "影视" },
-            },
-          },
-        },
-        responses: {
-          "201": { description: "创建成功" },
-          "400": { description: "名称非法", content: { "application/json": { schema: errorResponse } } },
-          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "409": { description: "同名分组已存在", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-    },
-    "/api/site-groups/{id}": {
-      put: {
-        tags: ["站点分组"],
-        operationId: "updateSiteGroup",
-        summary: "更新站点分组",
-        description: "重命名分组；名称不可与其它分组重名。",
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/SiteGroupInput" },
-              example: { name: "影视" },
-            },
-          },
-        },
-        responses: {
-          "200": { description: "更新成功" },
-          "400": { description: "id 或名称非法", content: { "application/json": { schema: errorResponse } } },
-          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
-          "409": { description: "同名分组已存在", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-      delete: {
-        tags: ["站点分组"],
-        operationId: "deleteSiteGroup",
-        summary: "删除站点分组",
-        description: "删除分组；组内站点不删除，其 groupId 由外键置空（回到未分组）。",
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
-        ],
-        responses: {
-          "200": { description: "删除成功" },
-          "400": { description: "分组 id 非法", content: { "application/json": { schema: errorResponse } } },
-          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },

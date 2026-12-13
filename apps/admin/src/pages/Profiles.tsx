@@ -52,23 +52,19 @@ interface PoolOptions {
   spiderJars: Array<{ id: number; name: string; url: string }>;
 }
 
-interface SiteGroupLite {
-  id: number;
-  name: string;
-  siteCount: number;
-}
-
 interface LiveGroupLite {
   id: number;
   name: string;
   channels: Array<{ id: number; name: string; urls: string[] }>;
 }
 
-/** 成员勾选区的分组展示单元 */
+/** 成员勾选区的分组展示单元（站点按标签聚合，直播仍按分组聚合） */
 interface MemberGroup {
   key: string;
   label: string;
   items: Array<{ id: number; name: string; sub?: string }>;
+  /** 全选复选框的无障碍名称；缺省沿用「全选分组：」以兼容直播/解析器区块 */
+  toggleLabel?: string;
 }
 
 const EMPTY_MEMBERS = {
@@ -100,7 +96,7 @@ function MemberGroupBlock({
         <Checkbox
           checked={allChecked ? true : indeterminate ? "indeterminate" : false}
           onCheckedChange={(checked) => onToggleGroup(ids, checked === true)}
-          aria-label={`全选分组：${group.label}`}
+          aria-label={group.toggleLabel ?? `全选分组：${group.label}`}
         />
         <span className="text-sm font-medium">{group.label}</span>
         <span className="ml-auto text-xs tabular-nums text-muted-foreground">
@@ -135,7 +131,6 @@ export default function Profiles() {
   const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [sites, setSites] = useState<Site[]>([]);
-  const [siteGroups, setSiteGroups] = useState<SiteGroupLite[]>([]);
   const [liveGroups, setLiveGroups] = useState<LiveGroupLite[]>([]);
   const [parses, setParses] = useState<Parse[]>([]);
   const [pool, setPool] = useState<PoolOptions>({ flagValues: [], wallpapers: [], spiderJars: [] });
@@ -208,9 +203,6 @@ export default function Profiles() {
         void fetch("/api/sites")
           .then((r) => r.json() as Promise<{ items: Site[] }>)
           .then((b) => setSites(b.items)),
-        void fetch("/api/site-groups")
-          .then((r) => r.json() as Promise<{ items: SiteGroupLite[] }>)
-          .then((b) => setSiteGroups(b.items)),
         void fetch("/api/lives")
           .then((r) => r.json() as Promise<{ items: LiveGroupLite[] }>)
           .then((b) => setLiveGroups(b.items)),
@@ -266,37 +258,40 @@ export default function Profiles() {
     return next;
   }
 
-  /** 站点按分组展示：有 groupId 的进组，未分组独立区块 */
-  const siteGroupsView: MemberGroup[] = useMemo(() => {
-    const byGroup = new Map<number, Site[]>();
-    const ungrouped: Site[] = [];
+  /** 站点按标签聚合展示：一个站点可出现在多个标签区块；无标签的单独区块 */
+  const siteTagGroupsView: MemberGroup[] = useMemo(() => {
+    const byTag = new Map<string, Site[]>();
+    const untagged: Site[] = [];
     for (const s of sites) {
-      if (s.groupId !== null) {
-        const list = byGroup.get(s.groupId) ?? [];
+      if (s.tags.length === 0) {
+        untagged.push(s);
+        continue;
+      }
+      for (const tag of s.tags) {
+        const list = byTag.get(tag) ?? [];
         list.push(s);
-        byGroup.set(s.groupId, list);
-      } else {
-        ungrouped.push(s);
+        byTag.set(tag, list);
       }
     }
     const groups: MemberGroup[] = [];
-    for (const [groupId, list] of byGroup) {
+    for (const [tag, list] of byTag) {
       groups.push({
-        key: `site-group-${groupId}`,
-        label: siteGroups.find((g) => g.id === groupId)?.name ?? `分组 #${groupId}`,
+        key: `site-tag-${tag}`,
+        label: `标签：${tag}`,
+        toggleLabel: `全选标签：${tag}`,
         items: list.map((s) => ({ id: s.id, name: s.name, sub: s.url })),
       });
     }
-    if (ungrouped.length) {
+    if (untagged.length) {
       groups.push({
-        key: "site-ungrouped",
-        label: "未分组站点",
-        items: ungrouped.map((s) => ({ id: s.id, name: s.name, sub: s.url })),
+        key: "site-untagged",
+        label: "无标签站点",
+        toggleLabel: "全选无标签站点",
+        items: untagged.map((s) => ({ id: s.id, name: s.name, sub: s.url })),
       });
     }
     return groups;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sites, siteGroups, profiles]);
+  }, [sites]);
 
   /** 直播频道全部有分组，按分组展示 */
   const channelGroupsView: MemberGroup[] = useMemo(
@@ -616,13 +611,13 @@ export default function Profiles() {
             {/* 成员勾选区 */}
             <section className="flex flex-col gap-2.5">
               <h3 className="text-sm font-semibold text-muted-foreground">
-                站点成员（按组批量勾选）
+                站点成员（按标签批量勾选）
               </h3>
-              {siteGroupsView.length === 0 ? (
+              {siteTagGroupsView.length === 0 ? (
                 <p className="text-xs text-subtle">还没有站点——先到「站点」添加</p>
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
-                  {siteGroupsView.map((g) => (
+                  {siteTagGroupsView.map((g) => (
                     <MemberGroupBlock
                       key={g.key}
                       group={g}
