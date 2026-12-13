@@ -37,15 +37,27 @@ test("设置项池旅程：三池三页维护、方案编辑器可见、引用�
   await page.getByRole("button", { name: "添加" }).click();
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池爬虫" })).toBeVisible();
 
-  // 方案编辑器能看到三池新条目
+  // 方案编辑器的添加弹窗能看到三池新条目（搜索选项库）
   await page.getByRole("link", { name: "方案" }).click();
-  await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
-  await page.getByLabel("壁纸（单选，可不设）").click();
-  await expect(page.getByRole("option", { name: "e2e池壁纸" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByLabel("Spider jar（单选，可不设）").click();
-  await expect(page.getByRole("option", { name: "e2e池爬虫" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.getByTestId("edit-profile").click();
+
+  await page.getByRole("button", { name: "添加 flags" }).click();
+  const flagDialog = page.getByRole("dialog");
+  await flagDialog.getByTestId("add-options-search").fill("e2e池flag2");
+  await expect(flagDialog.getByRole("checkbox", { name: "选择 e2e池flag2" })).toBeVisible();
+  await flagDialog.getByRole("button", { name: "取消" }).click();
+
+  await page.getByRole("button", { name: "添加壁纸" }).click();
+  const wallpaperDialog = page.getByRole("dialog");
+  await wallpaperDialog.getByTestId("add-options-search").fill("e2e池壁纸");
+  await expect(wallpaperDialog.getByRole("checkbox", { name: "选择 e2e池壁纸" })).toBeVisible();
+  await wallpaperDialog.getByRole("button", { name: "取消" }).click();
+
+  await page.getByRole("button", { name: "添加 Spider jar" }).click();
+  const spiderDialog = page.getByRole("dialog");
+  await spiderDialog.getByTestId("add-options-search").fill("e2e池爬虫");
+  await expect(spiderDialog.getByRole("checkbox", { name: "选择 e2e池爬虫" })).toBeVisible();
+  await spiderDialog.getByRole("button", { name: "取消" }).click();
 
   // 造一个引用该 flag 的方案，用于删除提示
   const profileRes = await page.request.post("/api/profiles", {

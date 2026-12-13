@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 方案旅程：准备带标签站点 → 新建方案 → 按标签勾选成员 → 输出地址内容一致 →
-// flags 搭配 → 移出成员 → 预览页方案选择器 → 删除方案地址失效
-test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗、删除", async ({ page }) => {
+// 方案旅程：默认只读 → 编辑态从选项库搜索添加站点/flags → 输出一致 →
+// 逐条移除成员 → JSON 弹窗 → 删除方案地址失效
+test("方案旅程：只读、搜索添加、输出一致、JSON 弹窗、删除", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -34,19 +34,35 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   await dialog.getByLabel("方案名称").fill("e2e方案");
   await dialog.getByLabel(/slug/).fill("e2e-plan");
   await dialog.getByRole("button", { name: "创建" }).click();
-  await expect(page.getByText("编辑方案：e2e方案")).toBeVisible();
 
-  // 按标签批量勾选：标签全选 → 两站全选
-  await page.getByRole("checkbox", { name: "全选标签：e2e方案标签" }).click();
-  await expect(page.getByRole("checkbox", { name: "选择 e2e方案站甲" })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "选择 e2e方案站乙" })).toBeChecked();
+  // 默认只读：只展示方案名与编辑按钮，不展示全量复选框
+  await expect(page.getByTestId("profile-name-view")).toHaveText("e2e方案");
+  await expect(page.getByTestId("edit-profile")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /选择 e2e方案站/ })).toHaveCount(0);
 
-  // flags 搭配：勾选 youku（池预置）
-  await page.locator("#flag-youku").click();
+  // 进入编辑：通过「添加」弹窗从选项库搜索并勾选两个站点
+  await page.getByTestId("edit-profile").click();
+  await page.getByRole("button", { name: "添加站点成员" }).click();
+  const siteDialog = page.getByRole("dialog");
+  await siteDialog.getByTestId("add-options-search").fill("e2e方案站");
+  await siteDialog.getByRole("checkbox", { name: "选择 e2e方案站甲" }).click();
+  await siteDialog.getByRole("checkbox", { name: "选择 e2e方案站乙" }).click();
+  await siteDialog.getByTestId("add-options-confirm").click();
+  await expect(page.getByRole("button", { name: "移除 e2e方案站甲" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "移除 e2e方案站乙" })).toBeVisible();
 
-  // 保存 → 输出地址内容与勾选一致
+  // flags：同样通过添加弹窗搜索 youku（池预置）
+  await page.getByRole("button", { name: "添加 flags" }).click();
+  const flagDialog = page.getByRole("dialog");
+  await flagDialog.getByTestId("add-options-search").fill("youku");
+  await flagDialog.getByRole("checkbox", { name: "选择 youku" }).click();
+  await flagDialog.getByTestId("add-options-confirm").click();
+  await expect(page.getByRole("button", { name: "移除 youku" })).toBeVisible();
+
+  // 保存 → 输出地址内容与勾选一致，并回到只读
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案已保存")).toBeVisible();
+  await expect(page.getByTestId("profile-name-view")).toBeVisible();
 
   const cfg1 = (await (
     await page.request.get("/api/config/p/e2e-plan.json")
@@ -56,7 +72,8 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   expect(cfg1.flags).toEqual(["youku"]);
 
   // 移出一个站点成员 → 输出立即排除
-  await page.getByRole("checkbox", { name: "选择 e2e方案站甲" }).click();
+  await page.getByTestId("edit-profile").click();
+  await page.getByRole("button", { name: "移除 e2e方案站甲" }).click();
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案已保存").nth(1)).toBeVisible();
   const cfg2 = (await (
@@ -81,8 +98,7 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   await page.keyboard.press("Escape");
 
   // 删除方案 → 成员关系随之清除，配置地址立即失效
-  await page.getByRole("link", { name: "方案" }).click();
-  await page.getByRole("button", { name: "删除" }).click();
+  await planRow.getByRole("button", { name: "删除" }).click();
   await page.getByRole("button", { name: "确定" }).click();
   await expect(page.getByText("方案已删除")).toBeVisible();
   expect((await page.request.get("/api/config/p/e2e-plan.json")).status()).toBe(404);
