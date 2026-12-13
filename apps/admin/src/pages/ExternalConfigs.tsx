@@ -22,7 +22,12 @@ import type {
   ParsedSiteEntry,
   ParsedSpiderEntry,
 } from "@tvbox-hub/shared";
-import { PARSE_TYPE_LABELS, SITE_TYPE_LABELS, parseLooseJson } from "@tvbox-hub/shared";
+import {
+  PARSE_TYPE_LABELS,
+  SITE_TYPES,
+  SITE_TYPE_LABELS,
+  parseLooseJson,
+} from "@tvbox-hub/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +38,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,11 +52,24 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 const URL_PATTERN = /^https?:\/\/.+/i;
+
+/** 站点类型筛选项（与站点页一致） */
+const SITE_TYPE_OPTIONS = SITE_TYPES.map((t) => ({
+  value: String(t),
+  label: `${t} · ${SITE_TYPE_LABELS[t]}`,
+}));
 
 type PreviewEntry = ParsedSiteEntry & { existing: boolean };
 type PreviewLive = ParsedLiveEntry & { groupExists: boolean };
@@ -129,6 +147,10 @@ function ImportView({
   const [checkingAll, setCheckingAll] = useState(false);
   const [checkingOne, setCheckingOne] = useState<number | null>(null);
   const [search, setSearch] = useState("");
+  /** 站点类型筛选（all = 全部），只作用于站点区块 */
+  const [siteTypeFilter, setSiteTypeFilter] = useState("all");
+  /** 跳过条目默认折叠，避免大配置一次渲染上千条 */
+  const [openWarnings, setOpenWarnings] = useState(false);
   const [importing, setImporting] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [savingSource, setSavingSource] = useState(false);
@@ -152,9 +174,10 @@ function ImportView({
   }
 
   const visibleIndexes = (preview ?? []).map((_, i) => i).filter((i) => {
+    const entry = preview![i]!;
+    if (siteTypeFilter !== "all" && String(entry.type) !== siteTypeFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    const entry = preview![i]!;
     return entry.name.toLowerCase().includes(q) || entry.api.toLowerCase().includes(q);
   });
 
@@ -236,6 +259,8 @@ function ImportView({
     setSelectedParses(new Set());
     setSelectedSpiders(new Set());
     setChecks({});
+    setSiteTypeFilter("all");
+    setOpenWarnings(false);
     try {
       const res = await fetch("/api/sites/import/preview", {
         method: "POST",
@@ -416,15 +441,28 @@ function ImportView({
         {warnings.length > 0 && (
           <Alert variant="warning">
             <TriangleAlert />
-            <div>
-              <AlertTitle>部分条目已跳过</AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc pl-4">
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                aria-expanded={openWarnings}
+                onClick={() => setOpenWarnings((o) => !o)}
+                className="flex w-full cursor-pointer items-center gap-2 text-left"
+              >
+                <span className="font-medium">已跳过 {warnings.length} 条</span>
+                <ChevronDown
+                  className={cn(
+                    "ml-auto size-4 shrink-0 transition-transform",
+                    !openWarnings && "-rotate-90",
+                  )}
+                />
+              </button>
+              {openWarnings && (
+                <ul className="mt-1 max-h-60 list-disc overflow-auto pl-4">
                   {warnings.map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
                 </ul>
-              </AlertDescription>
+              )}
             </div>
           </Alert>
         )}
@@ -444,6 +482,19 @@ function ImportView({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+              <Select value={siteTypeFilter} onValueChange={setSiteTypeFilter}>
+                <SelectTrigger className="w-40" aria-label="站点类型筛选">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部站点类型</SelectItem>
+                  {SITE_TYPE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button
                 variant="secondary"
                 size="sm"
@@ -451,6 +502,7 @@ function ImportView({
                   setSelected(new Set(visibleIndexes));
                   setSelectedLives(new Set(visibleLiveIndexes));
                   setSelectedParses(new Set(visibleParseIndexes));
+                  setSelectedSpiders(new Set(visibleSpiderIndexes));
                 }}
               >
                 全选
@@ -467,6 +519,7 @@ function ImportView({
                   setSelected((prev) => invert(prev, visibleIndexes));
                   setSelectedLives((prev) => invert(prev, visibleLiveIndexes));
                   setSelectedParses((prev) => invert(prev, visibleParseIndexes));
+                  setSelectedSpiders((prev) => invert(prev, visibleSpiderIndexes));
                 }}
               >
                 反选

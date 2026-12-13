@@ -84,6 +84,23 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保分�
   const checkB = page.getByRole("checkbox", { name: "选择 e2e导入站乙" });
   await expect(checkB).toBeChecked();
 
+  // 跳过条目默认折叠：只显示数量，展开后才渲染明细
+  const skippedToggle = page.getByRole("button", { name: "已跳过 1 条" });
+  await expect(skippedToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText(/e2e非法条目：type 必须是/)).toBeHidden();
+  await skippedToggle.click();
+  await expect(page.getByText(/e2e非法条目：type 必须是/)).toBeVisible();
+  await skippedToggle.click();
+
+  // 站点类型筛选：选 4 时无匹配行，切回 1 后恢复
+  const typeFilter = page.getByRole("combobox", { name: "站点类型筛选" });
+  await typeFilter.click();
+  await page.getByRole("option", { name: "4 · JSON 扩展" }).click();
+  await expect(page.getByText("e2e导入站甲")).toBeHidden();
+  await typeFilter.click();
+  await page.getByRole("option", { name: "1 · CMS JSON" }).click();
+  await expect(page.getByText("e2e导入站甲")).toBeVisible();
+
   // 票 23：区块可折叠——折叠站点后条目隐藏，再展开恢复
   await page.getByRole("button", { name: /站点（2）/ }).click();
   await expect(page.getByText("e2e导入站甲")).toBeHidden();
