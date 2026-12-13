@@ -61,7 +61,7 @@ export function registerSiteCheckRoutes(
       });
     }
 
-    // 全量并行（与 check-all 一致）；结果顺序与请求一致，便于前端对位回填
+    // 全量并行；结果顺序与请求一致，便于前端对位回填
     const results: BatchSiteCheckResultItem[] = await Promise.all(
       checks.map(async ({ type, api, spiderType, host }) => {
         const result = await performCheck(type, api, fetchFn, { spiderType, host });

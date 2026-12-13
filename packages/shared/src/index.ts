@@ -49,6 +49,15 @@ export const SPIDER_TYPE_LABELS: Record<SpiderType, string> = {
   unknown: "未知/其它",
 };
 
+/** 作为一级类型下的子类展示时的简短名称（表格徽章、类型树子节点） */
+export const SPIDER_TYPE_SHORT_LABELS: Record<SpiderType, string> = {
+  js: "JS",
+  python: "Python",
+  java: "Java",
+  http: "HTTP",
+  unknown: "未知",
+};
+
 /**
  * 按 api 形态推断爬虫引擎，规则与 FongMi/CatVod 客户端一致：
  * http…/spider/ → .py → .js → csp_ → unknown。

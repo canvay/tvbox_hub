@@ -222,32 +222,6 @@ describe("测活端点", () => {
     expect(all.items.some((s) => s.id === site.id)).toBe(true);
   });
 
-  it("全部测活：并行检查所有站点（含停用）并逐个返回结果", async () => {
-    const { req: req3, addSite: add3 } = await makeApp(async (input) => {
-      const url = String(input);
-      return url.includes("good")
-        ? okFetch(input)
-        : new Response("err", { status: 503 });
-    });
-    await add3({ name: "好站", type: 1, url: "https://good.example.com/api.php/provide/vod" });
-    await add3({ name: "坏站", type: 1, url: "https://bad.example.com/api.php/provide/vod" });
-    await add3({
-      name: "停用站",
-      type: 1,
-      url: "https://good.example.com/api.php/provide/vod",
-      enabled: false,
-    });
-
-    const res = await req3("/api/sites/check-all", { method: "POST" });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { checked: number; results: CheckResult[] };
-    expect(body.checked).toBe(3);
-    const byName = Object.fromEntries(body.results.map((r) => [r.name, r]));
-    expect(byName["好站"]!.ok).toBe(true);
-    expect(byName["坏站"]!.ok).toBe(false);
-    expect(byName["停用站"]!.ok).toBe(true);
-  });
-
   it("不存在的站点测活返回 404", async () => {
     const res = await req("/api/sites/99999/check", { method: "POST" });
     expect(res.status).toBe(404);

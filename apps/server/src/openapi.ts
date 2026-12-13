@@ -603,8 +603,9 @@ export const openapiSpec: OpenApiDocument = {
       },
       SiteImportRequest: {
         type: "object",
-        description: "至少选择一条站点/直播/解析器/spider jar 条目；各数组内条目可带 overwrite 覆盖同名地址",
+        description: "至少选择一条站点/直播/解析器/spider jar 条目；各数组内条目可带 overwrite 覆盖同名地址。tag 为外部源名称时，会作为标签打到本次导入的站点上（覆盖更新时追加，不冲掉原有标签）。",
         properties: {
+          tag: { type: "string", maxLength: 30, description: "统一附加到本次导入站点的标签（如外部源名称）" },
           sites: {
             type: "array",
             items: {
@@ -684,14 +685,6 @@ export const openapiSpec: OpenApiDocument = {
           ok: { type: "boolean", description: "探测是否成功；type 3 爬虫源为 false 并附原因" },
           latencyMs: { type: "integer", minimum: 0, description: "耗时（毫秒）" },
           reason: { type: ["string", "null"], description: "失败原因" },
-        },
-      },
-      SiteCheckAllResponse: {
-        type: "object",
-        required: ["checked", "results"],
-        properties: {
-          checked: { type: "integer", minimum: 0, description: "本次探测的站点总数" },
-          results: { type: "array", items: { $ref: "#/components/schemas/SiteCheckResultItem" } },
         },
       },
       LiveGroupInput: {
@@ -1003,6 +996,18 @@ export const openapiSpec: OpenApiDocument = {
     },
 
     /* ============================== 站点 ============================== */
+    "/api/sites/tags": {
+      get: {
+        tags: ["站点"],
+        operationId: "listSiteTags",
+        summary: "站点标签选项",
+        description: "返回全量站点中出现过的标签及各自引用数，供列表页多选筛选使用。",
+        responses: {
+          "200": { description: "标签列表（name、count）" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
     "/api/sites": {
       get: {
         tags: ["站点"],
@@ -1015,22 +1020,28 @@ export const openapiSpec: OpenApiDocument = {
             name: "type",
             in: "query",
             required: false,
-            schema: { type: "integer", enum: [...SITE_TYPES] },
-            description: "按站点接入类型筛选：0 XML / 1 CMS JSON / 3 爬虫 / 4 JSON 扩展",
+            schema: { type: "array", items: { type: "integer", enum: [...SITE_TYPES] } },
+            style: "form",
+            explode: true,
+            description: "按站点接入类型筛选，可多选（重复参数或逗号分隔）：0 XML / 1 CMS JSON / 3 爬虫 / 4 JSON 扩展",
           },
           {
             name: "tag",
             in: "query",
             required: false,
-            schema: { type: "string" },
-            description: "按文本标签精确筛选（命中任一标签）",
+            schema: { type: "array", items: { type: "string", maxLength: 30 } },
+            style: "form",
+            explode: true,
+            description: "按文本标签筛选，可多选（重复参数或逗号分隔，命中任一标签）",
           },
           {
             name: "spiderType",
             in: "query",
             required: false,
-            schema: { type: "string", enum: [...SPIDER_TYPES] },
-            description: "按爬虫类型筛选：js / python / java / http / unknown",
+            schema: { type: "array", items: { type: "string", enum: [...SPIDER_TYPES] } },
+            style: "form",
+            explode: true,
+            description: "按爬虫类型筛选 type=3 站点，可多选（重复参数或逗号分隔）：js / python / java / http / unknown",
           },
           {
             name: "health",
@@ -1188,19 +1199,56 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
-    "/api/sites/check-all": {
+    "/api/sites/batch/check": {
       post: {
         tags: ["站点"],
-        operationId: "checkAllSites",
-        summary: "全部站点测活",
-        description: "并行探测全部站点，逐条写入测活记录并更新健康状态；返回探测总数与逐条结果。",
-        responses: {
-          "200": {
-            description: "全部站点探测完成",
-            content: {
-              "application/json": { schema: { $ref: "#/components/schemas/SiteCheckAllResponse" } },
+        operationId: "batchCheckSites",
+        summary: "批量测活指定站点",
+        description: "只对 ids 指定的站点并行探测并写入测活记录，单次最多 100 条；不存在的 id 计入 missing。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
             },
           },
+        },
+        responses: {
+          "200": { description: "批量探测完成，返回 checked、missing 与逐条结果" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/batch/delete": {
+      post: {
+        tags: ["站点"],
+        operationId: "batchDeleteSites",
+        summary: "批量删除站点",
+        description: "按 ids 批量删除站点，级联清理测活记录与方案成员，单次最多 100 条；不存在的 id 计入 missing。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "删除完成，返回 deleted 与 missing" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
         },
       },

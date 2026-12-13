@@ -8,6 +8,7 @@ import {
   SITE_TYPE_LABELS,
   SPIDER_TYPES,
   SPIDER_TYPE_LABELS,
+  SPIDER_TYPE_SHORT_LABELS,
   inferSpiderType,
 } from "@tvbox-hub/shared";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardContent,
@@ -47,6 +49,8 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TablePagination, paginate } from "@/components/table-pagination";
 import { ExternalLink } from "@/components/external-link";
+import { TypeTreeFilter } from "@/components/type-tree-filter";
+import { TagMultiFilter, type TagOption } from "@/components/tag-multi-filter";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -121,14 +125,17 @@ export default function Sites() {
   const [items, setItems] = useState<Site[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<string>("all");
+  /** 类型多选；空数组 = 全部类型。type=3 选中时 spiderTypes 为空 = 全部爬虫源 */
+  const [selectedTypes, setSelectedTypes] = useState<number[]>([]);
+  const [selectedSpiderTypes, setSelectedSpiderTypes] = useState<SpiderType[]>([]);
   const [healthFilter, setHealthFilter] = useState<string>("all");
   /** 客户端分页：筛选条件变化时回到第一页 */
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
-  const [tagFilter, setTagFilter] = useState("");
-  const [spiderTypeFilter, setSpiderTypeFilter] = useState<string>("all");
+  /** 标签多选筛选（命中任一）；选项来自全量站点标签 */
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagOptions, setTagOptions] = useState<TagOption[]>([]);
 
   const [editing, setEditing] = useState<Site | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -138,8 +145,12 @@ export default function Sites() {
   const [spiderTypeTouched, setSpiderTypeTouched] = useState(false);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
   const [saving, setSaving] = useState(false);
-  const [checkingAll, setCheckingAll] = useState(false);
   const [checkingId, setCheckingId] = useState<number | null>(null);
+  /* 批量操作：默认只读，开启后显示勾选框与批量动作 */
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
   const [recordsFor, setRecordsFor] = useState<Site | null>(null);
   const [records, setRecords] = useState<HealthRecord[]>([]);
@@ -153,12 +164,12 @@ export default function Sites() {
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
     if (search) p.set("search", search);
-    if (typeFilter !== "all") p.set("type", typeFilter);
+    selectedTypes.forEach((t) => p.append("type", String(t)));
+    selectedSpiderTypes.forEach((s) => p.append("spiderType", s));
     if (healthFilter !== "all") p.set("health", healthFilter);
-    if (tagFilter.trim()) p.set("tag", tagFilter.trim());
-    if (spiderTypeFilter !== "all") p.set("spiderType", spiderTypeFilter);
+    selectedTags.forEach((tag) => p.append("tag", tag));
     return p.toString();
-  }, [search, typeFilter, healthFilter, tagFilter, spiderTypeFilter]);
+  }, [search, selectedTypes, selectedSpiderTypes, healthFilter, selectedTags]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -178,9 +189,27 @@ export default function Sites() {
     void load();
   }, [load]);
 
+  /** 全量标签选项：与列表筛选解耦，只在新标签出现时需要刷新 */
+  const loadTags = useCallback(async () => {
+    try {
+      const res = await fetch("/api/sites/tags");
+      if (!res.ok) return;
+      const body = (await res.json()) as { items?: TagOption[] };
+      setTagOptions(body.items ?? []);
+    } catch {
+      // 标签选项加载失败不阻断列表
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTags();
+  }, [loadTags]);
+
   useEffect(() => {
     setPage(1);
-  }, [search, typeFilter, healthFilter, tagFilter, spiderTypeFilter]);
+    // 筛选变化后清空勾选，避免对不可见站点执行批量操作
+    setSelectedIds(new Set());
+  }, [search, selectedTypes, selectedSpiderTypes, healthFilter, selectedTags]);
 
   // 删除条目后页码可能越界，收敛到最后一页
   useEffect(() => {
@@ -286,6 +315,7 @@ export default function Sites() {
       setFormOpen(false);
       setEditing(null);
       await load();
+      void loadTags();
     } finally {
       setSaving(false);
     }
@@ -299,6 +329,7 @@ export default function Sites() {
     }
     toast.success("站点已删除");
     await load();
+    void loadTags();
   }
 
   /** 单站测活：完成后刷新列表并提示结果 */
@@ -358,28 +389,90 @@ export default function Sites() {
     void runSpiderTest(site, "init");
   }
 
-  /** 全部测活：并行探测所有站点 */
-  async function handleCheckAll() {
-    setCheckingAll(true);
+  /* ---------------- 批量操作 ---------------- */
+
+  function toggleSelected(id: number, checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function selectAllVisible() {
+    setSelectedIds(new Set(items.map((site) => site.id)));
+  }
+
+  function invertSelectedVisible() {
+    setSelectedIds((prev) => {
+      const next = new Set<number>();
+      for (const site of items) {
+        if (!prev.has(site.id)) next.add(site.id);
+      }
+      return next;
+    });
+  }
+
+  /** 批量测活：只对勾选的站点探测并刷新列表 */
+  async function handleBatchCheck() {
+    if (selectedIds.size === 0) return;
+    setBatchBusy(true);
     try {
-      const res = await fetch("/api/sites/check-all", { method: "POST" });
+      const res = await fetch("/api/sites/batch/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [...selectedIds] }),
+      });
       const body = (await res.json().catch(() => ({}))) as {
         checked?: number;
-        results?: Array<{ name: string; ok: boolean; reason?: string }>;
+        missing?: number;
+        results?: Array<{ ok: boolean }>;
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "全部测活失败");
+        toast.error(body.error ?? "批量测活失败");
         return;
       }
-      const failed = (body.results ?? []).filter((r) => !r.ok);
+      const okCount = (body.results ?? []).filter((r) => r.ok).length;
+      const failedCount = (body.results ?? []).length - okCount;
       toast.success(
-        `已测活 ${body.checked} 个站点，${(body.results ?? []).length - failed.length} 个可用` +
-          (failed.length ? `，${failed.length} 个失效` : ""),
+        `批量测活：${okCount}/${body.checked ?? 0} 可用` +
+          (failedCount ? `，${failedCount} 个失效` : "") +
+          (body.missing ? `，${body.missing} 个不存在` : ""),
       );
       await load();
     } finally {
-      setCheckingAll(false);
+      setBatchBusy(false);
+    }
+  }
+
+  /** 批量删除：确认后调用批量端点 */
+  async function handleBatchDelete() {
+    if (selectedIds.size === 0) return;
+    setBatchBusy(true);
+    try {
+      const res = await fetch("/api/sites/batch/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [...selectedIds] }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        deleted?: number;
+        missing?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(body.error ?? "批量删除失败");
+        return;
+      }
+      toast.success(`已删除 ${body.deleted ?? 0} 个站点` + (body.missing ? `，${body.missing} 个不存在` : ""));
+      setBatchDeleteOpen(false);
+      setSelectedIds(new Set());
+      await load();
+      void loadTags();
+    } finally {
+      setBatchBusy(false);
     }
   }
 
@@ -404,11 +497,51 @@ export default function Sites() {
     <Card>
       <CardHeader>
         <CardTitle>站点</CardTitle>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={checkingAll} onClick={() => void handleCheckAll()}>
-            <Zap />
-            全部测活
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {batchMode ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setBatchMode(false);
+                  setSelectedIds(new Set());
+                }}
+              >
+                取消勾选
+              </Button>
+              <Button variant="ghost" size="sm" onClick={selectAllVisible}>
+                全选
+              </Button>
+              <Button variant="ghost" size="sm" onClick={invertSelectedVisible}>
+                反选
+              </Button>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                已选 {selectedIds.size}/{items.length}
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={batchBusy || selectedIds.size === 0}
+                onClick={() => void handleBatchCheck()}
+              >
+                <Zap />
+                批量测活
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={batchBusy || selectedIds.size === 0}
+                onClick={() => setBatchDeleteOpen(true)}
+              >
+                批量删除
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => setBatchMode(true)}>
+              批量操作
+            </Button>
+          )}
           <Button onClick={openCreate}>
             <Plus />
             添加站点
@@ -424,39 +557,19 @@ export default function Sites() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <Input
-            placeholder="按标签筛选"
-            className="w-40"
-            aria-label="标签筛选"
-            value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
+          <TagMultiFilter
+            selected={selectedTags}
+            options={tagOptions}
+            onChange={(tags) => setSelectedTags(tags)}
           />
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="w-44" aria-label="类型筛选">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部类型</SelectItem>
-              {TYPE_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={spiderTypeFilter} onValueChange={setSpiderTypeFilter}>
-            <SelectTrigger className="w-36" aria-label="爬虫类型筛选">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部爬虫类型</SelectItem>
-              {SPIDER_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <TypeTreeFilter
+            selectedTypes={selectedTypes}
+            selectedSpiderTypes={selectedSpiderTypes}
+            onChange={(types, spiderTypes) => {
+              setSelectedTypes(types);
+              setSelectedSpiderTypes(spiderTypes);
+            }}
+          />
           <Select value={healthFilter} onValueChange={setHealthFilter}>
             <SelectTrigger className="w-32" aria-label="健康筛选">
               <SelectValue />
@@ -480,9 +593,9 @@ export default function Sites() {
           <Table>
             <TableHeader>
               <TableRow>
+                {batchMode && <TableHead className="w-10">选择</TableHead>}
                 <TableHead>名称</TableHead>
                 <TableHead>类型</TableHead>
-                <TableHead>爬虫类型</TableHead>
                 <TableHead>标签</TableHead>
                 <TableHead>接口地址</TableHead>
                 <TableHead>资源站 Host</TableHead>
@@ -496,22 +609,22 @@ export default function Sites() {
                 const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
                 return (
                   <TableRow key={site.id}>
+                    {batchMode && (
+                      <TableCell>
+                        <Checkbox
+                          checked={selectedIds.has(site.id)}
+                          onCheckedChange={(checked) => toggleSelected(site.id, checked === true)}
+                          aria-label={`选择 ${site.name}`}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className="max-w-44 truncate font-medium">{site.name}</TableCell>
                     <TableCell>
                       <Badge variant="outline">
                         {site.type} · {SITE_TYPE_LABELS[site.type]}
+                        {site.type === 3 &&
+                          ` / ${site.spiderType ? SPIDER_TYPE_SHORT_LABELS[site.spiderType] : "未分类"}`}
                       </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {site.type === 3 ? (
-                        <Badge variant={site.spiderType === "unknown" ? "default" : "primary"}>
-                          {site.spiderType
-                            ? SPIDER_TYPE_LABELS[site.spiderType]
-                            : "未分类"}
-                        </Badge>
-                      ) : (
-                        <span className="text-subtle">-</span>
-                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex max-w-44 flex-wrap gap-1">
@@ -767,6 +880,24 @@ export default function Sites() {
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 批量删除确认 */}
+      <AlertDialog open={batchDeleteOpen} onOpenChange={setBatchDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认批量删除？</AlertDialogTitle>
+            <AlertDialogDescription>
+              将删除已选的 {selectedIds.size} 个站点，测活记录与方案成员关系一并清理，且从所有方案中移除。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction disabled={batchBusy} onClick={() => void handleBatchDelete()}>
+              确定
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
