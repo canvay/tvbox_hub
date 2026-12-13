@@ -209,6 +209,39 @@ describe("导入端点", () => {
     const byName = Object.fromEntries(list.items.map((s) => [s.name, s]));
     expect(byName["导入好站"]!.healthStatus).toBe("ok");
     expect(byName["导入爬虫"]!.healthStatus).toBe("unknown");
+    // 爬虫类型由服务端按 api 推断，普通站点为 null
+    expect(byName["导入爬虫"]!.spiderType).toBe("java");
+    expect(byName["导入好站"]!.spiderType).toBeNull();
+  });
+
+  it("导入执行以服务端推断为准，不信任预览 payload；覆盖更新保留爬虫类型", async () => {
+    const newApi = "./fresh.js";
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        // 客户端伪称 java，服务端应按 .js 推断为 js
+        sites: [{ name: "新爬虫", type: 3, api: newApi, spiderType: "java" }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    let list = (await (await req("/api/sites")).json()) as { items: Site[] };
+    const created = list.items.find((s) => s.url === newApi)!;
+    expect(created.spiderType).toBe("js");
+
+    // 手动覆盖为 python 后，覆盖更新（仅改 name/type）应保留
+    await req(`/api/sites/${created.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ spiderType: "python" }),
+    });
+    const overwrite = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({ sites: [{ name: "改名爬虫", type: 3, api: newApi, overwrite: true }] }),
+    });
+    expect(overwrite.status).toBe(200);
+    list = (await (await req("/api/sites")).json()) as { items: Site[] };
+    const updated = list.items.find((s) => s.url === newApi)!;
+    expect(updated.name).toBe("改名爬虫");
+    expect(updated.spiderType).toBe("python");
   });
 
   it("导入：库内重复与批内重复都跳过", async () => {

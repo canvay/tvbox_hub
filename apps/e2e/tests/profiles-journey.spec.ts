@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 方案旅程：准备分组站点 → 新建方案 → 按组勾选成员 → 输出地址内容一致 →
+// 方案旅程：准备带标签站点 → 新建方案 → 按标签勾选成员 → 输出地址内容一致 →
 // flags 搭配 → 移出成员 → 预览页方案选择器 → 删除方案地址失效
-test("方案旅程：新建方案、按组勾选、输出一致、JSON 弹窗、删除", async ({ page }) => {
+test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗、删除", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -11,23 +11,21 @@ test("方案旅程：新建方案、按组勾选、输出一致、JSON 弹窗、
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  // 准备：分组 + 两个站点入组（分组管理 UI 已在站点页，这里走 API 省步骤）
-  const groupRes = await page.request.post("/api/site-groups", {
-    data: { name: "e2e方案分组" },
-  });
-  expect(groupRes.status()).toBe(201);
-  const group = (await groupRes.json()) as { id: number };
+  // 准备：两个站点打同一个标签（这里走 API 省步骤）
   const mkSite = async (name: string) => {
     const res = await page.request.post("/api/sites", {
-      data: { name, type: 1, url: `https://${name}.example.com/api.php/provide/vod` },
+      data: {
+        name,
+        type: 1,
+        url: `https://${name}.example.com/api.php/provide/vod`,
+        tags: ["e2e方案标签"],
+      },
     });
     expect(res.status()).toBe(201);
     return (await res.json()) as { id: number };
   };
-  const a = await mkSite("e2e方案站甲");
-  const b = await mkSite("e2e方案站乙");
-  await page.request.put(`/api/sites/${a.id}`, { data: { groupId: group.id } });
-  await page.request.put(`/api/sites/${b.id}`, { data: { groupId: group.id } });
+  await mkSite("e2e方案站甲");
+  await mkSite("e2e方案站乙");
 
   // 进入方案页，新建方案
   await page.getByRole("link", { name: "方案" }).click();
@@ -38,8 +36,8 @@ test("方案旅程：新建方案、按组勾选、输出一致、JSON 弹窗、
   await dialog.getByRole("button", { name: "创建" }).click();
   await expect(page.getByText("编辑方案：e2e方案")).toBeVisible();
 
-  // 按组批量勾选：分组全选 → 组内两站全选
-  await page.getByRole("checkbox", { name: "全选分组：e2e方案分组" }).click();
+  // 按标签批量勾选：标签全选 → 两站全选
+  await page.getByRole("checkbox", { name: "全选标签：e2e方案标签" }).click();
   await expect(page.getByRole("checkbox", { name: "选择 e2e方案站甲" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "选择 e2e方案站乙" })).toBeChecked();
 

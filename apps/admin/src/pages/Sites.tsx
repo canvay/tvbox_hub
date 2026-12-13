@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { FolderOpen, Plus, Zap } from "lucide-react";
-import type { Site } from "@tvbox-hub/shared";
-import { HEALTH_STATUSES, SITE_TYPES, SITE_TYPE_LABELS } from "@tvbox-hub/shared";
+import { Plus, Zap } from "lucide-react";
+import type { Site, SpiderType } from "@tvbox-hub/shared";
+import {
+  HEALTH_STATUSES,
+  SITE_TYPES,
+  SITE_TYPE_LABELS,
+  SPIDER_TYPES,
+  SPIDER_TYPE_LABELS,
+  inferSpiderType,
+} from "@tvbox-hub/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,12 +57,6 @@ interface HealthRecord {
   checkedAt: string;
 }
 
-interface SiteGroupLite {
-  id: number;
-  name: string;
-  siteCount: number;
-}
-
 const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
   unknown: { label: "未测", variant: "default" },
   ok: { label: "可用", variant: "ok" },
@@ -67,6 +68,11 @@ const TYPE_OPTIONS = SITE_TYPES.map((t) => ({
   label: `${t} · ${SITE_TYPE_LABELS[t]}`,
 }));
 
+const SPIDER_OPTIONS = SPIDER_TYPES.map((t) => ({
+  value: t,
+  label: SPIDER_TYPE_LABELS[t],
+}));
+
 const URL_PATTERN = /^https?:\/\/.+/i;
 
 interface SiteFormState {
@@ -75,15 +81,27 @@ interface SiteFormState {
   url: string;
   portalUrl: string;
   remark: string;
-  /** "none" = 未分组 */
-  groupId: string;
+  /** 文本标签（可多个） */
+  tags: string[];
+  /** 爬虫类型；仅 type=3 有意义 */
+  spiderType: SpiderType;
 }
 
-const EMPTY_FORM: SiteFormState = { name: "", type: "1", url: "", portalUrl: "", remark: "", groupId: "none" };
+const EMPTY_FORM: SiteFormState = {
+  name: "",
+  type: "1",
+  url: "",
+  portalUrl: "",
+  remark: "",
+  tags: [],
+  spiderType: "unknown",
+};
+
+const TAG_MAX_COUNT = 20;
+const TAG_MAX_LENGTH = 30;
 
 export default function Sites() {
   const [items, setItems] = useState<Site[]>([]);
-  const [groups, setGroups] = useState<SiteGroupLite[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -92,15 +110,15 @@ export default function Sites() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
-  /* 分组管理弹窗状态 */
-  const [groupModalOpen, setGroupModalOpen] = useState(false);
-  const [newGroupName, setNewGroupName] = useState("");
-  const [renameDrafts, setRenameDrafts] = useState<Record<number, string>>({});
-  const [deleteGroupTarget, setDeleteGroupTarget] = useState<SiteGroupLite | null>(null);
+  const [tagFilter, setTagFilter] = useState("");
+  const [spiderTypeFilter, setSpiderTypeFilter] = useState<string>("all");
 
   const [editing, setEditing] = useState<Site | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<SiteFormState>(EMPTY_FORM);
+  const [tagDraft, setTagDraft] = useState("");
+  /** 用户是否手动改过爬虫类型：改过就不再随 URL 自动推断覆盖 */
+  const [spiderTypeTouched, setSpiderTypeTouched] = useState(false);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
   const [saving, setSaving] = useState(false);
   const [checkingAll, setCheckingAll] = useState(false);
@@ -115,8 +133,10 @@ export default function Sites() {
     if (search) p.set("search", search);
     if (typeFilter !== "all") p.set("type", typeFilter);
     if (healthFilter !== "all") p.set("health", healthFilter);
+    if (tagFilter.trim()) p.set("tag", tagFilter.trim());
+    if (spiderTypeFilter !== "all") p.set("spiderType", spiderTypeFilter);
     return p.toString();
-  }, [search, typeFilter, healthFilter]);
+  }, [search, typeFilter, healthFilter, tagFilter, spiderTypeFilter]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -138,7 +158,7 @@ export default function Sites() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, typeFilter, healthFilter]);
+  }, [search, typeFilter, healthFilter, tagFilter, spiderTypeFilter]);
 
   // 删除条目后页码可能越界，收敛到最后一页
   useEffect(() => {
@@ -146,23 +166,13 @@ export default function Sites() {
     setPage((p) => Math.min(p, pageCount));
   }, [items.length, pageSize]);
 
-  const loadGroups = useCallback(async () => {
-    const res = await fetch("/api/site-groups");
-    if (res.ok) {
-      const body = (await res.json()) as { items: SiteGroupLite[] };
-      setGroups(body.items);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadGroups();
-  }, [loadGroups]);
-
   /* ---------------- 新增 / 编辑 ---------------- */
 
   function openCreate() {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setTagDraft("");
+    setSpiderTypeTouched(false);
     setFormErrors({});
     setFormOpen(true);
   }
@@ -175,17 +185,50 @@ export default function Sites() {
       url: site.url,
       portalUrl: site.portalUrl ?? "",
       remark: site.remark ?? "",
-      groupId: String(site.groupId ?? "none"),
+      tags: [...site.tags],
+      spiderType: site.spiderType ?? inferSpiderType(site.url),
     });
+    setTagDraft("");
+    setSpiderTypeTouched(false);
     setFormErrors({});
     setFormOpen(true);
+  }
+
+  /** 类型或地址变化时自动推断爬虫类型；用户手选过则不再覆盖 */
+  function refreshSpiderType(type: string, url: string, touched: boolean) {
+    if (type !== "3" || touched) return;
+    const inferred = inferSpiderType(url);
+    setForm((prev) => (prev.spiderType === inferred ? prev : { ...prev, spiderType: inferred }));
+  }
+
+  /** 标签输入：回车或点「添加」入列，做与服务端一致的空白/重复/数量/长度校验 */
+  function addTag() {
+    const tag = tagDraft.trim();
+    if (!tag) return;
+    if (tag.length > TAG_MAX_LENGTH) {
+      toast.error(`单个标签不能超过 ${TAG_MAX_LENGTH} 字`);
+      return;
+    }
+    if (form.tags.includes(tag)) {
+      toast.error("标签已存在");
+      return;
+    }
+    if (form.tags.length >= TAG_MAX_COUNT) {
+      toast.error(`最多添加 ${TAG_MAX_COUNT} 个标签`);
+      return;
+    }
+    setForm({ ...form, tags: [...form.tags, tag] });
+    setTagDraft("");
   }
 
   function validateForm(): boolean {
     const errors: typeof formErrors = {};
     if (!form.name.trim()) errors.name = "请输入站点名称";
     if (!form.url.trim()) errors.url = "请输入接口地址";
-    else if (!URL_PATTERN.test(form.url.trim())) errors.url = "必须是 http(s):// 开头的 URL";
+    // 爬虫源允许 csp_ 类名 / ./demo.js 等非 URL 形式
+    else if (form.type !== "3" && !URL_PATTERN.test(form.url.trim())) {
+      errors.url = "必须是 http(s):// 开头的 URL";
+    }
     if (form.portalUrl.trim() && !URL_PATTERN.test(form.portalUrl.trim())) {
       errors.portalUrl = "必须是 http(s):// 开头的 URL";
     }
@@ -208,7 +251,8 @@ export default function Sites() {
           url: form.url.trim(),
           portalUrl: form.portalUrl.trim() || undefined,
           remark: form.remark.trim() || undefined,
-          groupId: form.groupId === "none" ? null : Number(form.groupId),
+          tags: form.tags,
+          spiderType: form.type === "3" ? form.spiderType : null,
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -233,55 +277,6 @@ export default function Sites() {
     }
     toast.success("站点已删除");
     await load();
-  }
-
-  /* ---------------- 站点分组管理 ---------------- */
-
-  async function handleAddGroup() {
-    if (!newGroupName.trim()) {
-      toast.error("分组名称不能为空");
-      return;
-    }
-    const res = await fetch("/api/site-groups", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newGroupName.trim() }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      toast.error(body.error ?? "添加失败");
-      return;
-    }
-    toast.success("分组已添加");
-    setNewGroupName("");
-    await loadGroups();
-  }
-
-  async function handleRenameGroup(group: SiteGroupLite) {
-    const name = (renameDrafts[group.id] ?? group.name).trim();
-    if (!name || name === group.name) return;
-    const res = await fetch(`/api/site-groups/${group.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      toast.error(body.error ?? "改名失败");
-      return;
-    }
-    toast.success("分组已改名");
-    await Promise.all([loadGroups(), load()]);
-  }
-
-  async function handleDeleteGroup(group: SiteGroupLite) {
-    const res = await fetch(`/api/site-groups/${group.id}`, { method: "DELETE" });
-    if (!res.ok) {
-      toast.error("删除失败");
-      return;
-    }
-    toast.success("分组已删除，站点回到未分组");
-    await Promise.all([loadGroups(), load()]);
   }
 
   /** 单站测活：完成后刷新列表并提示结果 */
@@ -357,10 +352,6 @@ export default function Sites() {
       <CardHeader>
         <CardTitle>站点</CardTitle>
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={() => setGroupModalOpen(true)}>
-            <FolderOpen />
-            管理分组
-          </Button>
           <Button variant="secondary" disabled={checkingAll} onClick={() => void handleCheckAll()}>
             <Zap />
             全部测活
@@ -380,6 +371,13 @@ export default function Sites() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <Input
+            placeholder="按标签筛选"
+            className="w-40"
+            aria-label="标签筛选"
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+          />
           <Select value={typeFilter} onValueChange={setTypeFilter}>
             <SelectTrigger className="w-44" aria-label="类型筛选">
               <SelectValue />
@@ -387,6 +385,19 @@ export default function Sites() {
             <SelectContent>
               <SelectItem value="all">全部类型</SelectItem>
               {TYPE_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={spiderTypeFilter} onValueChange={setSpiderTypeFilter}>
+            <SelectTrigger className="w-36" aria-label="爬虫类型筛选">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部爬虫类型</SelectItem>
+              {SPIDER_OPTIONS.map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
                 </SelectItem>
@@ -418,7 +429,8 @@ export default function Sites() {
               <TableRow>
                 <TableHead>名称</TableHead>
                 <TableHead>类型</TableHead>
-                <TableHead>分组</TableHead>
+                <TableHead>爬虫类型</TableHead>
+                <TableHead>标签</TableHead>
                 <TableHead>接口地址</TableHead>
                 <TableHead>官网地址</TableHead>
                 <TableHead>最近测活</TableHead>
@@ -438,10 +450,27 @@ export default function Sites() {
                         {site.type} · {SITE_TYPE_LABELS[site.type]}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {site.groupId !== null
-                        ? (groups.find((g) => g.id === site.groupId)?.name ?? `#${site.groupId}`)
-                        : "未分组"}
+                    <TableCell>
+                      {site.type === 3 ? (
+                        <Badge variant={site.spiderType === "unknown" ? "default" : "primary"}>
+                          {site.spiderType
+                            ? SPIDER_TYPE_LABELS[site.spiderType]
+                            : "未分类"}
+                        </Badge>
+                      ) : (
+                        <span className="text-subtle">-</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex max-w-44 flex-wrap gap-1">
+                        {site.tags.length === 0 ? (
+                          <span className="text-subtle">-</span>
+                        ) : (
+                          site.tags.map((tag) => (
+                            <Badge key={tag} variant="outline">{tag}</Badge>
+                          ))
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
                       {site.url}
@@ -539,7 +568,14 @@ export default function Sites() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="site-type">类型</Label>
-              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+              <Select
+                value={form.type}
+                onValueChange={(v) => {
+                  setForm({ ...form, type: v });
+                  setSpiderTypeTouched(false);
+                  refreshSpiderType(v, form.url, false);
+                }}
+              >
                 <SelectTrigger id="site-type" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -552,21 +588,67 @@ export default function Sites() {
                 </SelectContent>
               </Select>
             </div>
+            {form.type === "3" && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="site-spider-type">爬虫类型</Label>
+                <Select
+                  value={form.spiderType}
+                  onValueChange={(v) => {
+                    setSpiderTypeTouched(true);
+                    setForm({ ...form, spiderType: v as SpiderType });
+                  }}
+                >
+                  <SelectTrigger id="site-spider-type" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SPIDER_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-subtle">按接口地址自动识别，可手动修正；改动地址后会重新识别。</p>
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-group">分组</Label>
-              <Select value={form.groupId} onValueChange={(v) => setForm({ ...form, groupId: v })}>
-                <SelectTrigger id="site-group" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">未分组</SelectItem>
-                  {groups.map((g) => (
-                    <SelectItem key={g.id} value={String(g.id)}>
-                      {g.name}
-                    </SelectItem>
+              <Label htmlFor="site-tags">标签（可添加多个文本标签）</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="site-tags"
+                  placeholder="输入标签后回车，如：常用、爬虫"
+                  maxLength={TAG_MAX_LENGTH}
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addTag();
+                    }
+                  }}
+                />
+                <Button type="button" variant="secondary" onClick={addTag}>
+                  添加标签
+                </Button>
+              </div>
+              {form.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {form.tags.map((tag) => (
+                    <Badge key={tag} variant="primary">
+                      {tag}
+                      <button
+                        type="button"
+                        className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        aria-label={`移除标签 ${tag}`}
+                        onClick={() => setForm({ ...form, tags: form.tags.filter((t) => t !== tag) })}
+                      >
+                        ×
+                      </button>
+                    </Badge>
                   ))}
-                </SelectContent>
-              </Select>
+                </div>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="site-url">接口地址</Label>
@@ -574,7 +656,10 @@ export default function Sites() {
                 id="site-url"
                 placeholder="https://example.com/api.php/provide/vod"
                 value={form.url}
-                onChange={(e) => setForm({ ...form, url: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, url: e.target.value });
+                  refreshSpiderType(form.type, e.target.value, spiderTypeTouched);
+                }}
               />
               {formErrors.url && <p className="text-xs text-danger">{formErrors.url}</p>}
             </div>
@@ -623,75 +708,6 @@ export default function Sites() {
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* 分组管理弹窗 */}
-      <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>管理站点分组</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-4">
-            <div className="flex gap-2">
-              <Input
-                placeholder="新分组名称"
-                maxLength={50}
-                value={newGroupName}
-                onChange={(e) => setNewGroupName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void handleAddGroup()}
-              />
-              <Button variant="secondary" onClick={() => void handleAddGroup()}>
-                添加分组
-              </Button>
-            </div>
-            {groups.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">还没有分组</p>
-            ) : (
-              <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-                {groups.map((g) => (
-                  <li key={g.id} className="flex items-center gap-2 rounded-base px-1 py-1">
-                    <Input
-                      className="h-8 flex-1"
-                      defaultValue={g.name}
-                      maxLength={50}
-                      onChange={(e) =>
-                        setRenameDrafts((prev) => ({ ...prev, [g.id]: e.target.value }))
-                      }
-                    />
-                    <span className="shrink-0 text-xs text-muted-foreground">{g.siteCount} 个站点</span>
-                    <Button variant="link" size="sm" onClick={() => void handleRenameGroup(g)}>
-                      改名
-                    </Button>
-                    <Button variant="link-danger" size="sm" onClick={() => setDeleteGroupTarget(g)}>
-                      删除
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* 分组删除确认 */}
-      <AlertDialog
-        open={deleteGroupTarget !== null}
-        onOpenChange={(open) => !open && setDeleteGroupTarget(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除该分组？</AlertDialogTitle>
-            <AlertDialogDescription>
-              分组内的站点不会被删除，回到未分组。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDeleteGroup(deleteGroupTarget!)}>
-              确定
-            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -57,29 +57,41 @@ describe("站点 CRUD", () => {
     expect(site.name).toBe(validSite.name);
     expect(site.type).toBe(1);
     expect(site.url).toBe(validSite.url);
-    expect(site.groupId).toBeNull();
+    expect(site.tags).toEqual([]);
     expect(site.healthStatus).toBe("unknown");
     expect(site.remark).toBeNull();
     expect(new Date(site.createdAt).toISOString()).toBeTruthy();
   });
 
-  it("创建带备注与分组的站点", async () => {
-    // 建分组
-    const gRes = await req("/api/site-groups", {
-      method: "POST",
-      body: JSON.stringify({ name: "常用源" }),
-    });
-    expect(gRes.status).toBe(201);
-    const group = (await gRes.json()) as { id: number };
-
+  it("创建带备注与多个文本标签的站点", async () => {
     const res = await req("/api/sites", {
       method: "POST",
-      body: JSON.stringify({ ...validSite, name: "备用站", remark: "备用源", groupId: group.id }),
+      body: JSON.stringify({
+        ...validSite,
+        name: "备用站",
+        remark: "备用源",
+        tags: ["常用源", "爬虫源"],
+      }),
     });
     expect(res.status).toBe(201);
     const site = (await res.json()) as Site;
     expect(site.remark).toBe("备用源");
-    expect(site.groupId).toBe(group.id);
+    expect(site.tags).toEqual(["常用源", "爬虫源"]);
+  });
+
+  it("type 3 爬虫源可用多标签进一步分类；标签自动去空白与去重", async () => {
+    const res = await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "爬虫甲",
+        type: 3,
+        url: "https://spider.example.com/csp_XXX",
+        tags: [" 爬虫 ", "影视", "爬虫", ""],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const site = (await res.json()) as Site;
+    expect(site.tags).toEqual(["爬虫", "影视"]);
   });
 
   it("校验失败：非法 type / 空 URL / 错误 URL 前缀返回 400", async () => {
@@ -115,7 +127,7 @@ describe("站点 CRUD", () => {
   it("更新非法字段返回 400，不存在的 id 返回 404", async () => {
     const bad = await req("/api/sites/1", {
       method: "PUT",
-      body: JSON.stringify({ groupId: "x" }),
+      body: JSON.stringify({ tags: "not-an-array" }),
     });
     expect(bad.status).toBe(400);
 
@@ -166,18 +178,13 @@ describe("列表筛选与排序", () => {
     }
   });
 
-  it("按名称搜索、类型筛选、分组筛选、健康筛选", async () => {
+  it("按名称搜索、类型筛选、标签筛选、健康筛选", async () => {
     const { r, appDb } = await seed();
-    // 老站XML 放入一个分组，验证 groupId 筛选
-    const gRes = await r("/api/site-groups", {
-      method: "POST",
-      body: JSON.stringify({ name: "XML组" }),
-    });
-    const group = (await gRes.json()) as { id: number };
+    // 老站XML 打两个标签，验证 tag 筛选精确匹配
     const list1 = (await (await r("/api/sites?search=老站XML")).json()) as { items: Site[] };
     await r(`/api/sites/${list1.items[0]!.id}`, {
       method: "PUT",
-      body: JSON.stringify({ groupId: group.id }),
+      body: JSON.stringify({ tags: ["XML", "备用"] }),
     });
 
     const search = (await (await r("/api/sites?search=苹果CMS")).json()) as { items: Site[] };
@@ -187,11 +194,11 @@ describe("列表筛选与排序", () => {
     expect(byType.items.every((s) => s.type === 1)).toBe(true);
     expect(byType.items).toHaveLength(2);
 
-    const byGroup = (await (await r(`/api/sites?groupId=${group.id}`)).json()) as {
-      items: Site[];
-    };
-    expect(byGroup.items).toHaveLength(1);
-    expect(byGroup.items[0]!.name).toBe("老站XML");
+    const byTag = (await (await r("/api/sites?tag=XML")).json()) as { items: Site[] };
+    expect(byTag.items).toHaveLength(1);
+    expect(byTag.items[0]!.name).toBe("老站XML");
+    const noTag = (await (await r("/api/sites?tag=不存在")).json()) as { items: Site[] };
+    expect(noTag.items).toHaveLength(0);
 
     const unknown = (await (await r("/api/sites?health=unknown")).json()) as { items: Site[] };
     expect(unknown.items).toHaveLength(4);
@@ -278,5 +285,99 @@ describe("鉴权边界", () => {
       siteIds: number[];
     };
     expect(members.siteIds).toEqual([]);
+  });
+});
+
+describe("爬虫类型分类（type=3）", () => {
+  it("按 api 形态自动识别 js / python / java / http / unknown", async () => {
+    const { req } = await makeApp();
+    const cases: Array<{ api: string; expected: string }> = [
+      { api: "./demo.js", expected: "js" },
+      { api: "./demo.py", expected: "python" },
+      { api: "csp_Demo", expected: "java" },
+      { api: "https://x.example.com/spider/index", expected: "http" },
+      { api: "csp_Weird?x=1", expected: "java" }, // query 不应干扰判定
+      { api: "other", expected: "unknown" },
+    ];
+    for (const [index, c] of cases.entries()) {
+      const res = await req("/api/sites", {
+        method: "POST",
+        body: JSON.stringify({ name: `爬虫${index}`, type: 3, url: c.api }),
+      });
+      expect(res.status, c.api).toBe(201);
+      const site = (await res.json()) as Site;
+      expect(site.spiderType, c.api).toBe(c.expected);
+    }
+  });
+
+  it("非 type=3 站点 spiderType 为 null；非 URL 仅 type=3 允许", async () => {
+    const { req } = await makeApp();
+    const ok = await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify(validSite),
+    });
+    expect(((await ok.json()) as Site).spiderType).toBeNull();
+
+    const bad = await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ ...validSite, url: "csp_Demo" }), // type=1 不允许非 URL
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it("手动覆盖保持有效，URL 变化后按新地址重新推断", async () => {
+    const { req } = await makeApp();
+    const created = (await (
+      await req("/api/sites", {
+        method: "POST",
+        body: JSON.stringify({ name: "覆盖测试", type: 3, url: "csp_Demo" }),
+      })
+    ).json()) as Site;
+    expect(created.spiderType).toBe("java");
+
+    // 手选覆盖为 python
+    const override = await req(`/api/sites/${created.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ spiderType: "python" }),
+    });
+    expect(((await override.json()) as Site).spiderType).toBe("python");
+
+    // 只改备注：覆盖保持
+    const remarkOnly = await req(`/api/sites/${created.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ remark: "仍保留手选" }),
+    });
+    expect(((await remarkOnly.json()) as Site).spiderType).toBe("python");
+
+    // URL 变化：按新地址重推
+    const changed = await req(`/api/sites/${created.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ url: "./new.js" }),
+    });
+    expect(((await changed.json()) as Site).spiderType).toBe("js");
+  });
+
+  it("按 spiderType 筛选与非法值校验", async () => {
+    const { req } = await makeApp();
+    await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "JS源", type: 3, url: "./a.js" }),
+    });
+    await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "Java源", type: 3, url: "csp_A" }),
+    });
+    const js = (await (await req("/api/sites?spiderType=js")).json()) as { items: Site[] };
+    expect(js.items).toHaveLength(1);
+    expect(js.items[0]!.name).toBe("JS源");
+    expect((await req("/api/sites?spiderType=bogus")).status).toBe(400);
+    expect(
+      (
+        await req("/api/sites", {
+          method: "POST",
+          body: JSON.stringify({ name: "非法", type: 3, url: "./a.js", spiderType: "bogus" }),
+        })
+      ).status,
+    ).toBe(400);
   });
 });

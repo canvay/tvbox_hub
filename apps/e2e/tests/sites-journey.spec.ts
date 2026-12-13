@@ -62,6 +62,33 @@ test("站点旅程：添加站点→入默认方案→配置可见→删除→�
   expect(cfg3.sites.some((s) => s.name === SITE_NAME)).toBe(false);
 });
 
+test("爬虫源类型：表单自动识别、列表展示与按类型筛选", async ({ page }) => {
+  await gotoSitesPage(page);
+
+  await page.getByRole("button", { name: "添加站点" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("名称").fill("e2e-JS爬虫");
+  // 类型选 3 爬虫源 → 出现爬虫类型字段
+  await dialog.locator("#site-type").click();
+  await page.getByRole("option", { name: /3 · 爬虫源/ }).click();
+  await expect(dialog.locator("#site-spider-type")).toBeVisible();
+  // 非 URL 形式的 api 允许提交
+  await dialog.getByLabel("接口地址").fill("./demo.js");
+  // 按 api 自动推断为 JS
+  await expect(dialog.locator("#site-spider-type")).toContainText("JavaScript 脚本");
+  await dialog.getByRole("button", { name: /确\s*定/ }).click();
+
+  const row = page.getByRole("row", { name: /e2e-JS爬虫/ });
+  await expect(row).toBeVisible();
+  await expect(row.getByText("JavaScript 脚本")).toBeVisible();
+
+  // 按爬虫类型筛选
+  await page.getByLabel("爬虫类型筛选").click();
+  await page.getByRole("option", { name: "JavaScript 脚本" }).click();
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("row", { name: /e2e测试采集站/ })).toHaveCount(0);
+});
+
 test("表单校验：URL 不合法时无法提交", async ({ page }) => {
   await gotoSitesPage(page);
 

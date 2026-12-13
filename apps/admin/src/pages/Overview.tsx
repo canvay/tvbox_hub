@@ -17,7 +17,7 @@ interface SiteHealth {
 }
 
 interface ContentScale {
-  siteGroups: number;
+  siteTags: number;
   liveGroups: number;
   liveChannels: number;
   parses: number;
@@ -72,7 +72,7 @@ export default function Overview() {
         setPing({ loading: false, error: err instanceof Error ? err.message : String(err) }),
     );
 
-    const [sitesR, livesR, parsesR, profilesR, versionsR, siteGroupsR, externalR] =
+    const [sitesR, livesR, parsesR, profilesR, versionsR, externalR] =
       await Promise.allSettled([
         getJson<{ items: Site[] }>("/api/sites"),
         getJson<{ items: LiveGroup[] }>("/api/lives"),
@@ -81,7 +81,6 @@ export default function Overview() {
         getJson<{ items: Array<{ id: number; createdAt: string; siteCount: number }> }>(
           "/api/config-versions",
         ),
-        getJson<{ items: Array<{ id: number; name: string; siteCount: number }> }>("/api/site-groups"),
         getJson<{ items: ExternalConfig[] }>("/api/external-configs"),
       ]);
 
@@ -97,7 +96,6 @@ export default function Overview() {
     const parses = pick(parsesR, "解析器");
     const profiles = pick(profilesR, "配置方案");
     const versions = pick(versionsR, "配置版本");
-    const siteGroups = pick(siteGroupsR, "站点分组");
     const externalConfigs = pick(externalR, "外部配置源");
 
     const siteHealth: SiteHealth | null = sites
@@ -124,9 +122,10 @@ export default function Overview() {
       : null;
 
     const content: ContentScale | null =
-      siteGroups && lives && parses && externalConfigs
+      sites && lives && parses && externalConfigs
         ? {
-            siteGroups: siteGroups.items.length,
+            // 站点标签为自由文本，按去重后的标签数统计
+            siteTags: new Set(sites.items.flatMap((s) => s.tags)).size,
             liveGroups: lives.items.length,
             liveChannels: lives.items.reduce((sum, g) => sum + g.channels.length, 0),
             parses: parses.items.length,
@@ -243,7 +242,7 @@ export default function Overview() {
           <CardContent>
             {stats.content ? (
               <dl className="flex flex-col gap-1.5 text-sm">
-                <StatRow label="站点分组" value={stats.content.siteGroups} />
+                <StatRow label="站点标签" value={stats.content.siteTags} />
                 <StatRow label="直播分组" value={stats.content.liveGroups} />
                 <StatRow label="直播频道" value={stats.content.liveChannels} />
                 <StatRow label="解析器" value={stats.content.parses} />

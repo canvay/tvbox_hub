@@ -264,13 +264,10 @@ describe("站点级批量测活（不落库）", () => {
 });
 
 describe("导入 upsert（已存在覆盖更新）", () => {
-  it("overwrite 勾选时更新 name/type，分组/备注/测活历史保留；未勾选维持跳过", async () => {
+  it("overwrite 勾选时更新 name/type，标签/备注/测活历史保留；未勾选维持跳过", async () => {
     const { req, appDb } = await makeApp(okFetch);
 
-    // 预置：一个分组 + 一个已分组、有测活记录的站点
-    const group = (await (
-      await req("/api/site-groups", { method: "POST", body: JSON.stringify({ name: "常用" }) })
-    ).json()) as { id: number };
+    // 预置：一个已打标签、有测活记录的站点
     const created = (await (
       await req("/api/sites", {
         method: "POST",
@@ -279,7 +276,7 @@ describe("导入 upsert（已存在覆盖更新）", () => {
           type: 4,
           url: "https://good.example.com/api.php/provide/vod",
           remark: "手动备注",
-          groupId: group.id,
+          tags: ["常用"],
         }),
       })
     ).json()) as Site;
@@ -324,8 +321,8 @@ describe("导入 upsert（已存在覆盖更新）", () => {
     expect(updated.name).toBe("新名");
     expect(updated.type).toBe(1);
     expect(updated.remark).toBe("手动备注");
-    // 分组与测活历史保留，健康状态沿用更新前的 ok
-    expect(updated.groupId).toBe(group.id);
+    // 标签与测活历史保留，健康状态沿用更新前的 ok
+    expect(updated.tags).toEqual(["常用"]);
     expect(updated.healthStatus).toBe("ok");
     const history = appDb.sqlite
       .prepare("SELECT COUNT(*) AS n FROM health_checks WHERE site_id = ?")
