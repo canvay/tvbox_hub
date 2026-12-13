@@ -140,6 +140,7 @@ export const openapiSpec: OpenApiDocument = {
             enum: [...SPIDER_TYPES, null],
             description: "type=3 爬虫源引擎：js(.js) / python(.py) / java(csp_) / http(/spider/) / unknown；非爬虫源为 null",
           },
+          host: { type: ["string", "null"], maxLength: 500, description: "js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型" },
           healthStatus: { type: "string", enum: [...HEALTH_STATUSES], description: "健康状态：unknown / ok / failed" },
           lastCheck: {
             description: "最近一次测活结果；从未测过为 null",
@@ -1144,7 +1145,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "checkSite",
         summary: "单站点测活",
-        description: "立即探测指定站点，写入测活记录并更新健康状态。type 3 爬虫源无法直接探测，返回 ok=false 并附原因。",
+        description: "立即探测指定站点，写入测活记录并更新健康状态。js/python 脚本爬虫会抓取规则脚本解析资源站后探测；jar/其他爬虫跳过并返回原因。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
         ],
@@ -1153,6 +1154,37 @@ export const openapiSpec: OpenApiDocument = {
           "400": { description: "站点 id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/sites/{id}/spider-test": {
+      post: {
+        tags: ["站点"],
+        operationId: "spiderTestSite",
+        summary: "JS 爬虫源生命周期精测",
+        description: "在 Node vm 沙箱中加载 drpy 规则，执行 init / home / search 或 full，返回每步结果、耗时与日志。仅 spiderType=js 的站点可用；沙箱不是安全边界，只测试管理员自己配置的规则。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
+        ],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  action: { type: "string", enum: ["init", "home", "search", "full"], default: "init" },
+                  keyword: { type: "string", description: "search 动作使用的关键词" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "精测完成，返回 ok 与分步结果 steps" },
+          "400": { description: "参数非法或非 JS 爬虫源", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+          "502": { description: "规则脚本抓取失败", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },

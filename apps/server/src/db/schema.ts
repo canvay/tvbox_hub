@@ -17,6 +17,8 @@ export const sites = sqliteTable("sites", {
   tags: text("tags").notNull().default("[]"),
   /** type=3 爬虫源的引擎分类：js / python / java / http / unknown；非爬虫源为 null */
   spiderType: text("spider_type"),
+  /** js 爬虫源从规则脚本解析出的资源站地址（域名或 URL，null 表示未解析） */
+  host: text("host"),
   /** unknown | ok | failed（票 05 测活写入） */
   healthStatus: text("health_status").notNull().default("unknown"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
