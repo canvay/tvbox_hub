@@ -162,8 +162,8 @@ describe("外部源 CRUD", () => {
   });
 });
 
-describe("查看配置原文（票 26）", () => {
-  it("按记录地址抓取并返回原文与 via；抓取失败 502", async () => {
+describe("配置原文快照（GET 读取 / POST 重新拉取）", () => {
+  it("新建后未拉取：GET 返回 null；POST 拉取落库并回读；再次 POST 覆盖", async () => {
     const { req } = await makeApp(okFetch);
     const created = (await (
       await req("/api/external-configs", {
@@ -171,14 +171,37 @@ describe("查看配置原文（票 26）", () => {
         body: JSON.stringify({ name: "可看源", url: "https://view.example.com/config.json" }),
       })
     ).json()) as ExternalConfig;
+    expect(created.hasConfigJson).toBe(false);
+    expect(created.lastFetchedAt).toBeNull();
 
+    // 未拉取时 GET 返回空快照
+    const empty = await req(`/api/external-configs/${created.id}/raw`);
+    expect(empty.status).toBe(200);
+    expect(((await empty.json()) as { text: string | null }).text).toBeNull();
+
+    // POST 抓取并落库
     const res = await req(`/api/external-configs/${created.id}/raw`, { method: "POST" });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { text: string; via: string };
+    const body = (await res.json()) as { text: string; via: string; fetchedAt: string };
     expect(body.text).toBe(SAMPLE_CONFIG);
     expect(body.via).toBe("直连");
+    expect(body.fetchedAt).toBeTruthy();
 
-    // 不存在 / 抓取失败
+    // 回读命中快照（不再访问网络：改用必失败 fetch 的独立 app 不合适，这里直接断言 GET）
+    const read = await req(`/api/external-configs/${created.id}/raw`);
+    expect(((await read.json()) as { text: string }).text).toBe(SAMPLE_CONFIG);
+
+    const listed = (await (await req("/api/external-configs")).json()) as {
+      items: ExternalConfig[];
+    };
+    expect(listed.items[0]!.hasConfigJson).toBe(true);
+    expect(listed.items[0]!.lastFetchedAt).not.toBeNull();
+    // 列表不携带大字段
+    expect(listed.items[0]!.lastConfigJson).toBeNull();
+  });
+
+  it("不存在 / 抓取失败（502，不覆盖旧快照）", async () => {
+    const { req } = await makeApp(okFetch);
     const missing = await req("/api/external-configs/9999/raw", { method: "POST" });
     expect(missing.status).toBe(404);
 
@@ -194,6 +217,8 @@ describe("查看配置原文（票 26）", () => {
     const failed = await failReq(`/api/external-configs/${dead.id}/raw`, { method: "POST" });
     expect(failed.status).toBe(502);
     expect(((await failed.json()) as { error: string }).error).toContain("抓取失败");
+    const after = await failReq(`/api/external-configs/${dead.id}/raw`);
+    expect(((await after.json()) as { text: string | null }).text).toBeNull();
   });
 });
 

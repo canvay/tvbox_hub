@@ -190,6 +190,12 @@ export const externalConfigs = sqliteTable("external_configs", {
   lastCheckSiteCount: integer("last_check_site_count"),
   lastCheckReason: text("last_check_reason"),
   lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
+  /** 最近一次拉取的配置原文（JSON 文本；null = 从未拉取） */
+  lastConfigJson: text("last_config_json"),
+  /** 最近一次拉取的来源（直连 / 镜像名） */
+  lastFetchVia: text("last_fetch_via"),
+  /** 最近一次拉取时间 */
+  lastFetchedAt: integer("last_fetched_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

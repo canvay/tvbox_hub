@@ -67,11 +67,12 @@ describe("parseTvboxConfig 纯函数", () => {
     expect(parses[0]!.type).toBe(0);
     // spider 条目（票 25）：md5 后缀保留、多 jar 逗号拆分、非法段跳过、名称取文件名
     expect(spiders).toHaveLength(2);
-    expect(spiders[0]).toEqual({
+    expect(spiders[0]).toMatchObject({
       name: "spider.jar",
       url: "https://jar.example.com/spider.jar;md5;abc123",
+      source: "spider",
     });
-    expect(spiders[1]).toEqual({ name: "x.jar", url: "https://jar2.example.com/x.jar" });
+    expect(spiders[1]).toMatchObject({ name: "x.jar", url: "https://jar2.example.com/x.jar" });
     expect(warnings).toHaveLength(7);
     expect(warnings.some((w) => w.includes("缺少 api"))).toBe(true);
     expect(warnings.some((w) => w.includes("type 必须是"))).toBe(true);
@@ -94,9 +95,10 @@ describe("parseTvboxConfig 纯函数", () => {
     // 有 baseUrl：补全为绝对地址，md5 后缀保留
     const withBase = parseTvboxConfig(relative, { baseUrl: "https://q.example.com/master/fty.json" });
     expect(withBase.spiders).toHaveLength(1);
-    expect(withBase.spiders[0]).toEqual({
+    expect(withBase.spiders[0]).toMatchObject({
       name: "fan.txt",
       url: "https://q.example.com/master/jar/fan.txt;md5;260ed9feb9da3e76147be7ee9e017005",
+      source: "spider",
     });
     expect(withBase.warnings).toHaveLength(0);
 
@@ -104,6 +106,82 @@ describe("parseTvboxConfig 纯函数", () => {
     const noBase = parseTvboxConfig(relative);
     expect(noBase.spiders).toHaveLength(0);
     expect(noBase.warnings.some((w) => w.includes("无法按配置地址补全"))).toBe(true);
+  });
+
+  it("站点/直播/解析器的相对地址按 baseUrl 补全，csp_ 类名等非路径形态原样保留", () => {
+    const relative = JSON.stringify({
+      sites: [
+        { key: "a", name: "相对采集", type: 1, api: "./api/vod.php" },
+        { key: "b", name: "上层采集", type: 1, api: "../vod.php?ac=list" },
+        { key: "c", name: "爬虫类名", type: 3, api: "csp_Demo" },
+        { key: "d", name: "爬虫脚本", type: 3, api: "./js/demo.js" },
+      ],
+      lives: [{ name: "相对直播", type: 0, url: "./live/tv.txt" }],
+      parses: [
+        { name: "相对解析", type: 0, url: "./parse/jx.php" },
+        { name: "特殊值", type: 2, url: "Serial" },
+      ],
+    });
+    const baseUrl = "https://q.example.com/master/config.json";
+    const parsed = parseTvboxConfig(relative, { baseUrl });
+    expect(parsed.sites.map((s) => s.api)).toEqual([
+      "https://q.example.com/master/api/vod.php",
+      "https://q.example.com/vod.php?ac=list",
+      "csp_Demo",
+      "https://q.example.com/master/js/demo.js",
+    ]);
+    // 爬虫类型仍按补全后的地址推断
+    expect(parsed.sites.map((s) => s.spiderType)).toEqual([null, null, "java", "js"]);
+    expect(parsed.lives[0]!.url).toBe("https://q.example.com/master/live/tv.txt");
+    expect(parsed.parses.map((p) => p.url)).toEqual([
+      "https://q.example.com/master/parse/jx.php",
+      "Serial",
+    ]);
+    expect(parsed.warnings).toEqual([]);
+
+    // 无 baseUrl：相对地址保持原样，非 type=3 的采集站会被跳过并警告
+    const noBase = parseTvboxConfig(relative);
+    expect(noBase.sites.map((s) => s.api)).toEqual(["csp_Demo", "./js/demo.js"]);
+    expect(noBase.warnings.some((w) => w.includes("不是 http(s) URL"))).toBe(true);
+  });
+
+  it("Java 站点显示所在 jar 包地址：站点级 jar 优先，否则用顶层 spider 全局 jar", () => {
+    const cfg = JSON.stringify({
+      spider: "https://q.example.com/master/global.jar;md5;abc,https://q.example.com/other.jar",
+      sites: [
+        { key: "a", name: "默认jar", type: 3, api: "csp_A" },
+        { key: "b", name: "站点jar", type: 3, api: "csp_B", jar: "./jars/local.jar;md5;def" },
+        { key: "c", name: "脚本源", type: 3, api: "./js/demo.js" },
+      ],
+    });
+    const baseUrl = "https://q.example.com/master/config.json";
+    const parsed = parseTvboxConfig(cfg, { baseUrl });
+    expect(parsed.sites[0]!.jarUrl).toBe("https://q.example.com/master/global.jar");
+    expect(parsed.sites[1]!.jarUrl).toBe("https://q.example.com/master/jars/local.jar");
+    expect(parsed.sites[2]!.jarUrl).toBeNull(); // js 脚本不显示 jar
+  });
+
+  it("汇总配置里所有 spider jar：顶层 spider + 站点 jar + 直播 jar，按地址去重并标来源", () => {
+    const cfg = JSON.stringify({
+      spider: "https://q.example.com/master/global.jar,https://q.example.com/master/global.jar",
+      sites: [
+        { key: "a", name: "甲站", type: 3, api: "csp_A", jar: "./jars/a.jar;md5;123" },
+        { key: "b", name: "乙站", type: 3, api: "csp_B", jar: "https://q.example.com/master/global.jar" },
+        { key: "c", name: "丙站", type: 1, api: "https://x.example.com/api" },
+      ],
+      lives: [
+        { name: "央视", type: 0, url: "https://live.example.com/tv.txt", jar: "./jars/live.jar" },
+      ],
+    });
+    const parsed = parseTvboxConfig(cfg, { baseUrl: "https://q.example.com/master/config.json" });
+    expect(parsed.spiders.map((s) => s.url)).toEqual([
+      "https://q.example.com/master/global.jar",
+      "https://q.example.com/master/jars/a.jar;md5;123",
+      "https://q.example.com/master/jars/live.jar",
+    ]);
+    expect(parsed.spiders.map((s) => s.source)).toEqual(["spider", "site", "live"]);
+    expect(parsed.spiders[1]!.detail).toBe("甲站");
+    expect(parsed.spiders[2]!.detail).toBe("央视");
   });
 
   it("容忍社区配置的注释、尾逗号与 JS 风格转义，字符串内 // 原样保留", () => {

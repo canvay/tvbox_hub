@@ -433,8 +433,7 @@ export default function Sites() {
                 <TableHead>标签</TableHead>
                 <TableHead>接口地址</TableHead>
                 <TableHead>官网地址</TableHead>
-                <TableHead>最近测活</TableHead>
-                <TableHead>健康</TableHead>
+                <TableHead>健康（最近延迟）</TableHead>
                 <TableHead>备注</TableHead>
                 <TableHead>操作</TableHead>
               </TableRow>
@@ -489,21 +488,21 @@ export default function Sites() {
                         <span className="text-subtle">-</span>
                       )}
                     </TableCell>
-                    <TableCell className="tabular-nums text-xs text-muted-foreground">
-                      {site.lastCheck
-                        ? site.lastCheck.latencyMs !== null
-                          ? `${site.lastCheck.latencyMs}ms`
-                          : "-"
-                        : "从未测过"}
-                    </TableCell>
                     <TableCell>
                       <button
                         type="button"
-                        className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="flex cursor-pointer items-center gap-1.5 rounded-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         onClick={() => void openRecords(site)}
                         title="查看测活记录"
                       >
                         <Badge variant={health.variant}>{health.label}</Badge>
+                        {site.lastCheck && (
+                          <span className="tabular-nums text-xs text-muted-foreground">
+                            {site.lastCheck.latencyMs !== null
+                              ? `${site.lastCheck.latencyMs}ms`
+                              : "-"}
+                          </span>
+                        )}
                       </button>
                     </TableCell>
                     <TableCell className="max-w-40 truncate text-muted-foreground">

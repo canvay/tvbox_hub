@@ -375,6 +375,9 @@ export const openapiSpec: OpenApiDocument = {
           "lastCheckSiteCount",
           "lastCheckReason",
           "lastCheckedAt",
+          "hasConfigJson",
+          "lastFetchVia",
+          "lastFetchedAt",
           "createdAt",
           "updatedAt",
         ],
@@ -395,6 +398,9 @@ export const openapiSpec: OpenApiDocument = {
           },
           lastCheckReason: { type: ["string", "null"], description: "失败原因摘要（截断至 200 字）" },
           lastCheckedAt: { type: ["string", "null"], format: "date-time", description: "最近一次测活时间；从未测活为 null" },
+          hasConfigJson: { type: "boolean", description: "是否已有拉取的配置原文快照" },
+          lastFetchVia: { type: ["string", "null"], description: "最近一次拉取来源（直连 / 镜像名）" },
+          lastFetchedAt: { type: ["string", "null"], format: "date-time", description: "最近一次拉取时间；从未拉取为 null" },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
@@ -521,7 +527,7 @@ export const openapiSpec: OpenApiDocument = {
       },
       SiteImportPreviewResponse: {
         type: "object",
-        required: ["sites", "lives", "parses", "spiders", "warnings", "via"],
+        required: ["sites", "lives", "parses", "spiders", "warnings", "via", "text"],
         properties: {
           sites: {
             type: "array",
@@ -537,6 +543,10 @@ export const openapiSpec: OpenApiDocument = {
                   type: ["string", "null"],
                   enum: [...SPIDER_TYPES, null],
                   description: "type=3 的引擎推断值；执行导入时服务端重新推断",
+                },
+                jarUrl: {
+                  type: ["string", "null"],
+                  description: "java 站点所在 jar 包地址（站点 jar 优先，否则顶层 spider 全局 jar）",
                 },
                 existing: { type: "boolean", description: "库内是否已存在同地址站点" },
               },
@@ -575,12 +585,19 @@ export const openapiSpec: OpenApiDocument = {
               properties: {
                 name: { type: "string", description: "从 URL 文件名派生" },
                 url: { type: "string", description: "jar 地址，可带 ;md5;hash 后缀" },
+                source: {
+                  type: "string",
+                  enum: ["spider", "site", "live"],
+                  description: "jar 来源：顶层 spider / 站点 jar / 直播 jar",
+                },
+                detail: { type: "string", description: "来源名（站点或直播条目名）" },
                 existing: { type: "boolean", description: "Spider Jar 池内是否已存在同地址条目" },
               },
             },
           },
           warnings: { type: "array", items: { type: "string" }, description: "被跳过的条目及原因" },
           via: { type: "string", description: "实际抓取来源标签（直连或镜像名）" },
+          text: { type: "string", description: "配置原文，供解析结果页的可折叠 JSON 区块展示" },
         },
       },
       SiteImportRequest: {
@@ -830,6 +847,15 @@ export const openapiSpec: OpenApiDocument = {
           via: { type: "string", description: "成功时的抓取来源标签（直连或镜像名）" },
         },
         example: { ok: true, siteCount: 12, reason: null, via: "直连" },
+      },
+      ExternalConfigRaw: {
+        type: "object",
+        required: ["text", "via", "fetchedAt"],
+        properties: {
+          text: { type: ["string", "null"], description: "配置原文；从未拉取时为 null" },
+          via: { type: ["string", "null"], description: "抓取来源标签（直连或镜像名）" },
+          fetchedAt: { type: ["string", "null"], format: "date-time", description: "拉取时间；从未拉取为 null" },
+        },
       },
       BatchSiteCheckRequest: {
         type: "object",
@@ -2082,30 +2108,38 @@ export const openapiSpec: OpenApiDocument = {
       },
     },
     "/api/external-configs/{id}/raw": {
-      post: {
+      get: {
         tags: ["外部配置源"],
         operationId: "getExternalConfigRaw",
-        summary: "抓取外部源配置原文",
+        summary: "读取最近一次拉取的配置原文",
         description:
-          "按记录地址抓取配置原文（服务端抓取，含 GitHub raw 镜像回退），供前端 JSON 树展示；不解析、不落库。非 JSON 内容（如直播 TXT）原样返回。",
+          "读取记录中保存的最近一次拉取快照，不访问网络。从未拉取时 text 为 null。原文不随列表返回，避免大字段。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
         ],
         responses: {
           "200": {
-            description: "配置原文",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  required: ["text", "via"],
-                  properties: {
-                    text: { type: "string", description: "配置原文" },
-                    via: { type: "string", description: "实际抓取来源标签（直连或镜像名）" },
-                  },
-                },
-              },
-            },
+            description: "配置原文快照",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ExternalConfigRaw" } } },
+          },
+          "400": { description: "id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["外部配置源"],
+        operationId: "refreshExternalConfigRaw",
+        summary: "重新拉取并更新配置原文",
+        description:
+          "按记录地址重新抓取配置原文（服务端抓取，含 GitHub raw 镜像回退），覆盖保存为该外部源的最近一次快照。更新前由前端让用户确认。非 JSON 内容（如直播 TXT）原样返回。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+        ],
+        responses: {
+          "200": {
+            description: "配置原文（已保存）",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ExternalConfigRaw" } } },
           },
           "400": { description: "id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },

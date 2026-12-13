@@ -4,7 +4,7 @@ import { E2E_ADMIN } from "../playwright.config";
 /**
  * 配置管理旅程（票 20）：
  * 站点页无导入入口 → 站点管理建站并打标签 → 外部源新增/测活 → 解析导入
- * （含重复站点覆盖更新、批量测活）→ 断言覆盖更新保标签与备注 → 从地址导入 + 保存外部源
+ * （含重复站点覆盖更新、批量测活）→ 断言覆盖更新保标签与备注 → 从地址解析 + 保存外部源
  */
 test("配置管理旅程：外部源测活、解析导入、覆盖更新保标签", async ({ page }) => {
   await page.goto("/");
@@ -50,31 +50,63 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await sourceRow.getByRole("button", { name: /测活/ }).click();
   await expect(sourceRow.getByText(/解析出 2 个站点/)).toBeVisible();
 
-  // 查看 JSON（票 26）：服务端抓取原文，JSON 树中可见站点名
+  // 查看 JSON：初始无快照 → 拉取（需确认）→ JSON 树中可见站点名
   await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
   const jsonDialog = page.getByRole("dialog");
+  await expect(jsonDialog.getByText(/还没有拉取过配置原文/)).toBeVisible();
+  await jsonDialog.getByRole("button", { name: "拉取配置" }).click();
+  const confirmDialog = page.getByRole("alertdialog");
+  await expect(confirmDialog.getByText(/重新拉取配置原文/)).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "确认拉取" }).click();
   await expect(jsonDialog.getByTestId("config-json")).toBeVisible();
   await expect(jsonDialog.getByText("e2e导入站甲")).toBeVisible();
   await expect(jsonDialog.getByText(/来源：/)).toBeVisible();
+  await expect(jsonDialog.getByText(/最近拉取：/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(jsonDialog).toBeHidden();
 
+  // 再次查看：直接读已保存快照（无需重新抓取）
+  await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
+  await expect(page.getByTestId("config-json")).toBeVisible();
+  await expect(page.getByRole("button", { name: "重新拉取" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
   // 从记录导入：进入解析子页（票 22，不再是弹窗），地址已带入
-  await sourceRow.getByRole("button", { name: "导入", exact: true }).click();
+  await sourceRow.getByRole("button", { name: "解析", exact: true }).click();
   await expect(page.getByText("从配置导入")).toBeVisible();
   await expect(page.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue(
     "http://localhost:3198/config.json",
   );
   await page.getByRole("button", { name: /解\s*析/ }).click();
 
-  // 预览两条合法条目（票 23：只读展示）；甲与库内重复（已存在徽章、默认不勾）
+  // 解析结果页的配置原文区块：默认折叠，展开后可看 JSON
+  const configSectionToggle = page.getByRole("button", { name: /配置原文/ });
+  await expect(configSectionToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("parse-config-json")).toHaveCount(0);
+  await configSectionToggle.click();
+  await expect(page.getByTestId("parse-config-json")).toBeVisible();
+  await expect(page.getByText("e2e导入站甲").first()).toBeVisible();
+  await configSectionToggle.click();
+  await expect(page.getByTestId("parse-config-json")).toHaveCount(0);
+
+  // 预览两条合法条目（票 23：只读展示）；甲与库内重复（已存在徽章）
   await expect(page.getByText("e2e导入站甲")).toBeVisible();
   await expect(page.getByText("e2e导入站乙")).toBeVisible();
   await expect(page.getByText(/已存在/)).toBeVisible();
+  // 默认只读：无勾选框、无导入按钮；点「批量导入」后才出现勾选状态
+  await expect(page.getByRole("checkbox", { name: "选择 e2e导入站甲" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /导入所选/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "批量导入" }).click();
   const checkA = page.getByRole("checkbox", { name: "选择 e2e导入站甲" });
   await expect(checkA).not.toBeChecked();
   const checkB = page.getByRole("checkbox", { name: "选择 e2e导入站乙" });
-  await expect(checkB).toBeChecked();
+  await expect(checkB).not.toBeChecked();
+  // 筛选与操作按钮在各区块内：站点区块含「全选/反选」与「站点测活」
+  const siteSection = page
+    .locator("section")
+    .filter({ has: page.getByRole("button", { name: /站点（2）/ }) });
+  await expect(siteSection.getByRole("button", { name: "全选" })).toBeVisible();
+  await expect(siteSection.getByRole("button", { name: "站点测活" })).toBeVisible();
 
   // 跳过条目默认折叠：只显示数量，展开后才渲染明细
   const skippedToggle = page.getByRole("button", { name: "已跳过 1 条" });
@@ -99,25 +131,39 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await page.getByRole("button", { name: /站点（2）/ }).click();
   await expect(page.getByText("e2e导入站甲")).toBeVisible();
 
-  // 票 21/25：直播、解析器与 spider jar 区块可见，默认全勾（均为新条目）
+  // 票 21/25：直播、解析器与 spider jar 区块可见，默认均不勾选
   await expect(page.getByText(/直播（1）/)).toBeVisible();
   await expect(page.getByText(/解析器（1）/)).toBeVisible();
   await expect(page.getByText(/Spider jar（1）/)).toBeVisible();
   const checkLive = page.getByRole("checkbox", { name: "选择直播 e2e配置直播组" });
-  await expect(checkLive).toBeChecked();
+  await expect(checkLive).not.toBeChecked();
   const checkParse = page.getByRole("checkbox", { name: "选择解析器 e2e导入解析器" });
-  await expect(checkParse).toBeChecked();
+  await expect(checkParse).not.toBeChecked();
   const checkSpider = page.getByRole("checkbox", { name: /选择 spider e2e导入爬虫\.jar/ });
+  await expect(checkSpider).not.toBeChecked();
+
+  // 各区块操作按钮跟着模块走：用各自区块的全选勾选
+  await siteSection.getByRole("button", { name: "全选" }).click();
+  await expect(checkA).toBeChecked();
+  await expect(checkB).toBeChecked();
+  for (const name of [/直播（1）/, /解析器（1）/, /Spider jar（1）/]) {
+    await page
+      .locator("section")
+      .filter({ has: page.getByRole("button", { name }) })
+      .getByRole("button", { name: "全选" })
+      .click();
+  }
+  await expect(checkLive).toBeChecked();
+  await expect(checkParse).toBeChecked();
   await expect(checkSpider).toBeChecked();
 
   // 站点级批量测活：两条都是 stub maccms 上游 → 可用
-  await page.getByRole("button", { name: /站点测活/ }).click();
+  await siteSection.getByRole("button", { name: "站点测活" }).click();
   await expect(page.getByText(/可用 \d+ms/).first()).toBeVisible();
 
-  // 勾选甲（= 覆盖更新），连同乙 + 直播 + 解析器 + spider 一起导入；成功后回到列表
-  await checkA.check();
+  // 甲（已存在）= 覆盖更新，连同乙 + 直播 + 解析器 + spider 一起导入；成功后回到列表
   await page.getByRole("button", { name: /导入所选/ }).click();
-  await expect(page.getByRole("button", { name: /从地址导入/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /从地址解析/ })).toBeVisible();
 
   /* 断言直播分组、解析器与 spider jar 已落库 */
   await page.getByRole("link", { name: "直播" }).click();
@@ -135,13 +181,17 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await expect(rowA.getByText("手动备注")).toBeVisible();
   await expect(page.getByRole("row", { name: /e2e导入站乙/ })).toBeVisible();
 
-  /* 从地址导入（不保存直接用）+ 顺手保存为外部源，返回列表断言落库 */
+  /* 从地址解析（不保存直接用）+ 顺手保存为外部源，返回列表断言落库 */
   await page.getByRole("link", { name: "外部源" }).click();
-  await page.getByRole("button", { name: /从地址导入/ }).click();
+  await page.getByRole("button", { name: /从地址解析/ }).click();
   await expect(page.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue("");
   await page.getByPlaceholder(/粘贴 TVBox 配置地址/).fill("http://localhost:3198/config.json");
-  await page.getByPlaceholder(/名称（选填/).fill("e2e临时收藏");
+  // 地址行「保存」按钮打开弹窗，填写名称后保存
   await page.getByRole("button", { name: "保存", exact: true }).click();
+  const saveDialog = page.getByRole("dialog");
+  await expect(saveDialog.getByLabel("配置地址")).toHaveValue("http://localhost:3198/config.json");
+  await saveDialog.getByPlaceholder("如：儿童模式源").fill("e2e临时收藏");
+  await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("button", { name: /返回列表/ }).last().click();
   await expect(page.getByRole("row", { name: /e2e临时收藏/ })).toBeVisible();
 });

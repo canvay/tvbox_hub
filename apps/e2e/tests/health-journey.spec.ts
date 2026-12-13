@@ -33,7 +33,7 @@ test("测活旅程：可用站点变绿、失效站点变红、健康记录可�
   const goodRow = page.getByRole("row", { name: /e2e好站/ });
   await goodRow.getByRole("button", { name: "测活" }).click();
   await expect(goodRow.getByText("可用")).toBeVisible();
-  // 最近测活列显示延迟
+  // 健康列显示最近测活延迟
   await expect(goodRow.getByText(/\d+ms/)).toBeVisible();
 
   // 必败上游：.invalid 保留 TLD，DNS 必然失败

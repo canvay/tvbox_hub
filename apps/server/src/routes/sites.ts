@@ -482,6 +482,8 @@ export function registerSiteRoutes(
       spiders: parsed.spiders.map((s) => ({ ...s, existing: spiderUrls.has(s.url) })),
       warnings: parsed.warnings,
       via: fetched.via,
+      // 配置原文：供解析结果页的可折叠 JSON 区块展示
+      text: fetched.text,
     });
   });
 
