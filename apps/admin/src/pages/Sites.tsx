@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination, paginate } from "@/components/table-pagination";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -87,6 +88,9 @@ export default function Sites() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [healthFilter, setHealthFilter] = useState<string>("all");
+  /** 客户端分页：筛选条件变化时回到第一页 */
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   /* 分组管理弹窗状态 */
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -131,6 +135,16 @@ export default function Sites() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, typeFilter, healthFilter]);
+
+  // 删除条目后页码可能越界，收敛到最后一页
+  useEffect(() => {
+    const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+    setPage((p) => Math.min(p, pageCount));
+  }, [items.length, pageSize]);
 
   const loadGroups = useCallback(async () => {
     const res = await fetch("/api/site-groups");
@@ -336,6 +350,8 @@ export default function Sites() {
 
   /* 配置导入已迁移至「配置管理 → 外部配置源」二级菜单（票 20） */
 
+  const paged = paginate(items, page, pageSize);
+
   return (
     <Card>
       <CardHeader>
@@ -412,7 +428,7 @@ export default function Sites() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((site) => {
+              {paged.items.map((site) => {
                 const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
                 return (
                   <TableRow key={site.id}>
@@ -486,7 +502,21 @@ export default function Sites() {
             </TableBody>
           </Table>
         )}
-        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个站点</p>}
+        {items.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-subtle">共 {items.length} 个站点</p>
+            <TablePagination
+              total={items.length}
+              page={page}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
       </CardContent>
 
       {/* 新增 / 编辑弹窗 */}

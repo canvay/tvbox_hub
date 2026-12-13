@@ -60,6 +60,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination, paginate } from "@/components/table-pagination";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -151,6 +152,12 @@ function ImportView({
   const [siteTypeFilter, setSiteTypeFilter] = useState("all");
   /** 跳过条目默认折叠，避免大配置一次渲染上千条 */
   const [openWarnings, setOpenWarnings] = useState(false);
+  /** 四个区块各自分页（客户端），共用每页条数 */
+  const [previewPageSize, setPreviewPageSize] = useState(20);
+  const [pageSites, setPageSites] = useState(1);
+  const [pageLives, setPageLives] = useState(1);
+  const [pageParses, setPageParses] = useState(1);
+  const [pageSpiders, setPageSpiders] = useState(1);
   const [importing, setImporting] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [savingSource, setSavingSource] = useState(false);
@@ -201,6 +208,27 @@ function ImportView({
     const entry = previewSpiders![i]!;
     return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
   });
+
+  // 筛选条件变化时回到第一页（各区块独立分页）
+  useEffect(() => {
+    setPageSites(1);
+    setPageLives(1);
+    setPageParses(1);
+    setPageSpiders(1);
+  }, [search, siteTypeFilter]);
+
+  const pagedSites = paginate(visibleIndexes, pageSites, previewPageSize);
+  const pagedLives = paginate(visibleLiveIndexes, pageLives, previewPageSize);
+  const pagedParses = paginate(visibleParseIndexes, pageParses, previewPageSize);
+  const pagedSpiders = paginate(visibleSpiderIndexes, pageSpiders, previewPageSize);
+
+  function changePreviewPageSize(size: number) {
+    setPreviewPageSize(size);
+    setPageSites(1);
+    setPageLives(1);
+    setPageParses(1);
+    setPageSpiders(1);
+  }
 
   const totalSelected =
     selected.size + selectedLives.size + selectedParses.size + selectedSpiders.size;
@@ -261,6 +289,10 @@ function ImportView({
     setChecks({});
     setSiteTypeFilter("all");
     setOpenWarnings(false);
+    setPageSites(1);
+    setPageLives(1);
+    setPageParses(1);
+    setPageSpiders(1);
     try {
       const res = await fetch("/api/sites/import/preview", {
         method: "POST",
@@ -564,7 +596,7 @@ function ImportView({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {visibleIndexes.map((index) => {
+                          {pagedSites.items.map((index) => {
                             const entry = preview![index]!;
                             const check = checks[index];
                             return (
@@ -617,6 +649,14 @@ function ImportView({
                           })}
                         </TableBody>
                       </Table>
+                      <TablePagination
+                        className="border-t border-border px-3 py-2"
+                        total={visibleIndexes.length}
+                        page={pageSites}
+                        pageSize={previewPageSize}
+                        onPageChange={setPageSites}
+                        onPageSizeChange={changePreviewPageSize}
+                      />
                     </div>
                   )}
                 </section>
@@ -646,7 +686,7 @@ function ImportView({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {visibleLiveIndexes.map((index) => {
+                          {pagedLives.items.map((index) => {
                             const entry = previewLives![index]!;
                             return (
                               <TableRow key={index}>
@@ -675,6 +715,14 @@ function ImportView({
                           })}
                         </TableBody>
                       </Table>
+                      <TablePagination
+                        className="border-t border-border px-3 py-2"
+                        total={visibleLiveIndexes.length}
+                        page={pageLives}
+                        pageSize={previewPageSize}
+                        onPageChange={setPageLives}
+                        onPageSizeChange={changePreviewPageSize}
+                      />
                     </div>
                   )}
                 </section>
@@ -702,7 +750,7 @@ function ImportView({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {visibleParseIndexes.map((index) => {
+                          {pagedParses.items.map((index) => {
                             const entry = previewParses![index]!;
                             return (
                               <TableRow key={index}>
@@ -736,6 +784,14 @@ function ImportView({
                           })}
                         </TableBody>
                       </Table>
+                      <TablePagination
+                        className="border-t border-border px-3 py-2"
+                        total={visibleParseIndexes.length}
+                        page={pageParses}
+                        pageSize={previewPageSize}
+                        onPageChange={setPageParses}
+                        onPageSizeChange={changePreviewPageSize}
+                      />
                     </div>
                   )}
                 </section>
@@ -762,7 +818,7 @@ function ImportView({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {visibleSpiderIndexes.map((index) => {
+                          {pagedSpiders.items.map((index) => {
                             const entry = previewSpiders![index]!;
                             return (
                               <TableRow key={index}>
@@ -791,6 +847,14 @@ function ImportView({
                           })}
                         </TableBody>
                       </Table>
+                      <TablePagination
+                        className="border-t border-border px-3 py-2"
+                        total={visibleSpiderIndexes.length}
+                        page={pageSpiders}
+                        pageSize={previewPageSize}
+                        onPageChange={setPageSpiders}
+                        onPageSizeChange={changePreviewPageSize}
+                      />
                     </div>
                   )}
                 </section>
