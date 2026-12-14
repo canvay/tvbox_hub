@@ -1,10 +1,12 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, like, max, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, like, max, inArray, or, sql, type SQL } from "drizzle-orm";
 import {
   HEALTH_STATUSES,
   PARSE_TYPES,
+  SCRIPT_SPIDER_TYPES,
   SITE_TYPES,
   SPIDER_TYPES,
+  extractHost,
   inferSpiderType,
   parseTvboxConfig,
   type HealthStatus,
@@ -28,7 +30,9 @@ import {
   type SiteRow,
 } from "../db/schema.js";
 import { performCheck } from "../health/check.js";
+import { testAction, testFull } from "../health/drpy-vm.js";
 import { fetchConfigText, type FetchResult } from "../config-fetch.js";
+import { enrichSpiderHosts, loadRuleText } from "../spider-host.js";
 
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
@@ -66,6 +70,13 @@ function normalizeTags(value: unknown): { ok: true; tags: string[] } | { ok: fal
   return { ok: true, tags };
 }
 
+/** 资源站 host 入参校验：只接受裸域名[:端口]，不接受完整 URL 与注入字符 */
+function cleanHost(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const host = value.trim();
+  return /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? host : null;
+}
+
 /** 行 → API 传输形态（时间转 ISO 字符串）；lastCheck 由调用方注入 */
 function toDto(row: SiteRow, lastCheck: LastCheckInfo | null = null): Site {
   return {
@@ -77,6 +88,7 @@ function toDto(row: SiteRow, lastCheck: LastCheckInfo | null = null): Site {
     remark: row.remark,
     tags: parseTags(row.tags),
     spiderType: row.spiderType as SpiderType | null,
+    host: row.host,
     healthStatus: row.healthStatus as HealthStatus,
     lastCheck,
     createdAt: row.createdAt.toISOString(),
@@ -206,24 +218,54 @@ export function registerSiteRoutes(
 ) {
   const router = new Hono();
 
+  // 标签选项：全量站点中出现的标签，按出现次数降序（供列表页多选筛选）
+  router.get("/tags", async (c) => {
+    const all = await db.select({ tags: sites.tags }).from(sites);
+    const counts = new Map<string, number>();
+    for (const row of all) {
+      for (const tag of parseTags(row.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    const items = [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    return c.json({ items });
+  });
+
   // 列表：筛选（search/type/tag/spiderType/health）+ 排序（sort/order）
+  // type / spiderType 支持多选：重复参数或逗号分隔；spiderType 作为 type=3 的细分条件
   router.get("/", async (c) => {
     const q = c.req.query();
+    const multi = c.req.queries();
     const conds: SQL[] = [];
+    const parseMulti = (values: string[] | undefined): string[] =>
+      (values ?? [])
+        .flatMap((value) => value.split(","))
+        .map((value) => value.trim())
+        .filter(Boolean);
+
+    const typeValues = parseMulti(multi.type);
+    const spiderValues = parseMulti(multi.spiderType);
 
     if (q.search) conds.push(like(sites.name, `%${q.search}%`));
-    if (q.type) {
-      const type = Number(q.type);
-      if (!SITE_TYPES.includes(type as SiteType)) {
+    if (typeValues.length) {
+      const types = typeValues.map(Number);
+      if (types.some((type) => !SITE_TYPES.includes(type as SiteType))) {
         return c.json({ error: "type 筛选值非法" }, 400);
       }
-      conds.push(eq(sites.type, type));
+      if (!spiderValues.length) conds.push(inArray(sites.type, types));
     }
-    if (q.spiderType) {
-      if (!SPIDER_TYPES.includes(q.spiderType as SpiderType)) {
+    if (spiderValues.length) {
+      if (spiderValues.some((s) => !SPIDER_TYPES.includes(s as SpiderType))) {
         return c.json({ error: "spiderType 筛选值非法" }, 400);
       }
-      conds.push(eq(sites.spiderType, q.spiderType));
+      const spiderCond = and(
+        eq(sites.type, 3),
+        inArray(sites.spiderType, spiderValues as SpiderType[]),
+      )!;
+      const otherTypes = typeValues.map(Number).filter((type) => type !== 3);
+      if (!typeValues.length) conds.push(spiderCond);
+      else if (otherTypes.length) conds.push(or(inArray(sites.type, otherTypes), spiderCond)!);
+      else conds.push(spiderCond);
     }
     if (q.health) {
       if (!HEALTH_STATUSES.includes(q.health as HealthStatus)) {
@@ -242,9 +284,12 @@ export function registerSiteRoutes(
       .where(conds.length ? and(...conds) : undefined)
       .orderBy(order(SORTABLE[sortKey]));
 
-    // 标签筛选：精确匹配任一标签（tags 为 JSON 数组字符串，逐行解析避免 LIKE 误命中子串）
-    const tag = q.tag?.trim();
-    if (tag) rows = rows.filter((row) => parseTags(row.tags).includes(tag));
+    // 标签筛选：可多选（重复参数或逗号分隔），命中任一标签；tags 是 JSON 数组字符串
+    const tags = (multi.tag ?? [])
+      .flatMap((value) => value.split(","))
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (tags.length) rows = rows.filter((row) => parseTags(row.tags).some((t) => tags.includes(t)));
 
     // 每个站点最近一次测活记录（按 id 最大者即最新），无记录的站点 lastCheck 为 null
     const latestIds = await db
@@ -351,23 +396,88 @@ export function registerSiteRoutes(
   const RETENTION_PER_SITE = 10;
 
   /** 记录一次测活结果：写记录行 + 更新站点健康状态 + 裁剪超量旧记录 */
-  async function recordResult(site: SiteRow, result: { ok: boolean; latencyMs: number; reason?: string }) {
+  async function recordResult(
+    site: SiteRow,
+    result: { ok: boolean; latencyMs: number; reason?: string; host?: string | null },
+  ) {
     await db.insert(healthChecks).values({
       siteId: site.id,
       ok: result.ok,
       latencyMs: result.latencyMs,
       reason: result.reason ?? null,
     });
-    await db
-      .update(sites)
-      .set({ healthStatus: result.ok ? "ok" : "failed", updatedAt: new Date() })
-      .where(eq(sites.id, site.id));
+    // js 爬虫源测活时解析出的 host 顺手落库，供后续测活与展示复用
+    const patch: { healthStatus: string; updatedAt: Date; host?: string } = {
+      healthStatus: result.ok ? "ok" : "failed",
+      updatedAt: new Date(),
+    };
+    if (result.host && result.host !== site.host) patch.host = result.host;
+    await db.update(sites).set(patch).where(eq(sites.id, site.id));
     await db.run(sql`DELETE FROM health_checks
       WHERE site_id = ${site.id}
         AND id NOT IN (
           SELECT id FROM health_checks WHERE site_id = ${site.id} ORDER BY id DESC LIMIT ${RETENTION_PER_SITE}
         )`);
   }
+
+  /* ---------------- 批量操作（注册在 /:id/* 之前，避免被动态路由吞掉） ---------------- */
+
+  const BATCH_MAX = 100;
+
+  /** 从 { ids: number[] } 解析出批量站点 id；非法返回 null */
+  function parseBatchIds(body: unknown): number[] | null {
+    const raw = (body as { ids?: unknown } | null)?.ids;
+    if (!Array.isArray(raw) || raw.length > BATCH_MAX) return null;
+    const ids = raw.map(Number);
+    if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return null;
+    return [...new Set(ids)];
+  }
+
+  // 批量测活：只对给定 id 探测并落库，不存在的 id 计入 missing
+  router.post("/batch/check", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) {
+      return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    }
+    if (ids.length === 0) return c.json({ checked: 0, missing: 0, results: [] });
+
+    const rows = await db.select().from(sites).where(inArray(sites.id, ids));
+    const settled = await Promise.all(
+      rows.map(async (site) => ({
+        site,
+        result: await performCheck(site.type as SiteType, site.url, fetchFn, {
+          spiderType: site.spiderType,
+          host: site.host,
+        }),
+      })),
+    );
+    for (const { site, result } of settled) await recordResult(site, result);
+    return c.json({
+      checked: settled.length,
+      missing: ids.length - rows.length,
+      results: settled.map(({ site, result }) => ({
+        siteId: site.id,
+        name: site.name,
+        ok: result.ok,
+        latencyMs: result.latencyMs,
+        reason: result.reason,
+      })),
+    });
+  });
+
+  // 批量删除：级联清理测活记录与方案成员
+  router.post("/batch/delete", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) {
+      return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    }
+    if (ids.length === 0) return c.json({ deleted: 0, missing: 0 });
+    const rows = await db
+      .delete(sites)
+      .where(inArray(sites.id, ids))
+      .returning({ id: sites.id });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
+  });
 
   // 手动测活：单站点
   router.post("/:id/check", async (c) => {
@@ -378,7 +488,10 @@ export function registerSiteRoutes(
     const [site] = await db.select().from(sites).where(eq(sites.id, id));
     if (!site) return c.json({ error: "站点不存在" }, 404);
 
-    const result = await performCheck(site.type as SiteType, site.url, fetchFn);
+    const result = await performCheck(site.type as SiteType, site.url, fetchFn, {
+      spiderType: site.spiderType,
+      host: site.host,
+    });
     await recordResult(site, result);
     return c.json({
       siteId: site.id,
@@ -389,28 +502,46 @@ export function registerSiteRoutes(
     });
   });
 
-  // 手动测活：全部站点（并行探测）
-  router.post("/check-all", async (c) => {
-    const all = await db.select().from(sites).orderBy(asc(sites.id));
-    const settled = await Promise.all(
-      all.map(async (site) => ({
-        site,
-        result: await performCheck(site.type as SiteType, site.url, fetchFn),
-      })),
-    );
-    for (const { site, result } of settled) {
-      await recordResult(site, result);
+  // JS 爬虫源生命周期精测（init / home / search / full）；只按需单站点调用
+  router.post("/:id/spider-test", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的站点 id" }, 400);
     }
-    return c.json({
-      checked: settled.length,
-      results: settled.map(({ site, result }) => ({
-        siteId: site.id,
-        name: site.name,
-        ok: result.ok,
-        latencyMs: result.latencyMs,
-        reason: result.reason,
-      })),
-    });
+    const [site] = await db.select().from(sites).where(eq(sites.id, id));
+    if (!site) return c.json({ error: "站点不存在" }, 404);
+    if (site.type !== 3 || site.spiderType !== "js") {
+      return c.json({ error: "仅 JS 爬虫源支持生命周期精测" }, 400);
+    }
+
+    const body =
+      (await c.req.json<{ action?: string; keyword?: string }>().catch(() => null)) ?? {};
+    const action = body?.action ?? "init";
+    if (!["init", "home", "search", "full"].includes(action)) {
+      return c.json({ error: "action 必须是 init / home / search / full" }, 400);
+    }
+
+    let code: string;
+    try {
+      const loaded = await loadRuleText(site.url, fetchFn);
+      code = loaded.text;
+      if (loaded.meta.host && loaded.meta.host !== site.host) {
+        await db.update(sites).set({ host: loaded.meta.host }).where(eq(sites.id, id));
+      }
+    } catch (err) {
+      return c.json(
+        { error: `规则脚本抓取失败：${String((err as Error).message ?? err).slice(0, 120)}` },
+        502,
+      );
+    }
+
+    const opts = { keyword: body?.keyword, fetchFn };
+    if (action === "full") {
+      const out = await testFull(code, opts);
+      return c.json({ siteId: id, ok: out.ok, steps: out.steps });
+    }
+    const step = await testAction(code, action as "init" | "home" | "search", opts);
+    return c.json({ siteId: id, ok: step.ok, steps: [step] });
   });
 
   // 健康记录历史（倒序，最近 50 条）
@@ -462,6 +593,8 @@ export function registerSiteRoutes(
     } catch (err) {
       return c.json({ error: (err as Error).message }, 422);
     }
+    // 非 jar 爬虫源：抓脚本内容解析资源站 host（jar 类型跳过，失败不阻断预览）
+    await enrichSpiderHosts(parsed.sites, fetchFn);
 
     const [existingSiteUrls, existingParseUrls, existingGroupNames, existingSpiderUrls] =
       await Promise.all([
@@ -493,7 +626,7 @@ export function registerSiteRoutes(
   // 直播条目（票 21）：按组名复用已有分组（无则新建），组内建一条频道（urls=[地址]）
   router.post("/import", async (c) => {
     const body = await c.req
-      .json<{ sites?: unknown; lives?: unknown; parses?: unknown; spiders?: unknown }>()
+      .json<{ sites?: unknown; lives?: unknown; parses?: unknown; spiders?: unknown; tag?: unknown }>()
       .catch(() => null);
     if (!body) {
       return c.json({ error: "请提供要导入的条目列表" }, 400);
@@ -513,6 +646,12 @@ export function registerSiteRoutes(
 
     const skipped: string[] = [];
 
+    // 外部源名称作为标签统一打到本次导入的站点上（超长截断到标签上限）
+    const sourceTag =
+      typeof body.tag === "string" && body.tag.trim()
+        ? body.tag.trim().slice(0, TAG_MAX_LENGTH)
+        : null;
+
     /* ---------------- 站点 ---------------- */
     const existingRows = await db
       .select({
@@ -520,12 +659,19 @@ export function registerSiteRoutes(
         url: sites.url,
         type: sites.type,
         spiderType: sites.spiderType,
+        tags: sites.tags,
       })
       .from(sites);
     const existingByUrl = new Map(existingRows.map((r) => [r.url, r]));
     const existingById = new Map(existingRows.map((r) => [r.id, r]));
     const toImport: ParsedSiteEntry[] = [];
-    const toUpdate: Array<{ id: number; name: string; type: SiteType; api: string }> = [];
+    const toUpdate: Array<{
+      id: number;
+      name: string;
+      type: SiteType;
+      api: string;
+      tags: string[];
+    }> = [];
     const seenBatch = new Set<string>(); // 批内去重：同一 api 只处理一次
     for (const raw of rawSites as Array<Record<string, unknown>>) {
       const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
@@ -544,13 +690,25 @@ export function registerSiteRoutes(
       if (existing !== undefined) {
         // 已存在：显式标记覆盖才更新，否则维持跳过（导入不冲掉手动整理的成果）
         if (raw.overwrite === true) {
-          toUpdate.push({ id: existing.id, name, type, api });
+          const existingTags = parseTags(existing.tags);
+          const tags =
+            sourceTag && !existingTags.includes(sourceTag)
+              ? [...existingTags, sourceTag]
+              : existingTags;
+          toUpdate.push({ id: existing.id, name, type, api, tags });
         } else {
           skipped.push(`${name}：接口地址已存在`);
         }
         continue;
       }
-      toImport.push({ name, type, api, ext: typeof raw.ext === "string" ? raw.ext : undefined });
+      toImport.push({
+        name,
+        type,
+        api,
+        // js 爬虫源沿用预览解析出的 host；其余爬虫类型跳过，常规站点取 api 域名
+        host: type === 3 ? cleanHost(raw.host) : extractHost(api),
+        ext: typeof raw.ext === "string" ? raw.ext : undefined,
+      });
     }
 
     const inserted: SiteRow[] = [];
@@ -562,14 +720,16 @@ export function registerSiteRoutes(
           type: entry.type,
           url: entry.api,
           remark: "导入",
+          tags: JSON.stringify(sourceTag ? [sourceTag] : []),
           // 导入执行以服务端推断为准，不信任预览 payload
           spiderType: entry.type === 3 ? inferSpiderType(entry.api) : null,
+          host: entry.host,
         })
         .returning();
       inserted.push(row!);
     }
 
-    // 覆盖更新：只动 name/type，不碰标签/备注/测活历史，也不再自动测活
+    // 覆盖更新：只动 name/type，标签仅追加本次外部源名称，不动备注/测活历史，也不再自动测活
     // 爬虫类型仅当类型变化时才重推，否则保留原值（可能是手选覆盖）
     for (const entry of toUpdate) {
       const existing = existingById.get(entry.id)!;
@@ -581,7 +741,13 @@ export function registerSiteRoutes(
           : null;
       await db
         .update(sites)
-        .set({ name: entry.name, type: entry.type, spiderType, updatedAt: new Date() })
+        .set({
+          name: entry.name,
+          type: entry.type,
+          spiderType,
+          tags: JSON.stringify(entry.tags),
+          updatedAt: new Date(),
+        })
         .where(eq(sites.id, entry.id));
     }
 
@@ -699,23 +865,30 @@ export function registerSiteRoutes(
       spidersImported++;
     }
 
-    // 导入即自动测活（并行；type 3 跳过并保持 unknown）
+    // 导入即自动测活（并行；jar/非 js 爬虫跳过，js 走脚本+资源站探测）
     const checkResults = await Promise.all(
       inserted.map(async (site) => {
-        if (site.type === 3) {
+        if (
+          site.type === 3 &&
+          !SCRIPT_SPIDER_TYPES.includes(site.spiderType as (typeof SCRIPT_SPIDER_TYPES)[number])
+        ) {
           return { name: site.name, ok: null as boolean | null, reason: "爬虫源无法探测" };
         }
-        const result = await performCheck(site.type as SiteType, site.url, fetchFn);
+        const result = await performCheck(site.type as SiteType, site.url, fetchFn, {
+          spiderType: site.spiderType,
+          host: site.host,
+        });
         await db.insert(healthChecks).values({
           siteId: site.id,
           ok: result.ok,
           latencyMs: result.latencyMs,
           reason: result.reason ?? null,
         });
-        await db
-          .update(sites)
-          .set({ healthStatus: result.ok ? "ok" : "failed" })
-          .where(eq(sites.id, site.id));
+        const patch: { healthStatus: string; host?: string } = {
+          healthStatus: result.ok ? "ok" : "failed",
+        };
+        if (result.host && result.host !== site.host) patch.host = result.host;
+        await db.update(sites).set(patch).where(eq(sites.id, site.id));
         return { name: site.name, ok: result.ok, reason: result.reason };
       }),
     );

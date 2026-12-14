@@ -37,8 +37,9 @@ test("设置项池旅程：三池三页维护、方案编辑器可见、引用�
   await page.getByRole("button", { name: "添加" }).click();
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池爬虫" })).toBeVisible();
 
-  // 方案编辑器能看到三池新条目
+  // 方案编辑态能看到三池新条目（只读态不展示勾选项，先点编辑）
   await page.getByRole("link", { name: "方案" }).click();
+  await page.getByTestId("edit-profile").click();
   await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
   await page.getByLabel("壁纸（单选，可不设）").click();
   await expect(page.getByRole("option", { name: "e2e池壁纸" })).toBeVisible();
@@ -46,6 +47,7 @@ test("设置项池旅程：三池三页维护、方案编辑器可见、引用�
   await page.getByLabel("Spider jar（单选，可不设）").click();
   await expect(page.getByRole("option", { name: "e2e池爬虫" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByTestId("cancel-edit").click();
 
   // 造一个引用该 flag 的方案，用于删除提示
   const profileRes = await page.request.post("/api/profiles", {

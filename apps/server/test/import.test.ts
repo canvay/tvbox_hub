@@ -4,6 +4,7 @@ import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import { parseLooseJson, parseTvboxConfig } from "@tvbox-hub/shared";
 import type { ParsedSiteEntry, Site } from "@tvbox-hub/shared";
+import { extractHostFromScript } from "../src/spider-host.js";
 
 const authConfig = {
   username: "admin",
@@ -60,6 +61,9 @@ describe("parseTvboxConfig 纯函数", () => {
     expect(sites[0]!.type).toBe(1);
     expect(sites[1]!.type).toBe(3);
     expect(sites[1]!.api).toBe("csp_XXX");
+    // 资源站 host：普通站取 api；java 爬虫源（csp_ + jar）跳过
+    expect(sites[0]!.host).toBe("good.example.com");
+    expect(sites[1]!.host).toBeNull();
     // 直播/解析器条目（票 21）：缺 url / 坏 type / 重复地址各自跳过
     expect(lives.map((l) => l.name)).toEqual(["示例直播组"]);
     expect(lives[0]!.url).toBe("https://live.example.com/tv.txt");
@@ -80,6 +84,63 @@ describe("parseTvboxConfig 纯函数", () => {
     expect(warnings.some((w) => w.includes("直播地址重复"))).toBe(true);
     expect(warnings.some((w) => w.includes("解析器 type 必须是"))).toBe(true);
     expect(warnings.some((w) => w.includes("不是 http(s) URL"))).toBe(true);
+  });
+
+  it("爬虫源 host 在解析阶段留空；常规站点取 api 所在资源站", () => {
+    const cfg = JSON.stringify({
+      sites: [
+        { name: "java站", type: 3, api: "csp_Demo", jar: "https://cdn.example.com/spider.jar" },
+        { name: "js站", type: 3, api: "https://script.example.com/spider.js" },
+        { name: "普通站", type: 1, api: "https://api.example.com/api.php/provide/vod" },
+      ],
+    });
+    const { sites } = parseTvboxConfig(cfg);
+    expect(sites.map((s) => s.host)).toEqual([null, null, "api.example.com"]);
+  });
+
+  it("extractHostFromScript：从脚本内容取资源站 host，排除脚本自身与代码托管", () => {
+    const script = `
+      var host = "https://res.example.com";
+      var api = 'https://res.example.com/api.php';
+      var cdn = "https://cdn.jsdelivr.net/npm/x";
+      var self = "https://script.example.com/spider.js";
+    `;
+    expect(extractHostFromScript(script, "https://script.example.com/spider.js")).toBe(
+      "res.example.com",
+    );
+    expect(extractHostFromScript("无地址", "https://script.example.com/spider.js")).toBeNull();
+    // 显式 host: 字段优先于正文里出现的其他 URL
+    expect(
+      extractHostFromScript(
+        "var rule={host:'https://explicit.example.com'}; var x='https://other.example.com'",
+        "https://script.example.com/spider.js",
+      ),
+    ).toBe("explicit.example.com");
+    // 注释里的示例地址不参与；兼容 let host = '...' 赋值形式
+    const embyRule = `/*"Emby服务器URL (例如 http://localhost:8096): "*/
+let host = 'https://link01.okemby.org:8443/';
+const headers = { 'Referer': host + '/' };`;
+    expect(extractHostFromScript(embyRule, "https://easyzz.dpdns.org/js/Emby-Easy.js")).toBe(
+      "link01.okemby.org:8443",
+    );
+  });
+
+  it("Python 脚本：剥离 # 注释并解析 host = 字面量", () => {
+    const pyRule = `# 示例地址 http://localhost:8096 不应被采用
+host = 'https://pyres.example.com:8080'
+base_url = host
+`;
+    expect(extractHostFromScript(pyRule, "https://script.example.com/spider.py", "python")).toBe(
+      "pyres.example.com:8080",
+    );
+    // 注释里的地址被剥离后不参与频率兜底
+    expect(
+      extractHostFromScript(
+        "# http://comment.example.com\nfoo = 'bar'",
+        "https://script.example.com/spider.py",
+        "python",
+      ),
+    ).toBeNull();
   });
 
   it("非法 JSON / 无 sites 数组抛出明确错误", () => {
@@ -263,6 +324,38 @@ describe("导入端点", () => {
     expect(body.warnings).toHaveLength(6);
   });
 
+  it("预览：非 jar 爬虫源从脚本内容解析资源站 host，jar 类型跳过", async () => {
+    const cfg = JSON.stringify({
+      sites: [
+        { name: "js爬虫", type: 3, api: "https://script.example.com/spider.js" },
+        { name: "jar爬虫", type: 3, api: "csp_Demo", jar: "https://cdn.example.com/spider.jar" },
+      ],
+    });
+    const scriptFetch: typeof fetch = async (input) => {
+      const target =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : (input as Request).url;
+      if (target === "https://script.example.com/spider.js") {
+        return new Response(
+          'var u="https://res.example.com"; var v="https://res.example.com/api.php";',
+          { status: 200 },
+        );
+      }
+      return new Response(cfg, { status: 200 });
+    };
+    const { req: reqScript } = await makeApp(scriptFetch);
+    const res = await reqScript("/api/sites/import/preview", {
+      method: "POST",
+      body: JSON.stringify({ url: "https://remote.example.com/config.json" }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { sites: Array<{ name: string; host: string | null }> };
+    expect(body.sites.map((s) => s.host)).toEqual(["res.example.com", null]);
+  });
+
   it("导入：创建站点并自动测活（type 3 保持未测）", async () => {
     const res = await req("/api/sites/import", {
       method: "POST",
@@ -290,6 +383,36 @@ describe("导入端点", () => {
     // 爬虫类型由服务端按 api 推断，普通站点为 null
     expect(byName["导入爬虫"]!.spiderType).toBe("java");
     expect(byName["导入好站"]!.spiderType).toBeNull();
+  });
+
+  it("导入：外部源名称作为标签打到新站点，覆盖更新时追加而不冲掉原标签", async () => {
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        tag: "e2e外部源",
+        sites: [{ name: "带源标签站", type: 1, api: "https://tagged.example.com/api.php" }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    let list = (await (await req("/api/sites")).json()) as { items: Site[] };
+    let site = list.items.find((s) => s.name === "带源标签站")!;
+    expect(site.tags).toEqual(["e2e外部源"]);
+
+    // 同名地址再次导入并覆盖：原有外部源标签保留，不会重复追加
+    const res2 = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        tag: "e2e外部源",
+        sites: [
+          { name: "带源标签站新名", type: 1, api: "https://tagged.example.com/api.php", overwrite: true },
+        ],
+      }),
+    });
+    expect(res2.status).toBe(200);
+    list = (await (await req("/api/sites")).json()) as { items: Site[] };
+    site = list.items.find((s) => s.id === site.id)!;
+    expect(site.name).toBe("带源标签站新名");
+    expect(site.tags).toEqual(["e2e外部源"]);
   });
 
   it("导入执行以服务端推断为准，不信任预览 payload；覆盖更新保留爬虫类型", async () => {

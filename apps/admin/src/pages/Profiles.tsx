@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Braces, Copy, Lock, Plus, Trash2 } from "lucide-react";
+import { Braces, Copy, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
-import type { Parse, Site, TvboxRepoConfig } from "@tvbox-hub/shared";
+import type { Parse, Site, SpiderType, TvboxRepoConfig } from "@tvbox-hub/shared";
 import { validateProfileSlug } from "@tvbox-hub/shared";
 import {
   AlertDialog,
@@ -28,6 +28,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+import { ExternalLink } from "@/components/external-link";
+import { TypeTreeFilter } from "@/components/type-tree-filter";
+import { TagMultiFilter, type TagOption } from "@/components/tag-multi-filter";
+import { TablePagination, paginate } from "@/components/table-pagination";
 import {
   Select,
   SelectContent,
@@ -35,8 +41,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
 
 interface ProfileListItem {
   id: number;
@@ -58,13 +62,31 @@ interface LiveGroupLite {
   channels: Array<{ id: number; name: string; urls: string[] }>;
 }
 
-/** 成员勾选区的分组展示单元（站点按标签聚合，直播仍按分组聚合） */
-interface MemberGroup {
+/** 添加弹窗里的候选项：value 统一用字符串，数值 id 在父层回填时再转数 */
+interface AddOption {
+  value: string;
+  label: string;
+  sub?: string;
+}
+
+/** 只读/编辑行共用的展示项 */
+interface ViewItem {
   key: string;
   label: string;
-  items: Array<{ id: number; name: string; sub?: string }>;
-  /** 全选复选框的无障碍名称；缺省沿用「全选分组：」以兼容直播/解析器区块 */
-  toggleLabel?: string;
+  sub?: string;
+}
+
+/** 进入编辑时的基线快照，用于「取消」回滚草稿 */
+interface SettingsDraft {
+  name: string;
+  flagValues: string[];
+  wallpaperId: string;
+  spiderId: string;
+  members: {
+    siteIds: Set<number>;
+    channelIds: Set<number>;
+    parseIds: Set<number>;
+  };
 }
 
 const EMPTY_MEMBERS = {
@@ -73,7 +95,49 @@ const EMPTY_MEMBERS = {
   parseIds: new Set<number>(),
 };
 
-/* ---------------- 成员勾选区 ---------------- */
+/* ---------------- 通用小组件 ---------------- */
+
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-2.5">
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function ReadOnlyList({ items, empty }: { items: ViewItem[]; empty: string }) {
+  if (items.length === 0) return <p className="text-xs text-subtle">{empty}</p>;
+  return (
+    <ul className="divide-y divide-border rounded-base border border-border">
+      {items.map((item) => (
+        <li key={item.key} className="px-3 py-1.5 text-sm">
+          <span className="font-medium">{item.label}</span>
+          {item.sub && <span className="ml-2 font-mono text-xs text-subtle">{item.sub}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 编辑态的分组勾选块：用于直播频道、解析器等扁平候选项 */
+interface MemberGroup {
+  key: string;
+  label: string;
+  items: Array<{ id: number; name: string; sub?: string }>;
+  toggleLabel?: string;
+}
 
 function MemberGroupBlock({
   group,
@@ -88,7 +152,7 @@ function MemberGroupBlock({
 }) {
   const ids = group.items.map((i) => i.id);
   const selectedCount = ids.filter((id) => selected.has(id)).length;
-  const allChecked = selectedCount === ids.length;
+  const allChecked = ids.length > 0 && selectedCount === ids.length;
   const indeterminate = selectedCount > 0 && !allChecked;
   return (
     <div className="rounded-base border border-border">
@@ -125,12 +189,186 @@ function MemberGroupBlock({
   );
 }
 
+/** 编辑态的已配置项列表：每项一个移除按钮 */
+function EditableRows({
+  items,
+  section,
+  onRemove,
+}: {
+  items: ViewItem[];
+  section: string;
+  onRemove: (key: string) => void;
+}) {
+  if (items.length === 0) {
+    return <p className="text-xs text-subtle">尚未添加，点右上角「添加」从选项库选择</p>;
+  }
+  return (
+    <ul className="divide-y divide-border rounded-base border border-border">
+      {items.map((item) => (
+        <li key={item.key} className="flex items-center gap-2 px-3 py-1.5">
+          <div className="min-w-0 flex-1">
+            <span className="text-sm font-medium">{item.label}</span>
+            {item.sub && <span className="ml-2 truncate font-mono text-xs text-subtle">{item.sub}</span>}
+          </div>
+          <Button
+            variant="link-danger"
+            size="icon"
+            aria-label={`移除 ${item.label}`}
+            data-testid={`remove-${section}-${item.key}`}
+            onClick={() => onRemove(item.key)}
+          >
+            <Trash2 />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ---------------- 搜索添加弹窗 ---------------- */
+
+/**
+ * 从选项库查找并添加。多选用于站点/直播/解析器/flags，单选用于壁纸/spider；
+ * 已添加项会预勾选，单选置顶的「不设置」用于清除或替换。
+ */
+function AddOptionsDialog({
+  open,
+  onOpenChange,
+  title,
+  options,
+  selected,
+  multiple,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  options: AddOption[];
+  selected: string[];
+  multiple: boolean;
+  onConfirm: (values: string[]) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [pending, setPending] = useState<Set<string>>(() => new Set(selected));
+
+  // 每次打开都以当前配置为初始勾选，不残留上次弹窗的选择
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setPending(new Set(selected));
+    }
+    // selected 仅在打开瞬间作为初值读入
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter(
+      (o) => o.label.toLowerCase().includes(q) || (o.sub ?? "").toLowerCase().includes(q),
+    );
+  }, [options, query]);
+
+  function toggle(value: string) {
+    setPending((prev) => {
+      const next = new Set(prev);
+      if (!multiple) {
+        next.clear();
+        next.add(value);
+        return next;
+      }
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
+      return next;
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          <Input
+            aria-label="搜索选项"
+            data-testid="add-options-search"
+            placeholder="搜索名称或地址…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <ul className="flex max-h-72 flex-col gap-0.5 overflow-auto rounded-base border border-border p-1.5">
+            {filtered.length === 0 ? (
+              <li className="py-6 text-center text-sm text-muted-foreground">没有匹配的选项</li>
+            ) : (
+              filtered.map((o) => {
+                const checked = pending.has(o.value);
+                return (
+                  <li
+                    key={o.value}
+                    className="flex items-center gap-2.5 rounded-base px-2 py-1.5 hover:bg-muted"
+                  >
+                    <Checkbox
+                      id={`add-option-${o.value}`}
+                      data-testid={`add-option-${o.value}`}
+                      checked={checked}
+                      onCheckedChange={() => toggle(o.value)}
+                      aria-label={`选择 ${o.label}`}
+                    />
+                    <Label
+                      htmlFor={`add-option-${o.value}`}
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col"
+                    >
+                      <span className="flex items-center gap-2 text-sm font-medium">
+                        {o.label}
+                        {selected.includes(o.value) && (
+                          <Badge variant="outline" className="text-xs">
+                            已添加
+                          </Badge>
+                        )}
+                      </span>
+                      {o.sub && <span className="truncate font-mono text-xs text-subtle">{o.sub}</span>}
+                    </Label>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </div>
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            取消
+          </Button>
+          <Button
+            data-testid="add-options-confirm"
+            aria-label="确定添加"
+            onClick={() => {
+              onConfirm([...pending]);
+              onOpenChange(false);
+            }}
+          >
+            确定
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /* ---------------- 页面 ---------------- */
 
 export default function Profiles() {
   const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [sites, setSites] = useState<Site[]>([]);
+  /* 编辑态站点候选：筛选 + 分页（筛选结果可全选/反选，跨页保留勾选） */
+  const [siteSearch, setSiteSearch] = useState("");
+  const [siteTypes, setSiteTypes] = useState<number[]>([]);
+  const [siteSpiderTypes, setSiteSpiderTypes] = useState<SpiderType[]>([]);
+  const [siteTags, setSiteTags] = useState<string[]>([]);
+  const [tagOptions, setTagOptions] = useState<TagOption[]>([]);
+  const [sitePage, setSitePage] = useState(1);
+  const [sitePageSize, setSitePageSize] = useState(20);
   const [liveGroups, setLiveGroups] = useState<LiveGroupLite[]>([]);
   const [parses, setParses] = useState<Parse[]>([]);
   const [pool, setPool] = useState<PoolOptions>({ flagValues: [], wallpapers: [], spiderJars: [] });
@@ -142,6 +380,12 @@ export default function Profiles() {
   const [wallpaperId, setWallpaperId] = useState<string>("none");
   const [spiderId, setSpiderId] = useState<string>("none");
   const [saving, setSaving] = useState(false);
+
+  /* 只读 / 编辑模式；baseline 为进入编辑时的草稿快照 */
+  const [mode, setMode] = useState<"view" | "edit">("view");
+  const [baseline, setBaseline] = useState<SettingsDraft | null>(null);
+  type AddTarget = "flags" | "wallpapers" | "spiderJars" | "sites" | "channels" | "parses";
+  const [addTarget, setAddTarget] = useState<AddTarget | null>(null);
 
   /* 新建弹窗 */
   const [createOpen, setCreateOpen] = useState(false);
@@ -203,6 +447,9 @@ export default function Profiles() {
         void fetch("/api/sites")
           .then((r) => r.json() as Promise<{ items: Site[] }>)
           .then((b) => setSites(b.items)),
+        void fetch("/api/sites/tags")
+          .then((r) => r.json() as Promise<{ items: TagOption[] }>)
+          .then((b) => setTagOptions(b.items ?? [])),
         void fetch("/api/lives")
           .then((r) => r.json() as Promise<{ items: LiveGroupLite[] }>)
           .then((b) => setLiveGroups(b.items)),
@@ -214,33 +461,92 @@ export default function Profiles() {
     })();
   }, [loadProfiles, loadPool]);
 
-  /* 选中方案变化：拉取成员集合回填编辑区 */
+  /* 选中方案变化：拉取成员回填草稿，并记录基线、回到只读 */
   useEffect(() => {
     if (selectedId === null) return;
+    let cancelled = false;
     void (async () => {
       const res = await fetch(`/api/profiles/${selectedId}/members`);
-      if (!res.ok) return;
+      if (!res.ok || cancelled) return;
       const body = (await res.json()) as {
         siteIds: number[];
         channelIds: number[];
         parseIds: number[];
         flagValues: string[];
       };
-      setMembers({
+      if (cancelled) return;
+      const profile = profiles.find((p) => p.id === selectedId);
+      const nextName = profile?.name ?? "";
+      const nextWallpaperId = String(profile?.wallpaperId ?? "none");
+      const nextSpiderId = String(profile?.spiderId ?? "none");
+      const nextMembers = {
         siteIds: new Set(body.siteIds),
         channelIds: new Set(body.channelIds),
         parseIds: new Set(body.parseIds),
-      });
+      };
+      setName(nextName);
+      setMembers(nextMembers);
       setFlagValues(body.flagValues);
-      setName(profiles.find((p) => p.id === selectedId)?.name ?? "");
-      setWallpaperId(String(profiles.find((p) => p.id === selectedId)?.wallpaperId ?? "none"));
-      setSpiderId(String(profiles.find((p) => p.id === selectedId)?.spiderId ?? "none"));
+      setWallpaperId(nextWallpaperId);
+      setSpiderId(nextSpiderId);
+      setBaseline({
+        name: nextName,
+        members: {
+          siteIds: new Set(nextMembers.siteIds),
+          channelIds: new Set(nextMembers.channelIds),
+          parseIds: new Set(nextMembers.parseIds),
+        },
+        flagValues: [...body.flagValues],
+        wallpaperId: nextWallpaperId,
+        spiderId: nextSpiderId,
+      });
+      setAddTarget(null);
+      setMode("view");
     })();
     // profiles 变化时仅重算回填值，避免循环拉取
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
-  /* ---------------- 成员勾选 ---------------- */
+  /* ---------------- 草稿快照 / 模式切换 ---------------- */
+
+  function snapshot(): SettingsDraft {
+    return {
+      name,
+      flagValues: [...flagValues],
+      wallpaperId,
+      spiderId,
+      members: {
+        siteIds: new Set(members.siteIds),
+        channelIds: new Set(members.channelIds),
+        parseIds: new Set(members.parseIds),
+      },
+    };
+  }
+
+  function applyDraft(draft: SettingsDraft) {
+    setName(draft.name);
+    setFlagValues([...draft.flagValues]);
+    setWallpaperId(draft.wallpaperId);
+    setSpiderId(draft.spiderId);
+    setMembers({
+      siteIds: new Set(draft.members.siteIds),
+      channelIds: new Set(draft.members.channelIds),
+      parseIds: new Set(draft.members.parseIds),
+    });
+  }
+
+  function startEdit() {
+    setBaseline(snapshot());
+    setMode("edit");
+  }
+
+  function cancelEdit() {
+    if (baseline) applyDraft(baseline);
+    setAddTarget(null);
+    setMode("view");
+  }
+
+  /* ---------------- 编辑态勾选辅助 ---------------- */
 
   function toggleItem(set: Set<number>, id: number, checked: boolean): Set<number> {
     const next = new Set(set);
@@ -258,47 +564,57 @@ export default function Profiles() {
     return next;
   }
 
-  /** 站点按标签聚合展示：一个站点可出现在多个标签区块；无标签的单独区块 */
-  const siteTagGroupsView: MemberGroup[] = useMemo(() => {
-    const byTag = new Map<string, Site[]>();
-    const untagged: Site[] = [];
-    for (const s of sites) {
-      if (s.tags.length === 0) {
-        untagged.push(s);
-        continue;
-      }
-      for (const tag of s.tags) {
-        const list = byTag.get(tag) ?? [];
-        list.push(s);
-        byTag.set(tag, list);
-      }
-    }
-    const groups: MemberGroup[] = [];
-    for (const [tag, list] of byTag) {
-      groups.push({
-        key: `site-tag-${tag}`,
-        label: `标签：${tag}`,
-        toggleLabel: `全选标签：${tag}`,
-        items: list.map((s) => ({ id: s.id, name: s.name, sub: s.url })),
-      });
-    }
-    if (untagged.length) {
-      groups.push({
-        key: "site-untagged",
-        label: "无标签站点",
-        toggleLabel: "全选无标签站点",
-        items: untagged.map((s) => ({ id: s.id, name: s.name, sub: s.url })),
-      });
-    }
-    return groups;
-  }, [sites]);
+  /** 站点候选：按搜索/类型/标签筛选，再分页；勾选按 id 去重，跨页保留 */
+  const filteredSites = useMemo(() => {
+    const q = siteSearch.trim().toLowerCase();
+    return sites.filter((s) => {
+      if (q && !s.name.toLowerCase().includes(q) && !s.url.toLowerCase().includes(q)) return false;
+      if (siteTypes.length && !siteTypes.includes(s.type)) return false;
+      if (
+        s.type === 3 &&
+        siteSpiderTypes.length &&
+        (!s.spiderType || !siteSpiderTypes.includes(s.spiderType))
+      )
+        return false;
+      if (siteTags.length && !s.tags.some((t) => siteTags.includes(t))) return false;
+      return true;
+    });
+  }, [sites, siteSearch, siteTypes, siteSpiderTypes, siteTags]);
 
-  /** 直播频道全部有分组，按分组展示 */
+  useEffect(() => {
+    setSitePage(1);
+  }, [siteSearch, siteTypes, siteSpiderTypes, siteTags]);
+
+  const pagedSites = paginate(filteredSites, sitePage, sitePageSize);
+
+  /** 筛选结果整体全选 / 反选（含其他页的站点） */
+  function selectAllFilteredSites() {
+    setMembers((m) => {
+      const next = new Set(m.siteIds);
+      filteredSites.forEach((s) => next.add(s.id));
+      return { ...m, siteIds: next };
+    });
+  }
+
+  function invertFilteredSites() {
+    setMembers((m) => {
+      const next = new Set(m.siteIds);
+      const filteredIds = new Set(filteredSites.map((s) => s.id));
+      for (const id of filteredIds) {
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+      return { ...m, siteIds: next };
+    });
+  }
+
+  /** 直播频道按分组勾选，解析器单组勾选 */
   const channelGroupsView: MemberGroup[] = useMemo(
     () =>
       liveGroups.map((g) => ({
         key: `live-group-${g.id}`,
         label: g.name,
+        toggleLabel: `全选分组：${g.name}`,
         items: g.channels.map((ch) => ({ id: ch.id, name: ch.name, sub: ch.urls[0] })),
       })),
     [liveGroups],
@@ -308,10 +624,178 @@ export default function Profiles() {
     () => ({
       key: "parses",
       label: "全部解析器",
+      toggleLabel: "全选解析器",
       items: parses.map((p) => ({ id: p.id, name: p.name, sub: p.url })),
     }),
     [parses],
   );
+
+  /* ---------------- 选项库与当前配置视图 ---------------- */
+
+  const flagOptions: AddOption[] = useMemo(
+    () => pool.flagValues.map((v) => ({ value: v, label: v })),
+    [pool.flagValues],
+  );
+  const wallpaperOptions: AddOption[] = useMemo(
+    () => [
+      { value: "none", label: "不设置" },
+      ...pool.wallpapers.map((w) => ({ value: String(w.id), label: w.name, sub: w.url })),
+    ],
+    [pool.wallpapers],
+  );
+  const spiderOptions: AddOption[] = useMemo(
+    () => [
+      { value: "none", label: "不设置" },
+      ...pool.spiderJars.map((j) => ({ value: String(j.id), label: j.name, sub: j.url })),
+    ],
+    [pool.spiderJars],
+  );
+  const siteOptions: AddOption[] = useMemo(
+    () => sites.map((s) => ({ value: String(s.id), label: s.name, sub: s.url })),
+    [sites],
+  );
+  const channelOptions: AddOption[] = useMemo(
+    () =>
+      liveGroups.flatMap((g) =>
+        g.channels.map((ch) => ({ value: String(ch.id), label: ch.name, sub: ch.urls[0] })),
+      ),
+    [liveGroups],
+  );
+  const parseOptions: AddOption[] = useMemo(
+    () => parses.map((p) => ({ value: String(p.id), label: p.name, sub: p.url })),
+    [parses],
+  );
+
+  const siteById = useMemo(
+    () => new Map<number, Site>(sites.map((s) => [s.id, s] as const)),
+    [sites],
+  );
+  const channelById = useMemo(
+    () =>
+      new Map<number, LiveGroupLite["channels"][number]>(
+        liveGroups.flatMap((g) => g.channels.map((ch) => [ch.id, ch] as const)),
+      ),
+    [liveGroups],
+  );
+  const parseById = useMemo(
+    () => new Map<number, Parse>(parses.map((p) => [p.id, p] as const)),
+    [parses],
+  );
+  const wallpaperById = useMemo(
+    () => new Map(pool.wallpapers.map((w) => [w.id, w] as const)),
+    [pool.wallpapers],
+  );
+  const spiderById = useMemo(
+    () => new Map(pool.spiderJars.map((j) => [j.id, j] as const)),
+    [pool.spiderJars],
+  );
+
+  const flagViewItems: ViewItem[] = flagValues.map((v) => ({ key: v, label: v }));
+  const wallpaperViewItem: ViewItem | null =
+    wallpaperId === "none"
+      ? null
+      : {
+          key: wallpaperId,
+          label: wallpaperById.get(Number(wallpaperId))?.name ?? "（已失效）",
+          sub: wallpaperById.get(Number(wallpaperId))?.url,
+        };
+  const spiderViewItem: ViewItem | null =
+    spiderId === "none"
+      ? null
+      : {
+          key: spiderId,
+          label: spiderById.get(Number(spiderId))?.name ?? "（已失效）",
+          sub: spiderById.get(Number(spiderId))?.url,
+        };
+  const siteViewItems: ViewItem[] = [...members.siteIds].map((id) => {
+    const s = siteById.get(id);
+    return { key: String(id), label: s?.name ?? `站点 #${id}（已删除）`, sub: s?.url };
+  });
+  const channelViewItems: ViewItem[] = [...members.channelIds].map((id) => {
+    const ch = channelById.get(id);
+    return { key: String(id), label: ch?.name ?? `频道 #${id}（已删除）`, sub: ch?.urls[0] };
+  });
+  const parseViewItems: ViewItem[] = [...members.parseIds].map((id) => {
+    const p = parseById.get(id);
+    return { key: String(id), label: p?.name ?? `解析器 #${id}（已删除）`, sub: p?.url };
+  });
+
+  /** 按当前 addTarget 提供弹窗配置 */
+  function currentAddDialog(): {
+    title: string;
+    options: AddOption[];
+    selected: string[];
+    multiple: boolean;
+    onConfirm: (values: string[]) => void;
+  } {
+    switch (addTarget) {
+      case "flags":
+        return {
+          title: "添加 flags",
+          options: flagOptions,
+          selected: flagValues,
+          multiple: true,
+          onConfirm: (v) => setFlagValues(v),
+        };
+      case "wallpapers":
+        return {
+          title: "设置壁纸",
+          options: wallpaperOptions,
+          selected: [wallpaperId],
+          multiple: false,
+          onConfirm: (v) => setWallpaperId(v[0] ?? "none"),
+        };
+      case "spiderJars":
+        return {
+          title: "设置 Spider jar",
+          options: spiderOptions,
+          selected: [spiderId],
+          multiple: false,
+          onConfirm: (v) => setSpiderId(v[0] ?? "none"),
+        };
+      case "sites":
+        return {
+          title: "添加站点成员",
+          options: siteOptions,
+          selected: [...members.siteIds].map(String),
+          multiple: true,
+          onConfirm: (v) => setMembers((m) => ({ ...m, siteIds: new Set(v.map(Number)) })),
+        };
+      case "channels":
+        return {
+          title: "添加直播频道成员",
+          options: channelOptions,
+          selected: [...members.channelIds].map(String),
+          multiple: true,
+          onConfirm: (v) => setMembers((m) => ({ ...m, channelIds: new Set(v.map(Number)) })),
+        };
+      case "parses":
+        return {
+          title: "添加解析器成员",
+          options: parseOptions,
+          selected: [...members.parseIds].map(String),
+          multiple: true,
+          onConfirm: (v) => setMembers((m) => ({ ...m, parseIds: new Set(v.map(Number)) })),
+        };
+      default:
+        return { title: "", options: [], selected: [], multiple: true, onConfirm: () => {} };
+    }
+  }
+
+  function addButton(target: AddTarget, label: string, testId: string) {
+    return (
+      <Button
+        size="sm"
+        variant="secondary"
+        aria-label={label}
+        data-testid={testId}
+        onClick={() => setAddTarget(target)}
+      >
+        <Plus />
+        添加
+      </Button>
+    );
+  }
 
   /* ---------------- 保存 ---------------- */
 
@@ -353,6 +837,8 @@ export default function Profiles() {
         return;
       }
       toast.success("方案已保存");
+      setBaseline(snapshot());
+      setMode("view");
       await loadProfiles(current.id);
     } finally {
       setSaving(false);
@@ -385,7 +871,7 @@ export default function Profiles() {
       setCreateError(body.error ?? "创建失败");
       return;
     }
-    toast.success("方案已创建，勾选成员后保存即可生效");
+    toast.success("方案已创建，点「编辑」添加成员后保存即可生效");
     setCreateOpen(false);
     setNewName("");
     setNewSlug("");
@@ -421,7 +907,8 @@ export default function Profiles() {
       ? `${window.location.origin}/api/config/repo.json`
       : `${window.location.origin}/api/config/p/${jsonTarget.slug}.json`);
 
-  async function handleDelete(profile: ProfileListItem) {    const res = await fetch(`/api/profiles/${profile.id}`, { method: "DELETE" });
+  async function handleDelete(profile: ProfileListItem) {
+    const res = await fetch(`/api/profiles/${profile.id}`, { method: "DELETE" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       toast.error(body.error ?? "删除失败");
@@ -432,6 +919,8 @@ export default function Profiles() {
   }
 
   if (loading) return <Spinner text="加载方案数据…" />;
+
+  const editing = mode === "edit";
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
@@ -501,32 +990,58 @@ export default function Profiles() {
         </CardContent>
       </Card>
 
-      {/* 右：方案编辑器 */}
+      {/* 右：方案详情 / 编辑器 */}
       {current ? (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              编辑方案：{current.name}
+              {editing ? "编辑方案" : "方案详情"}：{name}
               {isDefault && <Badge variant="outline">默认方案 · 地址固定</Badge>}
             </CardTitle>
+            {!editing && (
+              <Button
+                size="sm"
+                aria-label="编辑方案"
+                data-testid="edit-profile"
+                onClick={startEdit}
+              >
+                <Pencil />
+                编辑
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             {/* 基本信息 + 输出地址 */}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="profile-name">方案名称</Label>
-                <Input
-                  id="profile-name"
-                  value={name}
-                  maxLength={50}
-                  onChange={(e) => setName(e.target.value)}
-                />
+                {editing ? (
+                  <>
+                    <Label htmlFor="profile-name">方案名称</Label>
+                    <Input
+                      id="profile-name"
+                      aria-label="方案名称"
+                      value={name}
+                      maxLength={50}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <Label>方案名称</Label>
+                    <div
+                      data-testid="profile-name-view"
+                      className="rounded-base bg-muted px-2.5 py-1.5 text-sm"
+                    >
+                      {name}
+                    </div>
+                  </>
+                )}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>输出地址（复制填入 TVBox）</Label>
                 <div className="flex items-center gap-2">
                   <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
-                    {outputUrls?.json}
+                    {outputUrls && <ExternalLink href={outputUrls.json} />}
                   </code>
                   <Button
                     variant="secondary"
@@ -544,39 +1059,102 @@ export default function Profiles() {
               </div>
             </div>
 
-            {/* 设置项搭配 */}
-            <section className="flex flex-col gap-2.5">
-              <h3 className="text-sm font-semibold text-muted-foreground">设置项搭配</h3>
-              <div className="flex flex-col gap-2">
-                <Label className="text-xs text-muted-foreground">flags（可多选）</Label>
-                {pool.flagValues.length === 0 ? (
-                  <p className="text-xs text-subtle">flags 池为空——先到「Flags」页维护</p>
-                ) : (
-                  <div className="flex flex-wrap gap-x-5 gap-y-2">
-                    {pool.flagValues.map((v) => (
-                      <span key={v} className="flex items-center gap-2">
-                        <Checkbox
-                          id={`flag-${v}`}
-                          checked={flagValues.includes(v)}
-                          onCheckedChange={(checked) =>
-                            setFlagValues((prev) =>
-                              checked === true ? [...prev, v] : prev.filter((f) => f !== v),
-                            )
-                          }
-                        />
-                        <Label htmlFor={`flag-${v}`} className="cursor-pointer font-mono text-sm">
-                          {v}
-                        </Label>
-                      </span>
-                    ))}
+            {!editing ? (
+              /* ---------------- 只读视图：只展示当前配置 ---------------- */
+              <>
+                <Section title="设置项搭配">
+                  <div className="flex flex-col gap-2.5 rounded-base border border-border p-3">
+                    <div className="flex items-start gap-2">
+                      <Label className="w-24 shrink-0 text-xs text-muted-foreground">flags</Label>
+                      <div className="flex flex-1 flex-wrap gap-1.5">
+                        {flagValues.length === 0 ? (
+                          <span className="text-xs text-subtle">未设置 flags</span>
+                        ) : (
+                          flagValues.map((v) => (
+                            <Badge key={v} variant="outline" className="font-mono">
+                              {v}
+                            </Badge>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Label className="w-24 shrink-0 text-xs text-muted-foreground">壁纸</Label>
+                      <div className="min-w-0 flex-1 text-sm">
+                        {wallpaperViewItem ? (
+                          <>
+                            <span className="font-medium">{wallpaperViewItem.label}</span>
+                            {wallpaperViewItem.sub && (
+                              <span className="ml-2 font-mono text-xs text-subtle">
+                                {wallpaperViewItem.sub}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-xs text-subtle">不设置</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Label className="w-24 shrink-0 text-xs text-muted-foreground">Spider jar</Label>
+                      <div className="min-w-0 flex-1 text-sm">
+                        {spiderViewItem ? (
+                          <>
+                            <span className="font-medium">{spiderViewItem.label}</span>
+                            {spiderViewItem.sub && (
+                              <span className="ml-2 font-mono text-xs text-subtle">
+                                {spiderViewItem.sub}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-xs text-subtle">不设置</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                )}
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="profile-wallpaper">壁纸（单选，可不设）</Label>
+                </Section>
+
+                <Section title={`站点成员（${siteViewItems.length}）`}>
+                  <ReadOnlyList items={siteViewItems} empty="未添加站点" />
+                </Section>
+                <Section title={`直播频道成员（${channelViewItems.length}）`}>
+                  <ReadOnlyList items={channelViewItems} empty="未添加直播频道" />
+                </Section>
+                <Section title={`解析器成员（${parseViewItems.length}）`}>
+                  <ReadOnlyList items={parseViewItems} empty="未添加解析器" />
+                </Section>
+              </>
+            ) : (
+              /* ---------------- 编辑视图：仅展示已配置项 + 添加按钮 ---------------- */
+              <>
+                <Section title="flags（可多选）">
+                  {pool.flagValues.length === 0 ? (
+                    <p className="text-xs text-subtle">flags 池为空——先到「Flags」页维护</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-base border border-border p-3">
+                      {pool.flagValues.map((v) => (
+                        <span key={v} className="flex items-center gap-2">
+                          <Checkbox
+                            id={`flag-${v}`}
+                            checked={flagValues.includes(v)}
+                            onCheckedChange={(checked) =>
+                              setFlagValues((prev) =>
+                                checked === true ? [...prev, v] : prev.filter((f) => f !== v),
+                              )
+                            }
+                          />
+                          <Label htmlFor={`flag-${v}`} className="cursor-pointer font-mono text-sm">
+                            {v}
+                          </Label>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </Section>
+                <Section title="壁纸（单选，可不设）">
                   <Select value={wallpaperId} onValueChange={setWallpaperId}>
-                    <SelectTrigger id="profile-wallpaper">
+                    <SelectTrigger className="w-full" aria-label="壁纸（单选，可不设）">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -588,11 +1166,10 @@ export default function Profiles() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="profile-spider">Spider jar（单选，可不设）</Label>
+                </Section>
+                <Section title="Spider jar（单选，可不设）">
                   <Select value={spiderId} onValueChange={setSpiderId}>
-                    <SelectTrigger id="profile-spider">
+                    <SelectTrigger className="w-full" aria-label="Spider jar（单选，可不设）">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -604,84 +1181,126 @@ export default function Profiles() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-              </div>
-            </section>
-
-            {/* 成员勾选区 */}
-            <section className="flex flex-col gap-2.5">
-              <h3 className="text-sm font-semibold text-muted-foreground">
-                站点成员（按标签批量勾选）
-              </h3>
-              {siteTagGroupsView.length === 0 ? (
-                <p className="text-xs text-subtle">还没有站点——先到「站点」添加</p>
-              ) : (
-                <div className="grid gap-3 md:grid-cols-2">
-                  {siteTagGroupsView.map((g) => (
+                </Section>
+                <Section title={`站点成员（已选 ${members.siteIds.size}）`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      placeholder="按名称或地址筛选站点"
+                      aria-label="站点筛选"
+                      className="w-56"
+                      value={siteSearch}
+                      onChange={(e) => setSiteSearch(e.target.value)}
+                    />
+                    <TypeTreeFilter
+                      selectedTypes={siteTypes}
+                      selectedSpiderTypes={siteSpiderTypes}
+                      onChange={(types, spiderTypes) => {
+                        setSiteTypes(types);
+                        setSiteSpiderTypes(spiderTypes);
+                      }}
+                    />
+                    <TagMultiFilter selected={siteTags} options={tagOptions} onChange={setSiteTags} />
+                    <Button variant="ghost" size="sm" onClick={selectAllFilteredSites}>
+                      全选筛选结果
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={invertFilteredSites}>
+                      反选筛选结果
+                    </Button>
+                  </div>
+                  {sites.length === 0 ? (
+                    <p className="text-xs text-subtle">还没有站点——先到「站点」添加</p>
+                  ) : filteredSites.length === 0 ? (
+                    <p className="text-xs text-subtle">没有匹配的站点</p>
+                  ) : (
+                    <>
+                      <div className="flex flex-col divide-y divide-border rounded-base border border-border">
+                        {pagedSites.items.map((s) => (
+                          <label key={s.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5">
+                            <Checkbox
+                              checked={members.siteIds.has(s.id)}
+                              onCheckedChange={(checked) =>
+                                setMembers((m) => ({
+                                  ...m,
+                                  siteIds: toggleItem(m.siteIds, s.id, checked === true),
+                                }))
+                              }
+                              aria-label={`选择 ${s.name}`}
+                            />
+                            <span className="font-medium">{s.name}</span>
+                            <span className="min-w-0 truncate font-mono text-xs text-subtle">{s.url}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <TablePagination
+                        total={filteredSites.length}
+                        page={sitePage}
+                        pageSize={sitePageSize}
+                        onPageChange={setSitePage}
+                        onPageSizeChange={setSitePageSize}
+                      />
+                    </>
+                  )}
+                </Section>
+                <Section title={`直播频道成员（已选 ${members.channelIds.size}）`}>
+                  {channelGroupsView.length === 0 ? (
+                    <p className="text-xs text-subtle">还没有直播频道——先到「直播」添加</p>
+                  ) : (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {channelGroupsView.map((g) => (
+                        <MemberGroupBlock
+                          key={g.key}
+                          group={g}
+                          selected={members.channelIds}
+                          onToggleItem={(id, checked) =>
+                            setMembers((m) => ({
+                              ...m,
+                              channelIds: toggleItem(m.channelIds, id, checked),
+                            }))
+                          }
+                          onToggleGroup={(ids, checked) =>
+                            setMembers((m) => ({
+                              ...m,
+                              channelIds: toggleGroup(m.channelIds, ids, checked),
+                            }))
+                          }
+                        />
+                      ))}
+                    </div>
+                  )}
+                </Section>
+                <Section title={`解析器成员（已选 ${members.parseIds.size}）`}>
+                  {parseGroupView.items.length === 0 ? (
+                    <p className="text-xs text-subtle">还没有解析器——先到「解析」添加</p>
+                  ) : (
                     <MemberGroupBlock
-                      key={g.key}
-                      group={g}
-                      selected={members.siteIds}
+                      group={parseGroupView}
+                      selected={members.parseIds}
                       onToggleItem={(id, checked) =>
-                        setMembers((m) => ({ ...m, siteIds: toggleItem(m.siteIds, id, checked) }))
+                        setMembers((m) => ({
+                          ...m,
+                          parseIds: toggleItem(m.parseIds, id, checked),
+                        }))
                       }
                       onToggleGroup={(ids, checked) =>
-                        setMembers((m) => ({ ...m, siteIds: toggleGroup(m.siteIds, ids, checked) }))
+                        setMembers((m) => ({
+                          ...m,
+                          parseIds: toggleGroup(m.parseIds, ids, checked),
+                        }))
                       }
                     />
-                  ))}
+                  )}
+                </Section>
+
+                <div className="flex justify-end gap-2">
+                  <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>
+                    取消编辑
+                  </Button>
+                  <Button disabled={saving} onClick={() => void handleSave()}>
+                    保存方案
+                  </Button>
                 </div>
-              )}
-            </section>
-
-            <section className="flex flex-col gap-2.5">
-              <h3 className="text-sm font-semibold text-muted-foreground">
-                直播频道成员（按分组勾选，分组随频道自动输出）
-              </h3>
-              {channelGroupsView.length === 0 ? (
-                <p className="text-xs text-subtle">还没有直播频道——先到「直播」添加</p>
-              ) : (
-                <div className="grid gap-3 md:grid-cols-2">
-                  {channelGroupsView.map((g) => (
-                    <MemberGroupBlock
-                      key={g.key}
-                      group={g}
-                      selected={members.channelIds}
-                      onToggleItem={(id, checked) =>
-                        setMembers((m) => ({ ...m, channelIds: toggleItem(m.channelIds, id, checked) }))
-                      }
-                      onToggleGroup={(ids, checked) =>
-                        setMembers((m) => ({ ...m, channelIds: toggleGroup(m.channelIds, ids, checked) }))
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section className="flex flex-col gap-2.5">
-              <h3 className="text-sm font-semibold text-muted-foreground">解析器成员</h3>
-              {parseGroupView.items.length === 0 ? (
-                <p className="text-xs text-subtle">还没有解析器——先到「解析」添加</p>
-              ) : (
-                <MemberGroupBlock
-                  group={parseGroupView}
-                  selected={members.parseIds}
-                  onToggleItem={(id, checked) =>
-                    setMembers((m) => ({ ...m, parseIds: toggleItem(m.parseIds, id, checked) }))
-                  }
-                  onToggleGroup={(ids, checked) =>
-                    setMembers((m) => ({ ...m, parseIds: toggleGroup(m.parseIds, ids, checked) }))
-                  }
-                />
-              )}
-            </section>
-
-            <div className="flex justify-end">
-              <Button disabled={saving} onClick={() => void handleSave()}>
-                保存方案
-              </Button>
-            </div>
+              </>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -692,6 +1311,7 @@ export default function Profiles() {
         </Card>
       )}
 
+      {/* 选项库搜索添加弹窗 */}
       {/* JSON 查看弹窗（原配置预览页的能力：地址 + 复制 + 只读 JSON） */}
       <Dialog open={jsonTarget !== null} onOpenChange={(open) => !open && setJsonTarget(null)}>
         <DialogContent className="max-w-3xl">
@@ -704,7 +1324,7 @@ export default function Profiles() {
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
-                {jsonUrl}
+                {jsonUrl && <ExternalLink href={jsonUrl} />}
               </code>
               <Button
                 variant="secondary"

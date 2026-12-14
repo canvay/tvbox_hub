@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Spinner } from "@/components/ui/spinner";
+import { ExternalLink } from "@/components/external-link";
 
 const TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
   value: String(t),
@@ -163,7 +164,7 @@ export default function Parses() {
                     </Badge>
                   </TableCell>
                   <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
-                    {parse.url}
+                    <ExternalLink href={parse.url} className="text-muted-foreground" />
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-0.5">

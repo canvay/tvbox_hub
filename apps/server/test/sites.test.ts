@@ -13,10 +13,10 @@ const authConfig = {
 };
 
 /** 建一个带登录态与已迁移内存库的 app；返回请求辅助函数 */
-async function makeApp() {
+async function makeApp(fetchFn?: typeof fetch) {
   const appDb = createDb(":memory:");
   migrateDb(appDb);
-  const app = createApp({ db: appDb, auth: authConfig });
+  const app = createApp({ db: appDb, auth: authConfig, ...(fetchFn ? { fetchFn } : {}) });
   const login = await app.request("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username: "admin", password: "secret123" }),
@@ -379,5 +379,91 @@ describe("爬虫类型分类（type=3）", () => {
         })
       ).status,
     ).toBe(400);
+  });
+});
+
+describe("站点批量操作", () => {
+  it("批量测活：只探测指定 id 并写回健康状态，不存在的 id 计入 missing", async () => {
+    const okFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ code: 1, list: [] }), { status: 200 });
+    const { req: reqBatch, addSite: addBatch } = await makeApp(okFetch);
+    const a = await addBatch({ name: "批量甲", type: 1, url: "https://a.example.com/api.php" });
+    const b = await addBatch({ name: "批量乙", type: 1, url: "https://b.example.com/api.php" });
+
+    const res = await reqBatch("/api/sites/batch/check", {
+      method: "POST",
+      body: JSON.stringify({ ids: [a.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      checked: number;
+      missing: number;
+      results: Array<{ siteId: number; ok: boolean }>;
+    };
+    expect(body.checked).toBe(1);
+    expect(body.missing).toBe(1);
+    expect(body.results.map((r) => r.siteId)).toEqual([a.id]);
+    expect(body.results[0]!.ok).toBe(true);
+
+    const list = (await (await reqBatch("/api/sites")).json()) as { items: Site[] };
+    expect(list.items.find((s) => s.id === a.id)!.healthStatus).toBe("ok");
+    expect(list.items.find((s) => s.id === b.id)!.healthStatus).toBe("unknown");
+  });
+
+  it("批量删除：只删除指定站点，非法 ids 返回 400", async () => {
+    const { req: reqDel, addSite: addDel } = await makeApp();
+    const a = await addDel({ name: "删甲", type: 1, url: "https://a.example.com/api.php" });
+    const b = await addDel({ name: "删乙", type: 1, url: "https://b.example.com/api.php" });
+
+    const res = await reqDel("/api/sites/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [a.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { deleted: number; missing: number };
+    expect(body).toEqual({ deleted: 1, missing: 1 });
+
+    const list = (await (await reqDel("/api/sites")).json()) as { items: Site[] };
+    expect(list.items.map((s) => s.id)).not.toContain(a.id);
+    expect(list.items.map((s) => s.id)).toContain(b.id);
+    expect(
+      (await reqDel("/api/sites/batch/delete", {
+        method: "POST",
+        body: JSON.stringify({ ids: "bad" }),
+      })).status,
+    ).toBe(400);
+  });
+});
+
+describe("站点标签多选筛选", () => {
+  it("标签选项带引用数，列表按多个标签命中任一", async () => {
+    const { req: reqTag, addSite: addTag } = await makeApp();
+    await addTag({
+      name: "标签甲站",
+      type: 1,
+      url: "https://taga.example.com/api.php",
+      tags: ["常用", "影视"],
+    });
+    await addTag({
+      name: "标签乙站",
+      type: 1,
+      url: "https://tagb.example.com/api.php",
+      tags: ["影视"],
+    });
+
+    const options = (await (await reqTag("/api/sites/tags")).json()) as {
+      items: Array<{ name: string; count: number }>;
+    };
+    expect(options.items).toEqual([
+      { name: "影视", count: 2 },
+      { name: "常用", count: 1 },
+    ]);
+
+    const filtered = (await (await reqTag("/api/sites?tag=常用&tag=影视")).json()) as {
+      items: Site[];
+    };
+    expect(filtered.items.map((s) => s.name).sort()).toEqual(["标签乙站", "标签甲站"]);
+    const single = (await (await reqTag("/api/sites?tag=常用")).json()) as { items: Site[] };
+    expect(single.items.map((s) => s.name)).toEqual(["标签甲站"]);
   });
 });

@@ -38,12 +38,24 @@ export const SITE_TYPE_LABELS: Record<SiteType, string> = {
 export const SPIDER_TYPES = ["js", "python", "java", "http", "unknown"] as const;
 export type SpiderType = (typeof SPIDER_TYPES)[number];
 
+/** 脚本型爬虫：可抓脚本文本解析资源站 host 做基础测活（生命周期精测目前仅 js） */
+export const SCRIPT_SPIDER_TYPES = ["js", "python"] as const;
+
 export const SPIDER_TYPE_LABELS: Record<SpiderType, string> = {
   js: "JavaScript 脚本",
   python: "Python 脚本",
   java: "Java JAR",
   http: "HTTP 爬虫",
   unknown: "未知/其它",
+};
+
+/** 作为一级类型下的子类展示时的简短名称（表格徽章、类型树子节点） */
+export const SPIDER_TYPE_SHORT_LABELS: Record<SpiderType, string> = {
+  js: "JS",
+  python: "Python",
+  java: "Java",
+  http: "HTTP",
+  unknown: "未知",
 };
 
 /**
@@ -86,6 +98,8 @@ export interface Site {
   tags: string[];
   /** type=3 爬虫源的引擎分类；非爬虫源为 null */
   spiderType: SpiderType | null;
+  /** js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型 */
+  host: string | null;
   healthStatus: HealthStatus;
   /** 最近一次测活结果（null 表示从未测过） */
   lastCheck: LastCheckInfo | null;
@@ -237,6 +251,8 @@ export interface ParsedSiteEntry {
   name: string;
   type: SiteType;
   api: string;
+  /** 资源站 host（域名[:端口]）；type=3 爬虫源留空，由服务端读取脚本内容补充 */
+  host: string | null;
   ext?: string;
   /** type=3 的引擎推断值；仅导入预览展示，执行时服务端重新推断 */
   spiderType?: SpiderType | null;
@@ -349,6 +365,8 @@ export interface BatchSiteCheckResultItem {
   ok: boolean;
   latencyMs: number;
   reason: string | null;
+  /** js 爬虫源从规则解析出的资源站地址（供预览回填） */
+  host?: string | null;
 }
 
 /** JSON 合法转义字符；其余反斜杠按 JSON5 的 NonEscapeCharacter 处理（见 loosenJson） */
@@ -492,6 +510,20 @@ export function parseLooseJson<T = unknown>(text: string): T {
 }
 
 /**
+ * 从配置字段里解析出资源站 host（域名[:端口]）。只接受独立成串的 http(s) URL：
+ * ext 里常见的 JS 片段（如 updatePlayerSource(...)）不算地址。纯函数，不抛异常。
+ */
+export function extractHost(value: string | undefined | null): string | null {
+  const raw = (value ?? "").trim();
+  if (!/^https?:\/\//i.test(raw)) return null;
+  try {
+    return new URL(raw).host || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 解析 TVBox 单仓配置文本，提取 sites / lives / parses / spiders 为可导入条目。
  * 致命问题（非法 JSON / 无 sites 数组）抛 Error；
  * 单条问题（类型非法、空 api 等）跳过并记入 warnings。
@@ -565,11 +597,14 @@ export function parseTvboxConfig(
       const siteJar = typeof s.jar === "string" ? s.jar.trim().split(";")[0]!.trim() : "";
       jarUrl = siteJar ? resolveConfigUrl(siteJar, options.baseUrl) || null : globalJar;
     }
+    const extValue = typeof s.ext === "string" ? s.ext : undefined;
     sites.push({
       name: label,
       type,
       api,
-      ext: typeof s.ext === "string" ? s.ext : undefined,
+      // 爬虫源（type=3）的 host 由服务端读脚本内容补充；常规站点取 api 所在资源站
+      host: type === 3 ? null : extractHost(api),
+      ext: extValue,
       spiderType,
       jarUrl,
     });

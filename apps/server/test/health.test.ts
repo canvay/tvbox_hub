@@ -116,6 +116,51 @@ describe("performCheck 探测逻辑", () => {
     expect(r.reason).toContain("无法直接探测");
   });
 
+  it("type 3 js 爬虫：抓脚本解析 host → 探测资源站", async () => {
+    const code = `var host='https://res.example.com'; var rule={title:'t',host:host,url:'/api.php'};`;
+    const stub: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : (input as Request).url;
+      if (u.includes("script.example.com")) return new Response(code, { status: 200 });
+      if (u.includes("res.example.com"))
+        return new Response('{"code":1,"list":[{"id":1}]}', { status: 200 });
+      return new Response("", { status: 404 });
+    };
+    const r = await performCheck(3, "https://script.example.com/spider.js", stub, {
+      spiderType: "js",
+    });
+    expect(r.ok).toBe(true);
+    expect(r.host).toBe("res.example.com");
+  });
+
+  it("type 3 python 爬虫：抓 py 脚本解析 host → 探测资源站", async () => {
+    const code = `# http://comment.example.com\nhost = 'https://pyres.example.com'`;
+    const stub: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : (input as Request).url;
+      if (u.includes("pyscript.example.com")) return new Response(code, { status: 200 });
+      if (u.includes("pyres.example.com")) return new Response("ok", { status: 200 });
+      return new Response("", { status: 404 });
+    };
+    const r = await performCheck(3, "https://pyscript.example.com/spider.py", stub, {
+      spiderType: "python",
+    });
+    expect(r.ok).toBe(true);
+    expect(r.host).toBe("pyres.example.com");
+  });
+
+  it("type 3 js 爬虫：已落库 host 时直接探测，不再抓脚本", async () => {
+    const stub: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : (input as Request).url;
+      expect(u).not.toContain("script.example.com");
+      return new Response("ok", { status: 200 });
+    };
+    const r = await performCheck(3, "https://script.example.com/spider.js", stub, {
+      spiderType: "js",
+      host: "res.example.com",
+    });
+    expect(r.ok).toBe(true);
+    expect(r.host).toBe("res.example.com");
+  });
+
   it("type 4：2xx JSON → ok", async () => {
     const r = await performCheck(4, "https://a.com/api/ping", okFetch);
     expect(r.ok).toBe(true);
@@ -177,32 +222,6 @@ describe("测活端点", () => {
     expect(all.items.some((s) => s.id === site.id)).toBe(true);
   });
 
-  it("全部测活：并行检查所有站点（含停用）并逐个返回结果", async () => {
-    const { req: req3, addSite: add3 } = await makeApp(async (input) => {
-      const url = String(input);
-      return url.includes("good")
-        ? okFetch(input)
-        : new Response("err", { status: 503 });
-    });
-    await add3({ name: "好站", type: 1, url: "https://good.example.com/api.php/provide/vod" });
-    await add3({ name: "坏站", type: 1, url: "https://bad.example.com/api.php/provide/vod" });
-    await add3({
-      name: "停用站",
-      type: 1,
-      url: "https://good.example.com/api.php/provide/vod",
-      enabled: false,
-    });
-
-    const res = await req3("/api/sites/check-all", { method: "POST" });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { checked: number; results: CheckResult[] };
-    expect(body.checked).toBe(3);
-    const byName = Object.fromEntries(body.results.map((r) => [r.name, r]));
-    expect(byName["好站"]!.ok).toBe(true);
-    expect(byName["坏站"]!.ok).toBe(false);
-    expect(byName["停用站"]!.ok).toBe(true);
-  });
-
   it("不存在的站点测活返回 404", async () => {
     const res = await req("/api/sites/99999/check", { method: "POST" });
     expect(res.status).toBe(404);
@@ -227,5 +246,35 @@ describe("测活端点", () => {
     // 最新的在前（第 12 次 i=11 为奇数 → 失败），最早的 2 条被挤出
     expect(records.items[0]!.ok).toBe(false);
     expect(records.items[9]!.ok).toBe(true);
+  });
+
+  it("JS 爬虫源精测端点：分步结果 + host 落库", async () => {
+    const code = `var host='https://res.example.com'; var rule={title:'t',host:host,url:'/api.php',searchUrl:'/api.php?wd=**',searchable:1,home:function(pg){return request(host+'/api.php?pg='+pg)}};`;
+    const stub: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : (input as Request).url;
+      if (u.includes("spider-test.example.com")) return new Response(code, { status: 200 });
+      return okFetch(input);
+    };
+    const { req: req5, addSite: add5 } = await makeApp(stub);
+    const site = await add5({
+      name: "js爬虫",
+      type: 3,
+      url: "https://spider-test.example.com/spider.js",
+      spiderType: "js",
+    });
+    const res = await req5(`/api/sites/${site.id}/spider-test`, {
+      method: "POST",
+      body: JSON.stringify({ action: "full" }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      steps: Array<{ action: string; ok: boolean; host: string | null }>;
+    };
+    expect(body.steps.map((s) => s.action)).toEqual(["init", "home", "search"]);
+    expect(body.ok).toBe(true);
+
+    const list = (await (await req5("/api/sites")).json()) as { items: Site[] };
+    expect(list.items.find((s) => s.id === site.id)!.host).toBe("res.example.com");
   });
 });

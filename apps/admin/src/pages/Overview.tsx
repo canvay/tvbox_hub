@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { ExternalLink } from "@/components/external-link";
 
 interface SiteHealth {
   total: number;
@@ -269,7 +270,7 @@ export default function Overview() {
             {stats.profiles && (
               <div className="flex items-center gap-2">
                 <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2 py-1 font-mono text-xs">
-                  {stats.profiles.defaultUrl}
+                  <ExternalLink href={stats.profiles.defaultUrl} />
                 </code>
                 <Button
                   variant="secondary"
