@@ -1,13 +1,18 @@
 import { sign, verify } from "hono/jwt";
 import { timingSafeEqual } from "node:crypto";
+import {
+  createStaticCredentialStore,
+  verifyPassword,
+  type CredentialStore,
+} from "./credentials.js";
 
 /** 会话 cookie 名 */
 export const SESSION_COOKIE = "tvbox_hub_session";
 
 export interface AuthConfig {
-  /** 管理员用户名（环境变量注入；缺省时登录功能不可用） */
+  /** 管理员用户名（播种用；未提供时用默认 admin） */
   username?: string;
-  /** 管理员密码（环境变量注入；缺省时登录功能不可用） */
+  /** 管理员密码（播种用；未提供时用默认 admin123） */
   password?: string;
   /** 会话签名密钥 */
   secret: string;
@@ -25,8 +30,6 @@ export interface SessionPayload {
 }
 
 export interface AuthService {
-  /** 管理员账号是否已配置 */
-  configured: boolean;
   /** 校验用户名密码，成功返回签名的会话 token，失败返回 null */
   login(username: string, password: string): Promise<string | null>;
   /** 校验会话 token（含过期检查），无效返回 null */
@@ -38,11 +41,17 @@ export interface AuthService {
 /**
  * 会话采用 JWT（HS256）签名 cookie：无服务端会话表，过期时间在 payload 内，
  * 密钥泄露前无法伪造。家庭内网场景下这是安全与简单度的平衡点。
+ *
+ * 凭据来源由 credentialStore 决定：生产走数据库，未注入时退回静态配置
+ * （既有测试接缝，无需数据库即可验证登录流程）。两种路径密码都只比对哈希。
  */
-export function createAuthService(config: AuthConfig): AuthService {
-  const { username, password, secret, ttlHours } = config;
-  const configured = Boolean(username && password);
+export function createAuthService(
+  config: AuthConfig,
+  credentialStore?: CredentialStore,
+): AuthService {
+  const { secret, ttlHours } = config;
   const ttlSeconds = ttlHours * 3600;
+  const store = credentialStore ?? createStaticCredentialStore(config.username, config.password);
 
   // 常数时间比较，避免时序侧信道；长度不等直接判负
   function safeEqual(a: string, b: string): boolean {
@@ -53,10 +62,11 @@ export function createAuthService(config: AuthConfig): AuthService {
   }
 
   async function login(u: string, p: string): Promise<string | null> {
-    if (!configured) return null;
-    // 用户名与密码都参与常数时间比较
-    const userOk = safeEqual(u, username!);
-    const passOk = safeEqual(p, password!);
+    const record = await store.get();
+    if (!record) return null;
+    // 用户名常数时间比较，密码只比对 scrypt 哈希
+    const userOk = safeEqual(u, record.username);
+    const passOk = verifyPassword(p, record.passwordHash);
     if (!userOk || !passOk) return null;
     const payload: SessionPayload = {
       sub: u,
@@ -75,5 +85,5 @@ export function createAuthService(config: AuthConfig): AuthService {
     }
   }
 
-  return { configured, login, verifySession, ttlSeconds };
+  return { login, verifySession, ttlSeconds };
 }

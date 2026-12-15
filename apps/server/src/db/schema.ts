@@ -121,6 +121,28 @@ export const parses = sqliteTable("parses", {
 export type ParseRow = typeof parses.$inferSelect;
 export type NewParseRow = typeof parses.$inferInsert;
 
+/**
+ * 管理员凭据（单例表，固定 id=1）：账号密码从环境变量迁移到数据库，
+ * 由设置页维护。密码存加盐 scrypt 哈希，绝不存明文；version 变更即踢掉全部会话。
+ */
+export const adminCredentials = sqliteTable("admin_credentials", {
+  id: integer("id").primaryKey(),
+  username: text("username").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  /** 密码是否仍为默认值 admin123（只改用户名不清除） */
+  isDefault: integer("is_default", { mode: "boolean" }).notNull().default(true),
+  /** 账密变更时 +1，会话 payload 携带此版本号，不一致即失效 */
+  version: integer("version").notNull().default(1),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type AdminCredentialRow = typeof adminCredentials.$inferSelect;
+
 /* ------------------------------------------------------------------ */
 /* 多方案（票 13）                                                      */
 /* ------------------------------------------------------------------ */

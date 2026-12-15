@@ -11,6 +11,11 @@ import {
   type AuthConfig,
   type AuthService,
 } from "./auth/index.js";
+import {
+  createDbCredentialStore,
+  seedAdminCredentials,
+  type CredentialStore,
+} from "./auth/credentials.js";
 import { requireAuth } from "./auth/middleware.js";
 import type { AppDatabase } from "./db/index.js";
 import { profiles } from "./db/schema.js";
@@ -59,18 +64,19 @@ export function createApp(options: CreateAppOptions = {}) {
 
   let auth: AuthService | null = null;
   if (options.auth) {
-    auth = createAuthService(options.auth);
+    // 提供数据库时以数据库为凭据真相源：首次播种一次，之后环境变量不再覆盖。
+    // 未提供数据库时退回静态配置（测试接缝）。
+    let credentialStore: CredentialStore | undefined;
+    if (options.db) {
+      seedAdminCredentials(options.db.db, options.auth);
+      credentialStore = createDbCredentialStore(options.db.db);
+    }
+    auth = createAuthService(options.auth, credentialStore);
 
     // 会话校验中间件：公开前缀（ping/auth/config）放行，其余 401
     app.use("/api/*", requireAuth(auth));
 
     app.post("/api/auth/login", async (c) => {
-      if (!auth!.configured) {
-        return c.json(
-          { error: "管理员账号未配置，请在服务端环境变量中设置 ADMIN_USERNAME / ADMIN_PASSWORD" },
-          503,
-        );
-      }
       const body = await c.req
         .json<{ username?: string; password?: string }>()
         .catch(() => null);

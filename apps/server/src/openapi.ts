@@ -941,7 +941,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "login",
         summary: "管理员登录",
         description:
-          "公开端点：校验管理员用户名与密码，成功后写入 HttpOnly 会话 Cookie（tvbox_hub_session）。服务端未配置管理员账号时返回 503。",
+          "公开端点：校验管理员用户名与密码，成功后写入 HttpOnly 会话 Cookie（tvbox_hub_session）。凭据存于数据库，首次启动未配置环境变量时用默认 admin/admin123 播种。",
         security: [],
         requestBody: {
           required: true,
@@ -956,7 +956,6 @@ export const openapiSpec: OpenApiDocument = {
           "200": { description: "登录成功，会话 Cookie 已写入" },
           "400": { description: "缺少用户名或密码", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "用户名或密码错误", content: { "application/json": { schema: errorResponse } } },
-          "503": { description: "管理员账号未配置", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },

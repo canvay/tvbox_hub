@@ -1,7 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { sign } from "hono/jwt";
+import { eq } from "drizzle-orm";
 import { createApp } from "../src/app.js";
+import { createDb, migrateDb } from "../src/db/index.js";
+import { adminCredentials } from "../src/db/schema.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
+import { hashPassword, verifyPassword } from "../src/auth/credentials.js";
 
 const authConfig = {
   username: "admin",
@@ -15,6 +19,27 @@ function cookieFrom(res: Response): string | null {
   if (!raw) return null;
   const pair = raw.split(";")[0]!;
   return pair.split("=").slice(1).join("=");
+}
+
+/** 带数据库的 app：迁移 + 播种，返回请求函数与原始连接 */
+function makeApp(seed: { username?: string; password?: string } = {}) {
+  const appDb = createDb(":memory:");
+  migrateDb(appDb);
+  const app = createApp({
+    db: appDb,
+    auth: { secret: "test-secret", ttlHours: 1, ...seed },
+  });
+  const req = (path: string, init?: RequestInit) =>
+    app.request(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  const login = (username: string, password: string) =>
+    req("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+  return { app, appDb, req, login };
 }
 
 describe("鉴权中间件", () => {
@@ -99,16 +124,68 @@ describe("登录流程", () => {
     expect(res.status).toBe(400);
   });
 
-  it("管理员账号未配置时登录返回 503", async () => {
-    const app = createApp({
-      auth: { secret: "test-secret", ttlHours: 1 },
-    });
+  it("未配置账密时不再 503，默认 admin/admin123 可登录", async () => {
+    const app = createApp({ auth: { secret: "test-secret", ttlHours: 1 } });
     const res = await app.request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username: "admin", password: "x" }),
+      body: JSON.stringify({ username: "admin", password: "admin123" }),
       headers: { "Content-Type": "application/json" },
     });
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(200);
+    expect(cookieFrom(res)).toBeTruthy();
+  });
+});
+
+describe("凭据播种（数据库为真相源）", () => {
+  it("全新数据库未配置账密时用默认 admin/admin123 播种", async () => {
+    const { appDb, login } = makeApp();
+    expect((await login("admin", "admin123")).status).toBe(200);
+    expect((await login("admin", "secret123")).status).toBe(401);
+
+    const row = appDb.db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
+    expect(row?.username).toBe("admin");
+    expect(row?.isDefault).toBe(true);
+    expect(row?.version).toBe(1);
+  });
+
+  it("配置了账密时播种配置值，默认账密不可用", async () => {
+    const { login } = makeApp({ username: "boss", password: "s3cret-pass" });
+    expect((await login("boss", "s3cret-pass")).status).toBe(200);
+    expect((await login("admin", "admin123")).status).toBe(401);
+  });
+
+  it("数据库已有账密后，环境变量与再次组装都不覆盖", async () => {
+    const appDb = createDb(":memory:");
+    migrateDb(appDb);
+    // 首次播种 boss/s3cret-pass
+    createApp({ db: appDb, auth: { secret: "test-secret", ttlHours: 1, username: "boss", password: "s3cret-pass" } });
+    // 换一套环境变量重新组装应用，凭据不应被改写
+    const app2 = createApp({
+      db: appDb,
+      auth: { secret: "test-secret", ttlHours: 1, username: "other", password: "another-pass" },
+    });
+    const login = (username: string, password: string) =>
+      app2.request("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+        headers: { "Content-Type": "application/json" },
+      });
+    expect((await login("boss", "s3cret-pass")).status).toBe(200);
+    expect((await login("other", "another-pass")).status).toBe(401);
+  });
+
+  it("密码只以加盐哈希落库，不存明文", async () => {
+    const { appDb } = makeApp({ password: "plain-secret-123" });
+    const row = appDb.db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
+    expect(row?.passwordHash).not.toContain("plain-secret-123");
+    expect(row?.passwordHash).toMatch(/^scrypt\$[0-9a-f]+\$[0-9a-f]+$/);
+
+    // 哈希函数本身：同密码不同盐得到不同哈希，但都能校验通过
+    const h1 = hashPassword("same-password");
+    const h2 = hashPassword("same-password");
+    expect(h1).not.toBe(h2);
+    expect(verifyPassword("same-password", h1)).toBe(true);
+    expect(verifyPassword("wrong-password", h1)).toBe(false);
   });
 });
 

@@ -31,12 +31,12 @@ const dbPath =
 const appDb = createDb(dbPath);
 migrateDb(appDb);
 
-// 管理员凭据：只从环境变量来，绝不硬编码。
-// 未配置时登录端点会明确返回 503，其余功能不受影响。
+// 管理员凭据播种值：来自环境变量，仅在数据库首次播种时使用一次。
+// 两者都没配时用默认 admin/admin123，之后由设置页维护（真相源在数据库）。
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 if (!ADMIN_USERNAME || !ADMIN_PASSWORD) {
-  console.warn("[auth] 未配置 ADMIN_USERNAME / ADMIN_PASSWORD，登录功能不可用");
+  console.warn("[auth] 未配置 ADMIN_USERNAME / ADMIN_PASSWORD，首次启动将使用默认 admin/admin123，请登录后到设置页修改");
 }
 
 // 会话签名密钥：未配置时每次启动随机生成（重启后旧会话全部失效），
