@@ -116,19 +116,20 @@ describe("performCheck 探测逻辑", () => {
     expect(r.reason).toContain("无法直接探测");
   });
 
-  it("type 3 js 爬虫：抓脚本解析 host → 探测资源站", async () => {
+  it("type 3 js 爬虫：抓脚本解析 host → 探测资源站（可达即正常，不要求 2xx/内容）", async () => {
     const code = `var host='https://res.example.com'; var rule={title:'t',host:host,url:'/api.php'};`;
     const stub: typeof fetch = async (input) => {
       const u = typeof input === "string" ? input : (input as Request).url;
       if (u.includes("script.example.com")) return new Response(code, { status: 200 });
-      if (u.includes("res.example.com"))
-        return new Response('{"code":1,"list":[{"id":1}]}', { status: 200 });
+      // 资源站返回 500 且空响应体，仍只按 host 可达判为正常
+      if (u.includes("res.example.com")) return new Response("", { status: 500 });
       return new Response("", { status: 404 });
     };
     const r = await performCheck(3, "https://script.example.com/spider.js", stub, {
       spiderType: "js",
     });
     expect(r.ok).toBe(true);
+    expect(r.reason).toBeUndefined();
     expect(r.host).toBe("res.example.com");
   });
 
@@ -161,13 +162,56 @@ describe("performCheck 探测逻辑", () => {
     expect(r.host).toBe("res.example.com");
   });
 
+  it("type 3：资源站 host 可达但响应为空/非 JSON/非 2xx 仍判检测正常", async () => {
+    const responses = [
+      new Response("", { status: 200 }),
+      new Response("not json", { status: 200 }),
+      new Response("", { status: 404 }),
+    ];
+    for (const res of responses) {
+      const r = await performCheck(
+        3,
+        "https://script.example.com/spider.js",
+        async () => res,
+        { spiderType: "js", host: "res.example.com" },
+      );
+      expect(r.ok).toBe(true);
+      expect(r.reason).toBeUndefined();
+      expect(r.host).toBe("res.example.com");
+    }
+  });
+
+  it("type 3：资源站超时/网络错误仍判检测失败并给出原因", async () => {
+    const timeout: typeof fetch = async () => {
+      throw new DOMException("The operation was aborted.", "TimeoutError");
+    };
+    const r1 = await performCheck(3, "https://script.example.com/spider.js", timeout, {
+      spiderType: "js",
+      host: "res.example.com",
+    });
+    expect(r1.ok).toBe(false);
+    expect(r1.reason).toContain("超时");
+    expect(r1.host).toBe("res.example.com");
+
+    const networkError: typeof fetch = async () => {
+      throw new Error("network down");
+    };
+    const r2 = await performCheck(3, "https://script.example.com/spider.js", networkError, {
+      spiderType: "js",
+      host: "res.example.com",
+    });
+    expect(r2.ok).toBe(false);
+    expect(r2.reason).toContain("network down");
+    expect(r2.host).toBe("res.example.com");
+  });
+
   it("type 4：2xx JSON → ok", async () => {
     const r = await performCheck(4, "https://a.com/api/ping", okFetch);
     expect(r.ok).toBe(true);
   });
 });
 
-describe("测活端点", () => {
+describe("检测端点", () => {
   let req: (path: string, init?: RequestInit) => Promise<Response>;
   let addSite: (body: Record<string, unknown>) => Promise<Site>;
 
@@ -175,7 +219,7 @@ describe("测活端点", () => {
     ({ req, addSite } = await makeApp(okFetch));
   });
 
-  it("单站测活：ok 写记录并更新健康状态", async () => {
+  it("单站检测：ok 写记录并更新健康状态", async () => {
     const site = await addSite({
       name: "好站",
       type: 1,
@@ -187,7 +231,7 @@ describe("测活端点", () => {
     expect(body.ok).toBe(true);
     expect(body.latencyMs).toBeGreaterThanOrEqual(0);
 
-    // 站点列表健康状态变为 ok，且带最近测活信息
+    // 站点列表健康状态变为 ok，且带最近检测信息
     const list = (await (await req("/api/sites?health=ok")).json()) as { items: Site[] };
     const listed = list.items.find((s) => s.id === site.id);
     expect(listed).toBeTruthy();
@@ -205,7 +249,7 @@ describe("测活端点", () => {
     expect(new Date(records.items[0]!.checkedAt).toISOString()).toBeTruthy();
   });
 
-  it("失效站点测活后标记 failed，且不删除数据", async () => {
+  it("失效站点检测后标记 failed，且不删除数据", async () => {
     const { req: req2, addSite: add2 } = await makeApp(
       async () => new Response("err", { status: 500 }),
     );
@@ -222,12 +266,12 @@ describe("测活端点", () => {
     expect(all.items.some((s) => s.id === site.id)).toBe(true);
   });
 
-  it("不存在的站点测活返回 404", async () => {
+  it("不存在的站点检测返回 404", async () => {
     const res = await req("/api/sites/99999/check", { method: "POST" });
     expect(res.status).toBe(404);
   });
 
-  it("测活记录每站点滚动保留 10 条", async () => {
+  it("检测记录每站点滚动保留 10 条", async () => {
     // 轮流返回可/败，保证 12 条记录内容可区分
     let flip = false;
     const { req: req4, addSite: add4 } = await makeApp(async (input) => {
@@ -246,35 +290,5 @@ describe("测活端点", () => {
     // 最新的在前（第 12 次 i=11 为奇数 → 失败），最早的 2 条被挤出
     expect(records.items[0]!.ok).toBe(false);
     expect(records.items[9]!.ok).toBe(true);
-  });
-
-  it("JS 爬虫源精测端点：分步结果 + host 落库", async () => {
-    const code = `var host='https://res.example.com'; var rule={title:'t',host:host,url:'/api.php',searchUrl:'/api.php?wd=**',searchable:1,home:function(pg){return request(host+'/api.php?pg='+pg)}};`;
-    const stub: typeof fetch = async (input) => {
-      const u = typeof input === "string" ? input : (input as Request).url;
-      if (u.includes("spider-test.example.com")) return new Response(code, { status: 200 });
-      return okFetch(input);
-    };
-    const { req: req5, addSite: add5 } = await makeApp(stub);
-    const site = await add5({
-      name: "js爬虫",
-      type: 3,
-      url: "https://spider-test.example.com/spider.js",
-      spiderType: "js",
-    });
-    const res = await req5(`/api/sites/${site.id}/spider-test`, {
-      method: "POST",
-      body: JSON.stringify({ action: "full" }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      ok: boolean;
-      steps: Array<{ action: string; ok: boolean; host: string | null }>;
-    };
-    expect(body.steps.map((s) => s.action)).toEqual(["init", "home", "search"]);
-    expect(body.ok).toBe(true);
-
-    const list = (await (await req5("/api/sites")).json()) as { items: Site[] };
-    expect(list.items.find((s) => s.id === site.id)!.host).toBe("res.example.com");
   });
 });

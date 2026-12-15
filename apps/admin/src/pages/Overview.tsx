@@ -13,7 +13,7 @@ interface SiteHealth {
   ok: number;
   failed: number;
   unknown: number;
-  /** 最近一次测活时间（各站点 lastCheck.checkedAt 的最大值） */
+  /** 最近一次检测时间（各站点 lastCheck.checkedAt 的最大值） */
   lastCheckedAt: string | null;
 }
 
@@ -227,7 +227,7 @@ export default function Overview() {
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              最近测活：
+              最近检测：
               {stats.sites?.lastCheckedAt
                 ? new Date(stats.sites.lastCheckedAt).toLocaleString("zh-CN")
                 : "从未测过"}

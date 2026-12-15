@@ -38,7 +38,7 @@ export const SITE_TYPE_LABELS: Record<SiteType, string> = {
 export const SPIDER_TYPES = ["js", "python", "java", "http", "unknown"] as const;
 export type SpiderType = (typeof SPIDER_TYPES)[number];
 
-/** 脚本型爬虫：可抓脚本文本解析资源站 host 做基础测活（生命周期精测目前仅 js） */
+/** 脚本型爬虫：可抓脚本文本解析资源站 host 做基础检测 */
 export const SCRIPT_SPIDER_TYPES = ["js", "python"] as const;
 
 export const SPIDER_TYPE_LABELS: Record<SpiderType, string> = {
@@ -73,11 +73,11 @@ export function inferSpiderType(api: string): SpiderType {
   return "unknown";
 }
 
-/** 站点健康状态（票 05 测活开始实际写入） */
+/** 站点健康状态（票 05 检测开始实际写入） */
 export const HEALTH_STATUSES = ["unknown", "ok", "failed"] as const;
 export type HealthStatus = (typeof HEALTH_STATUSES)[number];
 
-/** 站点最近一次测活结果（列表展示用；从未测过为 null） */
+/** 站点最近一次检测结果（列表展示用；从未测过为 null） */
 export interface LastCheckInfo {
   ok: boolean;
   latencyMs: number | null;
@@ -101,7 +101,7 @@ export interface Site {
   /** js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型 */
   host: string | null;
   healthStatus: HealthStatus;
-  /** 最近一次测活结果（null 表示从未测过） */
+  /** 最近一次检测结果（null 表示从未测过） */
   lastCheck: LastCheckInfo | null;
   createdAt: string;
   updatedAt: string;
@@ -299,11 +299,11 @@ export interface ParseConfigResult {
 /* 外部配置源（票 19：保存的 TVBox 配置地址收藏夹）                       */
 /* ------------------------------------------------------------------ */
 
-/** 地址级测活状态（外部源记录只持久化最近一次，不存历史） */
+/** 地址级检测状态（外部源记录只持久化最近一次，不存历史） */
 export const EXTERNAL_CHECK_STATUSES = ["unknown", "ok", "fail"] as const;
 export type ExternalCheckStatus = (typeof EXTERNAL_CHECK_STATUSES)[number];
 
-/** 外部配置源实体（API 传输形态，时间为 ISO 字符串；null 表示从未测活） */
+/** 外部配置源实体（API 传输形态，时间为 ISO 字符串；null 表示从未检测） */
 export interface ExternalConfig {
   id: number;
   name: string;
@@ -315,6 +315,8 @@ export interface ExternalConfig {
   /** 失败时的原因摘要 */
   lastCheckReason: string | null;
   lastCheckedAt: string | null;
+  /** 最近一次检测的响应耗时（毫秒，抓取到解析完成；失败路径也记，从未检测为 null） */
+  lastCheckLatencyMs: number | null;
   /** 是否已有拉取快照（列表用；原文不随列表返回，避免大字段） */
   hasConfigJson: boolean;
   /** 最近一次拉取的配置原文（null = 从未拉取）；列表不返回大字段，由 /raw 端点单独读取 */
@@ -335,17 +337,19 @@ export interface CreateExternalConfigInput {
 
 export type UpdateExternalConfigInput = Partial<CreateExternalConfigInput>;
 
-/** 地址级测活响应：地址可达且能解析时返回站点数 */
+/** 地址级检测响应：地址可达且能解析时返回站点数 */
 export interface ExternalConfigCheckResult {
   ok: boolean;
   siteCount: number | null;
   reason: string | null;
+  /** 本次检测的响应耗时（毫秒，从发起抓取到解析完成；失败路径也记） */
+  latencyMs: number;
   /** 抓取来源标签（直连 / 镜像名），成功时才有 */
   via?: string;
 }
 
 /* ------------------------------------------------------------------ */
-/* 站点级批量测活（票 19：不依赖站点 id，解析出的站点导入前可用）          */
+/* 站点级批量检测（票 19：不依赖站点 id，解析出的站点导入前可用）          */
 /* ------------------------------------------------------------------ */
 
 export interface BatchSiteCheckItem {

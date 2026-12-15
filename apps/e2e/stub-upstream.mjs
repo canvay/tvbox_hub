@@ -1,5 +1,5 @@
 // E2E 测试夹具（端口 3198）：
-// - /api.php/provide/vod → maccms 形状 JSON（测活"可达上游"）
+// - /api.php/provide/vod → maccms 形状 JSON（检测"可达上游"）
 // - /config.json         → TVBox 单仓配置（配置导入旅程的解析源）
 // 由 playwright.config.ts 的 webServer 拉起，测试结束随进程退出。
 import { createServer } from "node:http";

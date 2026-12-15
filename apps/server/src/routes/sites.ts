@@ -30,9 +30,8 @@ import {
   type SiteRow,
 } from "../db/schema.js";
 import { performCheck } from "../health/check.js";
-import { testAction, testFull } from "../health/drpy-vm.js";
 import { fetchConfigText, type FetchResult } from "../config-fetch.js";
-import { enrichSpiderHosts, loadRuleText } from "../spider-host.js";
+import { enrichSpiderHosts } from "../spider-host.js";
 
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
@@ -207,7 +206,7 @@ const SORTABLE = {
 } as const;
 
 /**
- * 站点管理路由：CRUD + 筛选排序 + 测活。
+ * 站点管理路由：CRUD + 筛选排序 + 检测。
  * 挂载在 /api/* 鉴权中间件之后，无需自行处理登录态。
  * fetchFn 可注入（测试用 stub 替代真实上游）。
  */
@@ -291,7 +290,7 @@ export function registerSiteRoutes(
       .filter(Boolean);
     if (tags.length) rows = rows.filter((row) => parseTags(row.tags).some((t) => tags.includes(t)));
 
-    // 每个站点最近一次测活记录（按 id 最大者即最新），无记录的站点 lastCheck 为 null
+    // 每个站点最近一次检测记录（按 id 最大者即最新），无记录的站点 lastCheck 为 null
     const latestIds = await db
       .select({ id: max(healthChecks.id) })
       .from(healthChecks)
@@ -392,10 +391,10 @@ export function registerSiteRoutes(
     return c.json({ ok: true });
   });
 
-  /** 每站点保留的测活记录条数（滚动裁剪，老记录被最新挤出） */
+  /** 每站点保留的检测记录条数（滚动裁剪，老记录被最新挤出） */
   const RETENTION_PER_SITE = 10;
 
-  /** 记录一次测活结果：写记录行 + 更新站点健康状态 + 裁剪超量旧记录 */
+  /** 记录一次检测结果：写记录行 + 更新站点健康状态 + 裁剪超量旧记录 */
   async function recordResult(
     site: SiteRow,
     result: { ok: boolean; latencyMs: number; reason?: string; host?: string | null },
@@ -406,7 +405,7 @@ export function registerSiteRoutes(
       latencyMs: result.latencyMs,
       reason: result.reason ?? null,
     });
-    // js 爬虫源测活时解析出的 host 顺手落库，供后续测活与展示复用
+    // js 爬虫源检测时解析出的 host 顺手落库，供后续检测与展示复用
     const patch: { healthStatus: string; updatedAt: Date; host?: string } = {
       healthStatus: result.ok ? "ok" : "failed",
       updatedAt: new Date(),
@@ -433,7 +432,7 @@ export function registerSiteRoutes(
     return [...new Set(ids)];
   }
 
-  // 批量测活：只对给定 id 探测并落库，不存在的 id 计入 missing
+  // 批量检测：只对给定 id 探测并落库，不存在的 id 计入 missing
   router.post("/batch/check", async (c) => {
     const ids = parseBatchIds(await c.req.json().catch(() => null));
     if (!ids) {
@@ -465,7 +464,7 @@ export function registerSiteRoutes(
     });
   });
 
-  // 批量删除：级联清理测活记录与方案成员
+  // 批量删除：级联清理检测记录与方案成员
   router.post("/batch/delete", async (c) => {
     const ids = parseBatchIds(await c.req.json().catch(() => null));
     if (!ids) {
@@ -479,7 +478,7 @@ export function registerSiteRoutes(
     return c.json({ deleted: rows.length, missing: ids.length - rows.length });
   });
 
-  // 手动测活：单站点
+  // 手动检测：单站点
   router.post("/:id/check", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
@@ -500,48 +499,6 @@ export function registerSiteRoutes(
       latencyMs: result.latencyMs,
       reason: result.reason,
     });
-  });
-
-  // JS 爬虫源生命周期精测（init / home / search / full）；只按需单站点调用
-  router.post("/:id/spider-test", async (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id) || id <= 0) {
-      return c.json({ error: "非法的站点 id" }, 400);
-    }
-    const [site] = await db.select().from(sites).where(eq(sites.id, id));
-    if (!site) return c.json({ error: "站点不存在" }, 404);
-    if (site.type !== 3 || site.spiderType !== "js") {
-      return c.json({ error: "仅 JS 爬虫源支持生命周期精测" }, 400);
-    }
-
-    const body =
-      (await c.req.json<{ action?: string; keyword?: string }>().catch(() => null)) ?? {};
-    const action = body?.action ?? "init";
-    if (!["init", "home", "search", "full"].includes(action)) {
-      return c.json({ error: "action 必须是 init / home / search / full" }, 400);
-    }
-
-    let code: string;
-    try {
-      const loaded = await loadRuleText(site.url, fetchFn);
-      code = loaded.text;
-      if (loaded.meta.host && loaded.meta.host !== site.host) {
-        await db.update(sites).set({ host: loaded.meta.host }).where(eq(sites.id, id));
-      }
-    } catch (err) {
-      return c.json(
-        { error: `规则脚本抓取失败：${String((err as Error).message ?? err).slice(0, 120)}` },
-        502,
-      );
-    }
-
-    const opts = { keyword: body?.keyword, fetchFn };
-    if (action === "full") {
-      const out = await testFull(code, opts);
-      return c.json({ siteId: id, ok: out.ok, steps: out.steps });
-    }
-    const step = await testAction(code, action as "init" | "home" | "search", opts);
-    return c.json({ siteId: id, ok: step.ok, steps: [step] });
   });
 
   // 健康记录历史（倒序，最近 50 条）
@@ -620,9 +577,9 @@ export function registerSiteRoutes(
     });
   });
 
-  // 执行导入：创建选中条目（站点自动测活，type 3 无法探测则保持未知）
+  // 执行导入：创建选中条目（站点自动检测，type 3 无法探测则保持未知）
   // 站点/解析器条目可带 overwrite: true —— 地址命中库内时改为覆盖更新
-  // （更新 name/type；地址是匹配键不变；站点标签、备注、测活历史全部保留；爬虫类型随类型变化重推）
+  // （更新 name/type；地址是匹配键不变；站点标签、备注、检测历史全部保留；爬虫类型随类型变化重推）
   // 直播条目（票 21）：按组名复用已有分组（无则新建），组内建一条频道（urls=[地址]）
   router.post("/import", async (c) => {
     const body = await c.req
@@ -729,7 +686,7 @@ export function registerSiteRoutes(
       inserted.push(row!);
     }
 
-    // 覆盖更新：只动 name/type，标签仅追加本次外部源名称，不动备注/测活历史，也不再自动测活
+    // 覆盖更新：只动 name/type，标签仅追加本次外部源名称，不动备注/检测历史，也不再自动检测
     // 爬虫类型仅当类型变化时才重推，否则保留原值（可能是手选覆盖）
     for (const entry of toUpdate) {
       const existing = existingById.get(entry.id)!;
@@ -865,7 +822,7 @@ export function registerSiteRoutes(
       spidersImported++;
     }
 
-    // 导入即自动测活（并行；jar/非 js 爬虫跳过，js 走脚本+资源站探测）
+    // 导入即自动检测（并行；jar/非 js 爬虫跳过，js 走脚本+资源站探测）
     const checkResults = await Promise.all(
       inserted.map(async (site) => {
         if (

@@ -72,6 +72,7 @@ describe("外部源 CRUD", () => {
     expect(body.name).toBe("儿童模式源");
     expect(body.lastCheckStatus).toBe("unknown");
     expect(body.lastCheckedAt).toBeNull();
+    expect(body.lastCheckLatencyMs).toBeNull();
 
     const cases: Array<{ body: Record<string, unknown>; error: string }> = [
       { body: { name: "", url: "https://x.com/c.json" }, error: "名称不能为空" },
@@ -100,7 +101,7 @@ describe("外部源 CRUD", () => {
     expect(list.items).toHaveLength(2);
   });
 
-  it("编辑与删除；测活后编辑不清空测活结果", async () => {
+  it("编辑与删除；检测后编辑不清空检测结果", async () => {
     const { req } = await makeApp(okFetch);
     const created = (await (
       await req("/api/external-configs", {
@@ -109,15 +110,16 @@ describe("外部源 CRUD", () => {
       })
     ).json()) as ExternalConfig;
 
-    // 先测活写回结果
+    // 先检测写回结果
     const check = (await (
       await req(`/api/external-configs/${created.id}/check`, { method: "POST" })
-    ).json()) as { ok: boolean; siteCount: number | null; via?: string };
+    ).json()) as { ok: boolean; siteCount: number | null; latencyMs: number; via?: string };
     expect(check.ok).toBe(true);
     expect(check.siteCount).toBe(2);
     expect(check.via).toBe("直连");
+    expect(check.latencyMs).toBeGreaterThanOrEqual(0);
 
-    // 编辑：只改名称，URL/测活结果不动
+    // 编辑：只改名称，URL/检测结果不动
     const updated = (await (
       await req(`/api/external-configs/${created.id}`, {
         method: "PUT",
@@ -129,6 +131,7 @@ describe("外部源 CRUD", () => {
     expect(updated.lastCheckStatus).toBe("ok");
     expect(updated.lastCheckSiteCount).toBe(2);
     expect(updated.lastCheckedAt).not.toBeNull();
+    expect(updated.lastCheckLatencyMs).toBeGreaterThanOrEqual(0);
 
     const del = await req(`/api/external-configs/${created.id}`, { method: "DELETE" });
     expect(del.status).toBe(200);
@@ -136,7 +139,7 @@ describe("外部源 CRUD", () => {
     expect(gone.status).toBe(404);
   });
 
-  it("地址级测活：抓取失败写回 fail + 原因摘要", async () => {
+  it("地址级检测：抓取失败写回 fail + 原因摘要", async () => {
     const failFetch: typeof fetch = async () => {
       throw new Error("connection refused");
     };
@@ -150,15 +153,17 @@ describe("外部源 CRUD", () => {
 
     const check = (await (
       await req(`/api/external-configs/${created.id}/check`, { method: "POST" })
-    ).json()) as { ok: boolean; siteCount: number | null; reason: string | null };
+    ).json()) as { ok: boolean; siteCount: number | null; reason: string | null; latencyMs: number };
     expect(check.ok).toBe(false);
     expect(check.siteCount).toBeNull();
     expect(check.reason).toContain("connection refused");
+    expect(check.latencyMs).toBeGreaterThanOrEqual(0);
 
     const after = (await (await req("/api/external-configs")).json()) as { items: ExternalConfig[] };
     expect(after.items[0]!.lastCheckStatus).toBe("fail");
     expect(after.items[0]!.lastCheckReason).toContain("connection refused");
     expect(after.items[0]!.lastCheckedAt).not.toBeNull();
+    expect(after.items[0]!.lastCheckLatencyMs).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -222,7 +227,7 @@ describe("配置原文快照（GET 读取 / POST 重新拉取）", () => {
   });
 });
 
-describe("站点级批量测活（不落库）", () => {
+describe("站点级批量检测（不落库）", () => {
   it("按 {type, api} 并行探测，结果与请求顺序一致，不写 sites/health_checks", async () => {
     const checkFetch: typeof fetch = async (input) => {
       const url = String(input);
@@ -289,10 +294,10 @@ describe("站点级批量测活（不落库）", () => {
 });
 
 describe("导入 upsert（已存在覆盖更新）", () => {
-  it("overwrite 勾选时更新 name/type，标签/备注/测活历史保留；未勾选维持跳过", async () => {
+  it("overwrite 勾选时更新 name/type，标签/备注/检测历史保留；未勾选维持跳过", async () => {
     const { req, appDb } = await makeApp(okFetch);
 
-    // 预置：一个已打标签、有测活记录的站点
+    // 预置：一个已打标签、有检测记录的站点
     const created = (await (
       await req("/api/sites", {
         method: "POST",
@@ -324,7 +329,7 @@ describe("导入 upsert（已存在覆盖更新）", () => {
     expect(skipBody.updated).toBe(0);
     expect(skipBody.skipped.some((s) => s.includes("已存在"))).toBe(true);
 
-    // 2) 带 overwrite：更新 name/type，备注与测活历史保留
+    // 2) 带 overwrite：更新 name/type，备注与检测历史保留
     const upRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -346,7 +351,7 @@ describe("导入 upsert（已存在覆盖更新）", () => {
     expect(updated.name).toBe("新名");
     expect(updated.type).toBe(1);
     expect(updated.remark).toBe("手动备注");
-    // 标签与测活历史保留，健康状态沿用更新前的 ok
+    // 标签与检测历史保留，健康状态沿用更新前的 ok
     expect(updated.tags).toEqual(["常用"]);
     expect(updated.healthStatus).toBe("ok");
     const history = appDb.sqlite

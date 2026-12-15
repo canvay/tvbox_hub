@@ -7,8 +7,8 @@ const MAX_BATCH = 100;
 const API_MAX = 500;
 
 /**
- * 站点级批量测活（票 19）：按 {type, api} 探测，不依赖站点 id，
- * 解析出的站点在导入前即可测活。纯探测：不写 sites / health_checks 表。
+ * 站点级批量检测（票 19）：按 {type, api} 探测，不依赖站点 id，
+ * 解析出的站点在导入前即可检测。纯探测：不写 sites / health_checks 表。
  * fetchFn 可注入（测试用 stub 替代真实上游）。
  */
 export function registerSiteCheckRoutes(

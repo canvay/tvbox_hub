@@ -19,7 +19,7 @@ export const sites = sqliteTable("sites", {
   spiderType: text("spider_type"),
   /** js 爬虫源从规则脚本解析出的资源站地址（域名或 URL，null 表示未解析） */
   host: text("host"),
-  /** unknown | ok | failed（票 05 测活写入） */
+  /** unknown | ok | failed（票 05 检测写入） */
   healthStatus: text("health_status").notNull().default("unknown"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -33,7 +33,7 @@ export type SiteRow = typeof sites.$inferSelect;
 export type NewSiteRow = typeof sites.$inferInsert;
 
 /**
- * 测活记录表：每次探测一行，保留历史用于判断偶发抖动还是彻底失效。
+ * 检测记录表：每次探测一行，保留历史用于判断偶发抖动还是彻底失效。
  * 站点删除时级联清理（保留数据的意义随站点消失）。
  */
 export const healthChecks = sqliteTable("health_checks", {
@@ -179,19 +179,21 @@ export type NewSpiderJarRow = typeof spiderJars.$inferInsert;
 
 /**
  * 外部配置源（票 19）：保存的 TVBox 配置地址收藏夹，仅作导入源管理，
- * 不参与方案输出。最近测活三字段只记录最新一次（地址级）：
- * 成功记解析出的站点数，失败记原因摘要；站点级结果不落库。
+ * 不参与方案输出。最近检测只记录最新一次（地址级）：
+ * 成功记解析出的站点数，失败记原因摘要，耗时记抓取到解析完成的毫秒数；站点级结果不落库。
  */
 export const externalConfigs = sqliteTable("external_configs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   url: text("url").notNull(),
   remark: text("remark"),
-  /** unknown | ok | fail（地址级测活：地址可达且能解析出站点） */
+  /** unknown | ok | fail（地址级检测：地址可达且能解析出站点） */
   lastCheckStatus: text("last_check_status").notNull().default("unknown"),
   lastCheckSiteCount: integer("last_check_site_count"),
   lastCheckReason: text("last_check_reason"),
   lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
+  /** 最近一次检测的响应耗时（毫秒，抓取到解析完成；失败路径也记） */
+  lastCheckLatencyMs: integer("last_check_latency_ms"),
   /** 最近一次拉取的配置原文（JSON 文本；null = 从未拉取） */
   lastConfigJson: text("last_config_json"),
   /** 最近一次拉取的来源（直连 / 镜像名） */

@@ -3,10 +3,10 @@ import { E2E_ADMIN } from "../playwright.config";
 
 /**
  * 配置管理旅程（票 20）：
- * 站点页无导入入口 → 站点管理建站并打标签 → 外部源新增/测活 → 解析导入
- * （含重复站点覆盖更新、批量测活）→ 断言覆盖更新保标签与备注 → 从地址解析 + 保存外部源
+ * 站点页无导入入口 → 站点管理建站并打标签 → 外部源新增/检测 → 解析导入
+ * （含重复站点覆盖更新、批量检测）→ 断言覆盖更新保标签与备注 → 从地址解析 + 保存外部源
  */
-test("配置管理旅程：外部源测活、解析导入、覆盖更新保标签", async ({ page }) => {
+test("配置管理旅程：外部源检测、解析导入、覆盖更新保标签", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -46,9 +46,9 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   const sourceRow = page.getByRole("row", { name: /e2e外部源/ });
   await expect(sourceRow).toBeVisible();
 
-  // 地址级测活：成功写回站点数
-  await sourceRow.getByRole("button", { name: /测活/ }).click();
-  await expect(sourceRow.getByText(/解析出 2 个站点/)).toBeVisible();
+  // 地址级检测：成功写回站点数与响应耗时
+  await sourceRow.getByRole("button", { name: /检测/ }).click();
+  await expect(sourceRow.getByText(/2 个站点 · \d+ms/)).toBeVisible();
 
   // 查看 JSON：初始无快照 → 拉取（需确认）→ JSON 树中可见站点名
   await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
@@ -101,12 +101,12 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await expect(checkA).not.toBeChecked();
   const checkB = page.getByRole("checkbox", { name: "选择 e2e导入站乙" });
   await expect(checkB).not.toBeChecked();
-  // 筛选与操作按钮在各区块内：站点区块含「全选/反选」与「站点测活」
+  // 筛选与操作按钮在各区块内：站点区块含「全选/反选」与「站点检测」
   const siteSection = page
     .locator("section")
     .filter({ has: page.getByRole("button", { name: /站点（2）/ }) });
   await expect(siteSection.getByRole("button", { name: "全选" })).toBeVisible();
-  await expect(siteSection.getByRole("button", { name: "站点测活" })).toBeVisible();
+  await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeVisible();
   // 资源站 Host 列：从站点配置里解析出的资源站域名
   await expect(siteSection.getByRole("columnheader", { name: "资源站 Host" })).toBeVisible();
   await expect(siteSection.getByText("localhost:3198").first()).toBeVisible();
@@ -119,16 +119,16 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await expect(page.getByText(/e2e非法条目：type 必须是/)).toBeVisible();
   await skippedToggle.click();
 
-  // 站点类型树形多选筛选：选 4 时无匹配行，站点测活也禁用；切到 1 后恢复
+  // 站点类型树形多选筛选：选 4 时无匹配行，站点检测也禁用；切到 1 后恢复
   const typeFilter = siteSection.getByRole("button", { name: "类型筛选", exact: true });
   await typeFilter.click();
   await page.getByRole("checkbox", { name: "全选类型：4 · JSON 扩展" }).click();
   await expect(page.getByText("e2e导入站甲")).toBeHidden();
-  await expect(siteSection.getByRole("button", { name: "站点测活" })).toBeDisabled();
+  await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeDisabled();
   await page.getByRole("checkbox", { name: "全选类型：4 · JSON 扩展" }).click();
   await page.getByRole("checkbox", { name: "全选类型：1 · CMS JSON" }).click();
   await expect(page.getByText("e2e导入站甲")).toBeVisible();
-  await expect(siteSection.getByRole("button", { name: "站点测活" })).toBeEnabled();
+  await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeEnabled();
   await typeFilter.click();
 
   // 票 23：区块可折叠——折叠站点后条目隐藏，再展开恢复
@@ -163,8 +163,8 @@ test("配置管理旅程：外部源测活、解析导入、覆盖更新保标�
   await expect(checkParse).toBeChecked();
   await expect(checkSpider).toBeChecked();
 
-  // 站点级批量测活：两条都是 stub maccms 上游 → 可用
-  await siteSection.getByRole("button", { name: "站点测活" }).click();
+  // 站点级批量检测：两条都是 stub maccms 上游 → 可用
+  await siteSection.getByRole("button", { name: "站点检测" }).click();
   await expect(page.getByText(/可用 \d+ms/).first()).toBeVisible();
 
   // 甲（已存在）= 覆盖更新，连同乙 + 直播 + 解析器 + spider 一起导入；成功后留在解析页并刷新结果

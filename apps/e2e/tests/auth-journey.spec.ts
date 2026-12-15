@@ -28,7 +28,7 @@ test("登录成功：进入概览并看到服务端状态正常", async ({ page 
   await expect(main.getByText("方案", { exact: true })).toBeVisible();
   await expect(main.getByText("版本", { exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: /刷\s*新/ })).toBeVisible();
-  // 新库空态：站点健康计数为 0、从未测活
+  // 新库空态：站点健康计数为 0、从未检测
   await expect(main.getByText("从未测过")).toBeVisible();
 });
 

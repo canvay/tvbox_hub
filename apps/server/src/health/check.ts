@@ -7,7 +7,7 @@ export interface HealthCheckResult {
   latencyMs: number;
   /** 失败/跳过原因 */
   reason?: string;
-  /** js 爬虫源测活时解析出的资源站地址（供调用方落库） */
+  /** js 爬虫源检测时解析出的资源站地址（供调用方落库） */
   host?: string | null;
 }
 
@@ -39,8 +39,8 @@ function hostUrl(host: string): string {
  * 按站点类型探测上游可用性：
  * - type 0 (XML)：2xx 且响应含 XML 标签
  * - type 1 (CMS JSON)：2xx 且 JSON 符合 maccms 结构
- * - type 3 (js / python 脚本爬虫)：抓规则脚本取资源站 host，再探测资源站可达且有内容；
- *   jar / 其他爬虫跳过
+ * - type 3 (js / python 脚本爬虫)：抓规则脚本取资源站 host，再探测资源站是否可达
+ *   （仅要求 host 可访问，不校验响应状态码与响应内容）；jar / 其他爬虫跳过
  * - type 4 (JSON 扩展)：2xx 且响应可解析为 JSON
  * 超时 8 秒；失败只返回结果，不抛异常。
  */
@@ -59,7 +59,7 @@ export async function performCheck(
       return {
         ok: false,
         latencyMs: 0,
-        reason: "爬虫源接口无法直接探测，暂不支持该类型测活",
+        reason: "爬虫源接口无法直接探测，暂不支持该类型检测",
         host: null,
       };
     }
@@ -88,17 +88,16 @@ export async function performCheck(
     }
 
     try {
-      const res = await fetchFn(hostUrl(host), {
+      // 资源站 host 能建立请求（fetch 未抛错）即视为可达；不要求 2xx，也不校验响应内容。
+      // 超时 / 网络错误仍由下方 catch 判定为失败并给出原因。
+      await fetchFn(hostUrl(host), {
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { "User-Agent": MOBILE_UA },
         redirect: "follow",
       });
-      const text = await res.text().catch(() => "");
-      const ok = res.ok && text.trim().length > 0;
       return {
-        ok,
+        ok: true,
         latencyMs: elapsed(),
-        ...(ok ? {} : { reason: !res.ok ? `资源站 HTTP ${res.status}` : "资源站响应为空" }),
         host,
       };
     } catch (err) {

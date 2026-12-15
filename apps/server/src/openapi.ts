@@ -41,14 +41,14 @@ export const openapiSpec: OpenApiDocument = {
   tags: [
     { name: "认证", description: "登录、会话查询与退出（基于 Cookie 会话）。" },
     { name: "系统", description: "服务健康检查。" },
-    { name: "站点", description: "影视源站点的增删改查、文本标签、测活与配置导入。" },
+    { name: "站点", description: "影视源站点的增删改查、文本标签、检测与配置导入。" },
     { name: "直播源", description: "直播分组、频道与 TXT 导入导出。" },
     { name: "解析器", description: "TVBox 解析器池的维护。" },
     { name: "配置方案", description: "多套配置方案、成员集合与设置项搭配。" },
     { name: "设置项池", description: "flags、壁纸、spider jar 三类共享设置项池。" },
     { name: "配置版本", description: "默认方案配置快照的生成、查看与回滚。" },
-    { name: "外部配置源", description: "外部 TVBox 配置地址收藏与地址级测活。" },
-    { name: "站点测活", description: "不依赖站点 id 的批量探测。" },
+    { name: "外部配置源", description: "外部 TVBox 配置地址收藏与地址级检测。" },
+    { name: "站点检测", description: "不依赖站点 id 的批量探测。" },
     { name: "配置输出", description: "TVBox 客户端直接消费的公开配置输出。" },
   ],
   security: [{ cookieAuth: [] }],
@@ -143,7 +143,7 @@ export const openapiSpec: OpenApiDocument = {
           host: { type: ["string", "null"], maxLength: 500, description: "js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型" },
           healthStatus: { type: "string", enum: [...HEALTH_STATUSES], description: "健康状态：unknown / ok / failed" },
           lastCheck: {
-            description: "最近一次测活结果；从未测过为 null",
+            description: "最近一次检测结果；从未测过为 null",
             oneOf: [{ $ref: "#/components/schemas/LastCheckInfo" }, { type: "null" }],
           },
           createdAt: { type: "string", format: "date-time" },
@@ -376,6 +376,7 @@ export const openapiSpec: OpenApiDocument = {
           "lastCheckSiteCount",
           "lastCheckReason",
           "lastCheckedAt",
+          "lastCheckLatencyMs",
           "hasConfigJson",
           "lastFetchVia",
           "lastFetchedAt",
@@ -390,7 +391,7 @@ export const openapiSpec: OpenApiDocument = {
           lastCheckStatus: {
             type: "string",
             enum: [...EXTERNAL_CHECK_STATUSES],
-            description: "最近一次地址级测活状态：unknown / ok / fail",
+            description: "最近一次地址级检测状态：unknown / ok / fail",
           },
           lastCheckSiteCount: {
             type: ["integer", "null"],
@@ -398,7 +399,8 @@ export const openapiSpec: OpenApiDocument = {
             description: "成功时解析出的站点数；失败或未测为 null",
           },
           lastCheckReason: { type: ["string", "null"], description: "失败原因摘要（截断至 200 字）" },
-          lastCheckedAt: { type: ["string", "null"], format: "date-time", description: "最近一次测活时间；从未测活为 null" },
+          lastCheckedAt: { type: ["string", "null"], format: "date-time", description: "最近一次检测时间；从未检测为 null" },
+          lastCheckLatencyMs: { type: ["integer", "null"], minimum: 0, description: "最近一次检测的响应耗时（毫秒，从发起抓取到解析完成；失败路径也记）；从未检测为 null" },
           hasConfigJson: { type: "boolean", description: "是否已有拉取的配置原文快照" },
           lastFetchVia: { type: ["string", "null"], description: "最近一次拉取来源（直连 / 镜像名）" },
           lastFetchedAt: { type: ["string", "null"], format: "date-time", description: "最近一次拉取时间；从未拉取为 null" },
@@ -833,14 +835,15 @@ export const openapiSpec: OpenApiDocument = {
       },
       ExternalConfigCheckResult: {
         type: "object",
-        required: ["ok", "siteCount", "reason"],
+        required: ["ok", "siteCount", "reason", "latencyMs"],
         properties: {
           ok: { type: "boolean", description: "地址是否可达且可解析" },
           siteCount: { type: ["integer", "null"], minimum: 0, description: "成功时解析出的站点数" },
           reason: { type: ["string", "null"], description: "失败原因摘要" },
+          latencyMs: { type: "integer", minimum: 0, description: "本次检测的响应耗时（毫秒，从发起抓取到解析完成；失败路径也记）" },
           via: { type: "string", description: "成功时的抓取来源标签（直连或镜像名）" },
         },
-        example: { ok: true, siteCount: 12, reason: null, via: "直连" },
+        example: { ok: true, siteCount: 12, reason: null, latencyMs: 183, via: "直连" },
       },
       ExternalConfigRaw: {
         type: "object",
@@ -1013,7 +1016,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "listSites",
         summary: "站点列表",
-        description: "按筛选条件与排序返回站点，并附带每个站点最近一次测活结果（lastCheck，无记录为 null）。",
+        description: "按筛选条件与排序返回站点，并附带每个站点最近一次检测结果（lastCheck，无记录为 null）。",
         parameters: [
           { name: "search", in: "query", required: false, schema: { type: "string" }, description: "按站点名称模糊搜索" },
           {
@@ -1139,7 +1142,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "deleteSite",
         summary: "删除站点",
-        description: "删除站点（其测活记录随外键级联清理）。",
+        description: "删除站点（其检测记录随外键级联清理）。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
         ],
@@ -1155,8 +1158,8 @@ export const openapiSpec: OpenApiDocument = {
       post: {
         tags: ["站点"],
         operationId: "checkSite",
-        summary: "单站点测活",
-        description: "立即探测指定站点，写入测活记录并更新健康状态。js/python 脚本爬虫会抓取规则脚本解析资源站后探测；jar/其他爬虫跳过并返回原因。",
+        summary: "单站点检测",
+        description: "立即探测指定站点，写入检测记录并更新健康状态。js/python 脚本爬虫会抓取规则脚本解析资源站后探测；jar/其他爬虫跳过并返回原因。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
         ],
@@ -1168,43 +1171,12 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
-    "/api/sites/{id}/spider-test": {
-      post: {
-        tags: ["站点"],
-        operationId: "spiderTestSite",
-        summary: "JS 爬虫源生命周期精测",
-        description: "在 Node vm 沙箱中加载 drpy 规则，执行 init / home / search 或 full，返回每步结果、耗时与日志。仅 spiderType=js 的站点可用；沙箱不是安全边界，只测试管理员自己配置的规则。",
-        parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
-        ],
-        requestBody: {
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                properties: {
-                  action: { type: "string", enum: ["init", "home", "search", "full"], default: "init" },
-                  keyword: { type: "string", description: "search 动作使用的关键词" },
-                },
-              },
-            },
-          },
-        },
-        responses: {
-          "200": { description: "精测完成，返回 ok 与分步结果 steps" },
-          "400": { description: "参数非法或非 JS 爬虫源", content: { "application/json": { schema: errorResponse } } },
-          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
-          "502": { description: "规则脚本抓取失败", content: { "application/json": { schema: errorResponse } } },
-        },
-      },
-    },
     "/api/sites/batch/check": {
       post: {
         tags: ["站点"],
         operationId: "batchCheckSites",
-        summary: "批量测活指定站点",
-        description: "只对 ids 指定的站点并行探测并写入测活记录，单次最多 100 条；不存在的 id 计入 missing。",
+        summary: "批量检测指定站点",
+        description: "只对 ids 指定的站点并行探测并写入检测记录，单次最多 100 条；不存在的 id 计入 missing。",
         requestBody: {
           required: true,
           content: {
@@ -1231,7 +1203,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "batchDeleteSites",
         summary: "批量删除站点",
-        description: "按 ids 批量删除站点，级联清理测活记录与方案成员，单次最多 100 条；不存在的 id 计入 missing。",
+        description: "按 ids 批量删除站点，级联清理检测记录与方案成员，单次最多 100 条；不存在的 id 计入 missing。",
         requestBody: {
           required: true,
           content: {
@@ -1257,14 +1229,14 @@ export const openapiSpec: OpenApiDocument = {
       get: {
         tags: ["站点"],
         operationId: "listSiteHealthRecords",
-        summary: "站点测活历史",
-        description: "按探测时间倒序返回指定站点最近 50 条测活记录。",
+        summary: "站点检测历史",
+        description: "按探测时间倒序返回指定站点最近 50 条检测记录。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
         ],
         responses: {
           "200": {
-            description: "测活记录列表",
+            description: "检测记录列表",
             content: {
               "application/json": {
                 schema: {
@@ -1316,7 +1288,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "importSiteEntries",
         summary: "执行配置导入",
         description:
-          "按选中条目创建站点/直播频道/解析器/spider jar。站点地址已存在时需显式 overwrite 才覆盖更新；直播按组名复用分组；spider jar 按地址匹配池（overwrite 覆盖更新名称）；导入的站点会自动测活（type 3 保持 unknown）。返回各类导入统计与被跳过的条目。",
+          "按选中条目创建站点/直播频道/解析器/spider jar。站点地址已存在时需显式 overwrite 才覆盖更新；直播按组名复用分组；spider jar 按地址匹配池（overwrite 覆盖更新名称）；导入的站点会自动检测（type 3 保持 unknown）。返回各类导入统计与被跳过的条目。",
         requestBody: {
           required: true,
           content: {
@@ -2108,7 +2080,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["外部配置源"],
         operationId: "listExternalConfigs",
         summary: "外部配置源列表",
-        description: "按 id 升序返回全部收藏的 TVBox 配置地址及最近一次地址级测活结果。",
+        description: "按 id 升序返回全部收藏的 TVBox 配置地址及最近一次地址级检测结果。",
         responses: {
           "200": {
             description: "外部配置源列表",
@@ -2233,15 +2205,15 @@ export const openapiSpec: OpenApiDocument = {
       post: {
         tags: ["外部配置源"],
         operationId: "checkExternalConfig",
-        summary: "外部源地址级测活",
+        summary: "外部源地址级检测",
         description:
-          "抓取该地址并尝试解析为 TVBox 配置，把最新结果写回记录（成功记站点数，失败记原因摘要）。仅地址级，站点级结果不落库。",
+          "抓取该地址并尝试解析为 TVBox 配置，把最新结果写回记录（成功记站点数，失败记原因摘要，耗时记毫秒数）。响应 latencyMs 为本次请求到收到响应的间隔毫秒数。仅地址级，站点级结果不落库。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
         ],
         responses: {
           "200": {
-            description: "测活完成",
+            description: "检测完成",
             content: {
               "application/json": { schema: { $ref: "#/components/schemas/ExternalConfigCheckResult" } },
             },
@@ -2253,14 +2225,14 @@ export const openapiSpec: OpenApiDocument = {
       },
     },
 
-    /* ============================== 站点测活 ============================== */
+    /* ============================== 站点检测 ============================== */
     "/api/site-checks/batch": {
       post: {
-        tags: ["站点测活"],
+        tags: ["站点检测"],
         operationId: "batchCheckSites",
         summary: "批量探测站点",
         description:
-          "按 {type, api} 探测，不依赖站点 id，导入前即可测活；纯探测，不写 sites / health_checks 表。单次最多 100 条，结果顺序与请求一致。",
+          "按 {type, api} 探测，不依赖站点 id，导入前即可检测；纯探测，不写 sites / health_checks 表。单次最多 100 条，结果顺序与请求一致。",
         requestBody: {
           required: true,
           content: {

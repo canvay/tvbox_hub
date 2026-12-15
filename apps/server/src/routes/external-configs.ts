@@ -21,6 +21,7 @@ function toDto(row: ExternalConfigRow) {
     lastCheckSiteCount: row.lastCheckSiteCount,
     lastCheckReason: row.lastCheckReason,
     lastCheckedAt: row.lastCheckedAt ? row.lastCheckedAt.toISOString() : null,
+    lastCheckLatencyMs: row.lastCheckLatencyMs,
     // 列表不返回 JSON 原文（可能很大），仅给是否已有快照的标记，原文用 /raw 读取
     hasConfigJson: row.lastConfigJson !== null,
     lastConfigJson: null,
@@ -193,7 +194,7 @@ export function registerExternalConfigRoutes(
     }
   });
 
-  // 地址级测活：抓取地址并尝试解析，把最新结果写回记录（仅地址级，站点级不落库）
+  // 地址级检测：抓取地址并尝试解析，把最新结果写回记录（仅地址级，站点级不落库）
   router.post("/:id/check", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
@@ -202,6 +203,8 @@ export function registerExternalConfigRoutes(
     const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
     if (!record) return c.json({ error: "外部源不存在" }, 404);
 
+    // 响应耗时 = 从发起抓取到解析完成的毫秒数（失败路径同样计时）
+    const startedAt = Date.now();
     let ok: boolean;
     let siteCount: number | null = null;
     let reason: string | null = null;
@@ -214,18 +217,19 @@ export function registerExternalConfigRoutes(
       siteCount = parsed.sites.length;
       via = fetched.via;
     } catch (err) {
-      // 抓取失败（网络/HTTP）与解析失败（结构不合法）都算地址级测活失败
+      // 抓取失败（网络/HTTP）与解析失败（结构不合法）都算地址级检测失败
       ok = false;
       reason = String((err as Error).message ?? err).slice(0, 200);
     }
+    const latencyMs = Date.now() - startedAt;
 
     const now = new Date();
     await db
       .update(externalConfigs)
-      .set({ lastCheckStatus: ok ? "ok" : "fail", lastCheckSiteCount: siteCount, lastCheckReason: reason, lastCheckedAt: now, updatedAt: now })
+      .set({ lastCheckStatus: ok ? "ok" : "fail", lastCheckSiteCount: siteCount, lastCheckReason: reason, lastCheckedAt: now, lastCheckLatencyMs: latencyMs, updatedAt: now })
       .where(eq(externalConfigs.id, id));
 
-    return c.json({ ok, siteCount, reason, ...(via ? { via } : {}) });
+    return c.json({ ok, siteCount, reason, latencyMs, ...(via ? { via } : {}) });
   });
 
   app.route("/api/external-configs", router);

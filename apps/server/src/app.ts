@@ -35,7 +35,7 @@ export interface CreateAppOptions {
   auth?: AuthConfig;
   /** 提供时挂载业务路由（站点管理等）；缺省时仅有 ping 与鉴权端点 */
   db?: AppDatabase;
-  /** 注入 fetch（测活上游请求；测试用 stub 替代） */
+  /** 注入 fetch（检测上游请求；测试用 stub 替代） */
   fetchFn?: typeof fetch;
   /** 后台构建产物目录（生产/单镜像部署时托管；未提供或不存在则不挂静态路由） */
   staticDir?: string;

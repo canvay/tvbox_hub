@@ -155,7 +155,7 @@ function ImportView({
   const [selectedLives, setSelectedLives] = useState<Set<number>>(new Set());
   const [selectedParses, setSelectedParses] = useState<Set<number>>(new Set());
   const [selectedSpiders, setSelectedSpiders] = useState<Set<number>>(new Set());
-  /** 站点级测活结果：下标 → 结果（临时展示，不落库） */
+  /** 站点级检测结果：下标 → 结果（临时展示，不落库） */
   const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
   const [checkingAll, setCheckingAll] = useState(false);
   const [checkingOne, setCheckingOne] = useState<number | null>(null);
@@ -287,7 +287,7 @@ function ImportView({
     (previewSpiders?.length ?? 0);
   const hasAnyEntries = preview !== null && totalEntries > 0;
 
-  /** 站点级批量测活：给定的预览下标集合（不落库，仅对话框内展示） */
+  /** 站点级批量检测：给定的预览下标集合（不落库，仅对话框内展示） */
   async function runChecks(indexes: number[], single?: number) {
     if (!preview || indexes.length === 0) return;
     if (single !== undefined) setCheckingOne(single);
@@ -310,7 +310,7 @@ function ImportView({
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "测活失败");
+        toast.error(body.error ?? "检测失败");
         return;
       }
       setChecks((prev) => {
@@ -322,7 +322,7 @@ function ImportView({
       });
       if (single === undefined) {
         const okCount = (body.results ?? []).filter((r) => r.ok).length;
-        toast.success(`测活完成：${okCount}/${body.results?.length ?? 0} 可用`);
+        toast.success(`检测完成：${okCount}/${body.results?.length ?? 0} 可用`);
       }
     } finally {
       if (single !== undefined) setCheckingOne(null);
@@ -689,7 +689,7 @@ function ImportView({
                             onClick={() => void runChecks(visibleIndexes)}
                           >
                             <Zap />
-                            站点测活
+                            站点检测
                           </Button>
                         )}
                       </div>
@@ -793,7 +793,7 @@ function ImportView({
                                     disabled={checkingOne === index}
                                     onClick={() => void runChecks([index], index)}
                                   >
-                                    测活
+                                    检测
                                   </Button>
                                 </TableCell>
                               </TableRow>
@@ -1270,7 +1270,7 @@ export default function ExternalConfigs() {
     }
   }
 
-  /** 地址级测活：写回记录并刷新行 */
+  /** 地址级检测：写回记录并刷新行 */
   async function handleCheck(rec: ExternalConfig) {
     setCheckingId(rec.id);
     try {
@@ -1282,7 +1282,7 @@ export default function ExternalConfigs() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "测活失败");
+        toast.error(body.error ?? "检测失败");
         return;
       }
       if (body.ok) {
@@ -1300,25 +1300,13 @@ export default function ExternalConfigs() {
     if (rec.lastCheckStatus === "unknown") {
       return <span className="text-xs text-subtle">未测</span>;
     }
-    const time = rec.lastCheckedAt
-      ? new Date(rec.lastCheckedAt).toLocaleString("zh-CN", { dateStyle: "short", timeStyle: "short" })
-      : "";
-    if (rec.lastCheckStatus === "ok") {
-      return (
-        <div className="flex flex-col gap-0.5">
-          <Badge variant="ok" className="w-fit">可达</Badge>
-          <span className="text-xs text-muted-foreground">
-            解析出 {rec.lastCheckSiteCount ?? 0} 个站点 · {time}
-          </span>
-        </div>
-      );
-    }
+    const ok = rec.lastCheckStatus === "ok";
+    const count = rec.lastCheckSiteCount == null ? "-" : `${rec.lastCheckSiteCount} 个站点`;
+    const latency = rec.lastCheckLatencyMs == null ? "" : ` · ${rec.lastCheckLatencyMs}ms`;
     return (
-      <div className="flex flex-col gap-0.5">
-        <Badge variant="danger" className="w-fit">失败</Badge>
-        <span className="max-w-56 truncate text-xs text-muted-foreground" title={rec.lastCheckReason ?? ""}>
-          {rec.lastCheckReason ?? ""} · {time}
-        </span>
+      <div className="flex items-center gap-2">
+        <Badge variant={ok ? "ok" : "danger"} className="w-fit">{ok ? "可达" : "失败"}</Badge>
+        <span className="text-xs text-muted-foreground whitespace-nowrap">{count}{latency}</span>
       </div>
     );
   }
@@ -1352,7 +1340,7 @@ export default function ExternalConfigs() {
       </CardHeader>
       <CardContent>
         <p className="mb-3 text-xs text-subtle">
-          外部源是保存起来的 TVBox 配置地址收藏夹：随时回来测活、解析、挑站点导入；不被配置方案引用。
+          外部源是保存起来的 TVBox 配置地址收藏夹：随时回来检测、解析、挑站点导入；不被配置方案引用。
         </p>
         {loading ? (
           <Spinner />
@@ -1367,7 +1355,7 @@ export default function ExternalConfigs() {
                 <TableHead>名称</TableHead>
                 <TableHead>配置地址</TableHead>
                 <TableHead>备注</TableHead>
-                <TableHead>最近测活</TableHead>
+                <TableHead>健康状况</TableHead>
                 <TableHead>操作</TableHead>
               </TableRow>
             </TableHeader>
@@ -1401,7 +1389,7 @@ export default function ExternalConfigs() {
                         onClick={() => void handleCheck(rec)}
                       >
                         <RefreshCw />
-                        测活
+                        检测
                       </Button>
                       <Button
                         variant="link"

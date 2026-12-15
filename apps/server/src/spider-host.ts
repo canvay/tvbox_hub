@@ -215,7 +215,7 @@ export function parseRuleMeta(text: string, scriptUrl = "", kind: ScriptKind = "
 
 /**
  * 取规则源码与元信息，带 10 分钟内存缓存。
- * 测活与解析预览共用，避免同一脚本重复下载。
+ * 检测与解析预览共用，避免同一脚本重复下载。
  */
 export async function loadRuleText(
   url: string,

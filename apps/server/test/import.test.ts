@@ -356,7 +356,7 @@ describe("导入端点", () => {
     expect(body.sites.map((s) => s.host)).toEqual(["res.example.com", null]);
   });
 
-  it("导入：创建站点并自动测活（type 3 保持未测）", async () => {
+  it("导入：创建站点并自动检测（type 3 保持未测）", async () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -461,7 +461,7 @@ describe("导入端点", () => {
     expect(body.skipped).toHaveLength(2);
   });
 
-  it("导入：测活失败时站点仍创建但标记 failed（不丢数据）", async () => {
+  it("导入：检测失败时站点仍创建但标记 failed（不丢数据）", async () => {
     const { req: req2 } = await makeApp(
       async () => new Response("err", { status: 503 }),
     );

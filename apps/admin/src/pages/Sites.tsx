@@ -62,22 +62,6 @@ interface HealthRecord {
   checkedAt: string;
 }
 
-/** 生命周期精测的单步结果 */
-interface SpiderStep {
-  action: string;
-  ok: boolean;
-  error: string | null;
-  host: string | null;
-  style: string;
-  mode?: string;
-  httpCode?: number | null;
-  url?: string | null;
-  result?: string | null;
-  hasData?: boolean;
-  ms: number;
-  logs: string[];
-}
-
 const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
   unknown: { label: "未测", variant: "default" },
   ok: { label: "可用", variant: "ok" },
@@ -155,11 +139,6 @@ export default function Sites() {
   const [recordsFor, setRecordsFor] = useState<Site | null>(null);
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
-  /* JS 爬虫生命周期精测 */
-  const [spiderFor, setSpiderFor] = useState<Site | null>(null);
-  const [spiderSteps, setSpiderSteps] = useState<SpiderStep[]>([]);
-  const [spiderRunning, setSpiderRunning] = useState(false);
-  const [spiderKeyword, setSpiderKeyword] = useState("测试");
 
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
@@ -332,7 +311,7 @@ export default function Sites() {
     void loadTags();
   }
 
-  /** 单站测活：完成后刷新列表并提示结果 */
+  /** 单站检测：完成后刷新列表并提示结果 */
   async function handleCheck(site: Site) {
     setCheckingId(site.id);
     try {
@@ -344,7 +323,7 @@ export default function Sites() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "测活失败");
+        toast.error(body.error ?? "检测失败");
         return;
       }
       if (body.ok) {
@@ -356,37 +335,6 @@ export default function Sites() {
     } finally {
       setCheckingId(null);
     }
-  }
-
-  /** JS 爬虫生命周期精测：分步调用 init / home / search / full */
-  async function runSpiderTest(site: Site, action: "init" | "home" | "search" | "full") {
-    setSpiderRunning(true);
-    try {
-      const res = await fetch(`/api/sites/${site.id}/spider-test`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, keyword: spiderKeyword }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        steps?: SpiderStep[];
-        error?: string;
-      };
-      if (!res.ok) {
-        toast.error(body.error ?? "精测失败");
-        return;
-      }
-      setSpiderSteps(body.steps ?? []);
-    } finally {
-      setSpiderRunning(false);
-    }
-  }
-
-  function openSpiderTest(site: Site) {
-    setSpiderFor(site);
-    setSpiderSteps([]);
-    setSpiderKeyword("测试");
-    void runSpiderTest(site, "init");
   }
 
   /* ---------------- 批量操作 ---------------- */
@@ -414,7 +362,7 @@ export default function Sites() {
     });
   }
 
-  /** 批量测活：只对勾选的站点探测并刷新列表 */
+  /** 批量检测：只对勾选的站点探测并刷新列表 */
   async function handleBatchCheck() {
     if (selectedIds.size === 0) return;
     setBatchBusy(true);
@@ -431,13 +379,13 @@ export default function Sites() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "批量测活失败");
+        toast.error(body.error ?? "批量检测失败");
         return;
       }
       const okCount = (body.results ?? []).filter((r) => r.ok).length;
       const failedCount = (body.results ?? []).length - okCount;
       toast.success(
-        `批量测活：${okCount}/${body.checked ?? 0} 可用` +
+        `批量检测：${okCount}/${body.checked ?? 0} 可用` +
           (failedCount ? `，${failedCount} 个失效` : "") +
           (body.missing ? `，${body.missing} 个不存在` : ""),
       );
@@ -526,7 +474,7 @@ export default function Sites() {
                 onClick={() => void handleBatchCheck()}
               >
                 <Zap />
-                批量测活
+                批量检测
               </Button>
               <Button
                 variant="destructive"
@@ -661,7 +609,7 @@ export default function Sites() {
                         type="button"
                         className="flex cursor-pointer items-center gap-1.5 rounded-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         onClick={() => void openRecords(site)}
-                        title="查看测活记录"
+                        title="查看检测记录"
                       >
                         <Badge variant={health.variant}>{health.label}</Badge>
                         {site.lastCheck && (
@@ -679,13 +627,8 @@ export default function Sites() {
                     <TableCell>
                       <div className="flex gap-0.5">
                         <Button variant="link" size="sm" disabled={checkingId === site.id} onClick={() => void handleCheck(site)}>
-                          测活
+                          检测
                         </Button>
-                        {site.type === 3 && site.spiderType === "js" && (
-                          <Button variant="link" size="sm" onClick={() => openSpiderTest(site)}>
-                            精测
-                          </Button>
-                        )}
                         <Button variant="link" size="sm" onClick={() => void openRecords(site)}>
                           记录
                         </Button>
@@ -874,7 +817,7 @@ export default function Sites() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除该站点？</AlertDialogTitle>
             <AlertDialogDescription>
-              删除后{deleteTarget ? `「${deleteTarget.name}」` : ""}的测活记录一并清除，且从所有方案成员中移除。
+              删除后{deleteTarget ? `「${deleteTarget.name}」` : ""}的检测记录一并清除，且从所有方案成员中移除。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -890,7 +833,7 @@ export default function Sites() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认批量删除？</AlertDialogTitle>
             <AlertDialogDescription>
-              将删除已选的 {selectedIds.size} 个站点，测活记录与方案成员关系一并清理，且从所有方案中移除。
+              将删除已选的 {selectedIds.size} 个站点，检测记录与方案成员关系一并清理，且从所有方案中移除。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -902,16 +845,16 @@ export default function Sites() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* 测活记录 */}
+      {/* 检测记录 */}
       <Dialog open={recordsFor !== null} onOpenChange={(open) => !open && setRecordsFor(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{recordsFor ? `测活记录：${recordsFor.name}` : "测活记录"}</DialogTitle>
+            <DialogTitle>{recordsFor ? `检测记录：${recordsFor.name}` : "检测记录"}</DialogTitle>
           </DialogHeader>
           {recordsLoading ? (
             <Spinner />
           ) : records.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">还没有测活记录</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">还没有检测记录</p>
           ) : (
             <div className="max-h-96 overflow-y-auto">
               <Table>
@@ -944,72 +887,6 @@ export default function Sites() {
               </Table>
             </div>
           )}
-        </DialogContent>
-      </Dialog>
-
-      {/* JS 爬虫生命周期精测 */}
-      <Dialog open={spiderFor !== null} onOpenChange={(open) => !open && setSpiderFor(null)}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>JS 爬虫精测：{spiderFor?.name}</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              aria-label="搜索关键词"
-              className="w-40"
-              placeholder="搜索关键词"
-              value={spiderKeyword}
-              onChange={(e) => setSpiderKeyword(e.target.value)}
-            />
-            {(
-              [
-                ["init", "重新加载"],
-                ["home", "首页"],
-                ["search", "搜索"],
-                ["full", "全流程"],
-              ] as const
-            ).map(([action, label]) => (
-              <Button
-                key={action}
-                variant="secondary"
-                size="sm"
-                disabled={spiderRunning || spiderFor === null}
-                onClick={() => void runSpiderTest(spiderFor!, action)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-          {spiderRunning && <Spinner text="正在执行规则…" />}
-          <div className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto">
-            {spiderSteps.map((step, i) => (
-              <div key={`${step.action}-${i}`} className="rounded-base border border-border p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold">{step.action}</span>
-                  <Badge variant={step.ok ? "ok" : "danger"}>{step.ok ? "通过" : "失败"}</Badge>
-                  {step.hasData && <Badge variant="primary">有数据</Badge>}
-                  {step.mode && <Badge variant="outline">{step.mode}</Badge>}
-                  <span className="text-xs text-muted-foreground">{step.ms}ms</span>
-                  {step.host && (
-                    <ExternalLink href={`https://${step.host}`} className="text-xs text-subtle">
-                      {step.host}
-                    </ExternalLink>
-                  )}
-                </div>
-                {step.error && <p className="mt-2 text-xs text-danger">{step.error}</p>}
-                {step.result && (
-                  <pre className="mt-2 max-h-40 overflow-auto rounded-base bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
-                    {step.result}
-                  </pre>
-                )}
-                {step.logs.length > 0 && (
-                  <pre className="mt-2 max-h-32 overflow-auto rounded-base bg-muted p-2 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
-                    {step.logs.join("\n")}
-                  </pre>
-                )}
-              </div>
-            ))}
-          </div>
         </DialogContent>
       </Dialog>
 

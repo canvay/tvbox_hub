@@ -383,7 +383,7 @@ describe("爬虫类型分类（type=3）", () => {
 });
 
 describe("站点批量操作", () => {
-  it("批量测活：只探测指定 id 并写回健康状态，不存在的 id 计入 missing", async () => {
+  it("批量检测：只探测指定 id 并写回健康状态，不存在的 id 计入 missing", async () => {
     const okFetch: typeof fetch = async () =>
       new Response(JSON.stringify({ code: 1, list: [] }), { status: 200 });
     const { req: reqBatch, addSite: addBatch } = await makeApp(okFetch);
