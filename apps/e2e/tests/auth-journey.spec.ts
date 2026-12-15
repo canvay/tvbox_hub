@@ -33,7 +33,7 @@ test("登录成功：进入概览并看到服务端状态正常", async ({ page 
 
   await expect(page.getByText("服务端状态")).toBeVisible();
   await expect(page.getByText("正常", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 
   // 概览统计面板（票 22/24）：四组统计卡片与刷新入口
   // 限定 main 内——卡片名与侧栏导航同名（方案/版本），不限定会命中两个元素
@@ -70,9 +70,10 @@ test("退出登录：回到登录页，刷新后仍需登录", async ({ page }) 
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: LOGIN_BUTTON }).click();
-  await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 
-  await page.getByRole("button", { name: "退出登录" }).click();
+  await page.getByTestId("account-menu-trigger").click();
+  await page.getByTestId("menu-logout").click();
   await expect(page.getByText("请登录管理后台")).toBeVisible();
 
   await page.reload();
@@ -83,6 +84,26 @@ test("未登录守卫：直访首页落到登录页", async ({ page }) => {
   await gotoLoginPage(page);
 });
 
+test("账号菜单：点击左下角账号信息展开设置与退出登录，点外部收起", async ({ page }) => {
+  await gotoLoginPage(page);
+  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+  await page.getByRole("button", { name: LOGIN_BUTTON }).click();
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
+
+  const trigger = page.getByTestId("account-menu-trigger");
+  // 页头不再有退出登录按钮，入口全在账号菜单
+  await expect(page.getByRole("button", { name: "退出登录" })).toHaveCount(0);
+
+  await trigger.click();
+  await expect(page.getByTestId("menu-settings")).toBeVisible();
+  await expect(page.getByTestId("menu-logout")).toHaveText("退出登录");
+
+  // 点击菜单外部收起
+  await page.locator("main").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByTestId("menu-settings")).toHaveCount(0);
+});
+
 test("设置页改账密：旧会话失效，需用新账密重新登录", async ({ page }) => {
   const NEW_USER = "e2e新管理员";
   const NEW_PASS = "e2e-new-pass-2026";
@@ -91,10 +112,11 @@ test("设置页改账密：旧会话失效，需用新账密重新登录", async
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: LOGIN_BUTTON }).click();
-  await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 
-  // 进入设置页
-  await page.getByRole("link", { name: "设置" }).click();
+  // 进入设置页：左下角账号菜单 → 设置
+  await page.getByTestId("account-menu-trigger").click();
+  await page.getByTestId("menu-settings").click();
   await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
 
   try {
@@ -116,7 +138,7 @@ test("设置页改账密：旧会话失效，需用新账密重新登录", async
     await page.getByPlaceholder("用户名").fill(NEW_USER);
     await page.getByPlaceholder("密码").fill(NEW_PASS);
     await page.getByRole("button", { name: LOGIN_BUTTON }).click();
-    await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+    await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
   } finally {
     // 恢复夹具账密，避免影响后续用例（用新账密登录后在设置页改回）
     const relogin = await page.request.post("/api/auth/login", {

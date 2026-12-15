@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   LogOut,
   MonitorPlay,
@@ -28,7 +28,6 @@ import PoolPage from "./pages/PoolPage";
 import ExternalConfigs from "./pages/ExternalConfigs";
 import SettingsPage from "./pages/Settings";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 /** 后台导航（票 24）：数据流向两组——内容源（内容从哪来）与配置管理（配置怎么出） */
@@ -69,6 +68,28 @@ export default function App() {
     内容源: true,
     配置管理: true,
   });
+  /** 左下角账号菜单展开态 */
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  // 点击菜单外部或按 Esc 收起账号菜单
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    function onPointerDown(e: PointerEvent) {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setAccountMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   // 启动时探测登录态
   useEffect(() => {
@@ -203,28 +224,66 @@ export default function App() {
             接口文档
           </a>
 
-          {/* 设置：独立项，不归入两组 */}
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setPage("settings");
-            }}
-            className={cn(
-              "mt-3 flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-              page === "settings" && "bg-accent font-semibold text-accent-foreground",
-            )}
-          >
-            <Settings className="size-4 shrink-0" />
-            设置
-          </a>
         </nav>
         <div className="flex-1" />
-        <div className="flex items-center gap-2.5 border-t border-border px-2.5 pt-3 text-xs text-muted-foreground">
-          <div className="flex size-6 items-center justify-center rounded-full border border-border-strong bg-muted text-[11px] font-bold">
-            A
-          </div>
-          admin
+        {/* 左下角账号信息：点击弹出菜单（设置 / 退出登录） */}
+        <div className="relative" ref={accountMenuRef}>
+          <button
+            type="button"
+            aria-label="账号菜单"
+            aria-haspopup="menu"
+            aria-expanded={accountMenuOpen}
+            data-testid="account-menu-trigger"
+            onClick={() => setAccountMenuOpen((v) => !v)}
+            className={cn(
+              "flex w-full items-center gap-2.5 rounded-base border-t border-border px-2.5 pt-3 text-xs text-muted-foreground hover:bg-muted",
+              accountMenuOpen && "bg-muted",
+            )}
+          >
+            <div className="flex size-6 items-center justify-center rounded-full border border-border-strong bg-muted text-[11px] font-bold">
+              A
+            </div>
+            admin
+            <ChevronDown
+              className={cn("ml-auto size-3.5 shrink-0 transition-transform", accountMenuOpen && "rotate-180")}
+            />
+          </button>
+          {accountMenuOpen && (
+            <div
+              role="menu"
+              className="absolute bottom-full left-0 right-0 z-50 mb-1 flex flex-col gap-0.5 rounded-base border border-border bg-surface p-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-settings"
+                onClick={() => {
+                  setPage("settings");
+                  setAccountMenuOpen(false);
+                }}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-left text-sm hover:bg-muted",
+                  page === "settings" ? "font-semibold text-foreground" : "text-muted-foreground",
+                )}
+              >
+                <Settings className="size-4 shrink-0" />
+                设置
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="menu-logout"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  void handleLogout();
+                }}
+                className="flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-left text-sm text-muted-foreground hover:bg-muted"
+              >
+                <LogOut className="size-4 shrink-0" />
+                退出登录
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -232,10 +291,6 @@ export default function App() {
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-6 py-3">
           <h1 className="text-base font-bold tracking-tight">{active.label}</h1>
-          <Button variant="secondary" onClick={() => void handleLogout()}>
-            <LogOut />
-            退出登录
-          </Button>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           {page === "overview" && <Overview />}

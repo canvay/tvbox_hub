@@ -128,7 +128,7 @@ test("方案编辑站点区：扁平列表、筛选与分页", async ({ page }) 
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: /登\s*录/ }).click();
   // 等登录完成再发 API 请求：登录后 cookie 才写入，否则首个请求可能撞上竞态拿到 401
-  await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 
   const createdIds: number[] = [];
   for (let i = 1; i <= 21; i++) {
