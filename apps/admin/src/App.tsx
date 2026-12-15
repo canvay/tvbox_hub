@@ -92,9 +92,9 @@ export default function App() {
   const active = NAV_ITEMS.find((m) => m.key === page)!;
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-dvh overflow-hidden">
       {/* 固定窄侧栏（基调 A：白底 + 细分割线） */}
-      <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-surface px-2.5 py-3.5">
+      <aside className="flex h-full w-52 shrink-0 flex-col border-r border-border bg-surface px-2.5 py-3.5">
         <div className="flex items-center gap-2 px-2 pb-3.5">
           <div className="flex size-7 items-center justify-center rounded-base bg-primary font-bold text-primary-foreground" style={{ fontFamily: "Space Grotesk, system-ui, sans-serif", fontSize: 11 }}>
             TV
@@ -192,16 +192,16 @@ export default function App() {
         </div>
       </aside>
 
-      {/* 主区：页头 + 内容 */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-border bg-surface px-6 py-3">
+      {/* 主区：页头固定，仅内容区滚动 */}
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-6 py-3">
           <h1 className="text-base font-bold tracking-tight">{active.label}</h1>
           <Button variant="secondary" onClick={() => void handleLogout()}>
             <LogOut />
             退出登录
           </Button>
         </header>
-        <main className="flex-1 px-6 py-5">
+        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           {page === "overview" && <Overview />}
           {page === "sites" && <Sites />}
           {page === "lives" && <Lives />}

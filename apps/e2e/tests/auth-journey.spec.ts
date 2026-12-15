@@ -30,6 +30,14 @@ test("登录成功：进入概览并看到服务端状态正常", async ({ page 
   await expect(main.getByRole("button", { name: /刷\s*新/ })).toBeVisible();
   // 新库空态：站点健康计数为 0、从未检测
   await expect(main.getByText("从未测过")).toBeVisible();
+
+  // 布局：整页不滚动，只有内容区可滚动
+  const layout = await page.evaluate(() => ({
+    mainOverflow: getComputedStyle(document.querySelector("main")!).overflowY,
+    pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+  }));
+  expect(layout.mainOverflow).toBe("auto");
+  expect(layout.pageOverflow).toBeLessThanOrEqual(1);
 });
 
 test("登录失败：错误密码显示提示并留在登录页", async ({ page }) => {
