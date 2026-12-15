@@ -141,12 +141,11 @@ function PoolRow({
   );
 }
 
-interface EditDraft {
-  id: number;
-  value: string;
-  name: string;
-  url: string;
-}
+/** 新增 / 编辑弹窗状态：null 为关闭；两态共用同一组表单字段，编辑态额外带条目 id */
+type FormFields = { value: string; name: string; url: string };
+type FormState = FormFields & ({ mode: "add" } | { mode: "edit"; id: number });
+
+const EMPTY_FIELDS: FormFields = { value: "", name: "", url: "" };
 
 interface DeleteTarget {
   id: number;
@@ -164,13 +163,8 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
   const [items, setItems] = useState<PoolItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  /* 新增表单 */
-  const [flagValue, setFlagValue] = useState("");
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-
-  /* 编辑 / 删除 */
-  const [edit, setEdit] = useState<EditDraft | null>(null);
+  /* 新增 / 编辑弹窗、删除确认 */
+  const [form, setForm] = useState<FormState | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -195,65 +189,36 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
     toast.error(body.error ?? fallback);
   }
 
-  async function add(e: FormEvent) {
+  /** 弹窗提交：编辑态 PUT 到条目地址，新增态 POST 到池地址 */
+  async function submitForm(e: FormEvent) {
     e.preventDefault();
+    if (!form) return;
+    const value = form.value.trim();
+    const name = form.name.trim();
+    const url = form.url.trim();
     if (isFlags) {
-      const value = flagValue.trim();
       if (!value) return toast.error("flag 值不能为空");
-      if (/\s/.test(flagValue)) return toast.error("flag 值不能包含空白字符");
-      const res = await fetch("/api/settings-pools/flags", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ value }),
-      });
-      if (!res.ok) return handleError(res, "添加失败");
-      setFlagValue("");
-      toast.success(`已添加 flag：${value}`);
+      if (/\s/.test(form.value)) return toast.error("flag 值不能包含空白字符");
     } else {
-      if (!name.trim()) return toast.error(`${meta.kindLabel}名称不能为空`);
-      if (!url.trim()) return toast.error(`${meta.kindLabel}地址不能为空`);
-      if (!isHttpUrl(url.trim())) {
-        return toast.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
-      }
-      const res = await fetch(`/api/settings-pools/${meta.path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), url: url.trim() }),
-      });
-      if (!res.ok) return handleError(res, "添加失败");
-      setName("");
-      setUrl("");
-      toast.success(`已添加${meta.kindLabel}：${name.trim()}`);
-    }
-    await load();
-  }
-
-  async function submitEdit(e: FormEvent) {
-    e.preventDefault();
-    if (!edit) return;
-    if (isFlags) {
-      if (!edit.value.trim()) return toast.error("flag 值不能为空");
-      if (/\s/.test(edit.value)) return toast.error("flag 值不能包含空白字符");
-    } else {
-      if (!edit.name.trim()) return toast.error(`${meta.kindLabel}名称不能为空`);
-      if (!edit.url.trim()) return toast.error(`${meta.kindLabel}地址不能为空`);
-      if (!isHttpUrl(edit.url.trim())) {
+      if (!name) return toast.error(`${meta.kindLabel}名称不能为空`);
+      if (!url) return toast.error(`${meta.kindLabel}地址不能为空`);
+      if (!isHttpUrl(url)) {
         return toast.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
       }
     }
+    const isEdit = form.mode === "edit";
     setBusy(true);
     try {
-      const body = isFlags
-        ? { value: edit.value.trim() }
-        : { name: edit.name.trim(), url: edit.url.trim() };
-      const res = await fetch(`/api/settings-pools/${meta.path}/${edit.id}`, {
-        method: "PUT",
+      const res = await fetch(`/api/settings-pools/${meta.path}${isEdit ? `/${form.id}` : ""}`, {
+        method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(isFlags ? { value } : { name, url }),
       });
-      if (!res.ok) return handleError(res, "保存失败");
-      toast.success("已保存");
-      setEdit(null);
+      if (!res.ok) return handleError(res, isEdit ? "保存失败" : "添加失败");
+      toast.success(
+        isEdit ? "已保存" : isFlags ? `已添加 flag：${value}` : `已添加${meta.kindLabel}：${name}`,
+      );
+      setForm(null);
       await load();
     } finally {
       setBusy(false);
@@ -282,55 +247,18 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
     <>
       <Card className="max-w-3xl">
         <CardHeader>
-          <CardTitle>
-            {meta.title}（{items.length}）
-          </CardTitle>
-          <CardDescription>{meta.description}</CardDescription>
+          <div>
+            <CardTitle>
+              {meta.title}（{items.length}）
+            </CardTitle>
+            <CardDescription>{meta.description}</CardDescription>
+          </div>
+          <Button onClick={() => setForm({ mode: "add", ...EMPTY_FIELDS })}>
+            <Plus />
+            添加
+          </Button>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <form
-            onSubmit={(e) => void add(e)}
-            className={isFlags ? "flex gap-2" : "flex flex-col gap-2"}
-          >
-            {isFlags ? (
-              <Input
-                id="flag-new-value"
-                aria-label="新增 flag"
-                placeholder="新 flag 值，如 youku"
-                value={flagValue}
-                onChange={(e) => setFlagValue(e.target.value)}
-              />
-            ) : (
-              <>
-                <Input
-                  id="pool-new-name"
-                  aria-label={meta.nameLabel}
-                  placeholder={`${meta.kindLabel}名称，如 ${kind === "wallpapers" ? "客厅默认" : "社区 jar"}`}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-                <div className="flex gap-2">
-                  <Input
-                    id="pool-new-url"
-                    aria-label={meta.urlLabel}
-                    placeholder={`https://…/${kind === "wallpapers" ? "wallpaper.jpg" : "spider.jar"}`}
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                  />
-                  <Button type="submit" size="sm" className="shrink-0">
-                    <Plus />
-                    添加
-                  </Button>
-                </div>
-              </>
-            )}
-            {isFlags && (
-              <Button type="submit" size="sm" className="shrink-0">
-                <Plus />
-                添加
-              </Button>
-            )}
-          </form>
           {items.length === 0 ? (
             <p className="rounded-base border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
               {meta.emptyHint}
@@ -349,7 +277,8 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
                   }
                   editLabel={`${meta.kindLabel} ${"value" in item ? item.value : item.name}`}
                   onEdit={() =>
-                    setEdit({
+                    setForm({
+                      mode: "edit",
                       id: item.id,
                       value: "value" in item ? item.value : "",
                       name: "name" in item ? item.name : "",
@@ -370,50 +299,65 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
         </CardContent>
       </Card>
 
-      {/* 编辑弹窗 */}
-      <Dialog open={edit !== null} onOpenChange={(open) => !open && setEdit(null)}>
+      {/* 新增 / 编辑弹窗 */}
+      <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>编辑{meta.kindLabel}</DialogTitle>
+            <DialogTitle>{form?.mode === "edit" ? "编辑" : "新增"}{meta.kindLabel}</DialogTitle>
           </DialogHeader>
-          {edit && (
-            <form onSubmit={(e) => void submitEdit(e)} className="flex flex-col gap-4">
+          {form && (
+            <form onSubmit={(e) => void submitForm(e)} className="flex flex-col gap-4">
               {isFlags ? (
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="pool-edit-value">flag 值</Label>
+                  <Label htmlFor="pool-form-value">
+                    {form.mode === "add" ? "新增 flag" : "flag 值"}
+                  </Label>
                   <Input
-                    id="pool-edit-value"
-                    value={edit.value}
-                    onChange={(e) => setEdit({ ...edit, value: e.target.value })}
+                    id="pool-form-value"
+                    placeholder={form.mode === "add" ? "新 flag 值，如 youku" : undefined}
+                    value={form.value}
+                    onChange={(e) => setForm({ ...form, value: e.target.value })}
                   />
-                  <p className="text-xs text-subtle">改名后，引用该 flag 的方案输出会自动使用新值。</p>
+                  {form.mode === "edit" && (
+                    <p className="text-xs text-subtle">改名后，引用该 flag 的方案输出会自动使用新值。</p>
+                  )}
                 </div>
               ) : (
                 <>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="pool-edit-name">{meta.kindLabel}名称</Label>
+                    <Label htmlFor="pool-form-name">{meta.nameLabel}</Label>
                     <Input
-                      id="pool-edit-name"
-                      value={edit.name}
-                      onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+                      id="pool-form-name"
+                      placeholder={
+                        form.mode === "add"
+                          ? `${meta.kindLabel}名称，如 ${kind === "wallpapers" ? "客厅默认" : "社区 jar"}`
+                          : undefined
+                      }
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="pool-edit-url">{meta.kindLabel}地址</Label>
+                    <Label htmlFor="pool-form-url">{meta.urlLabel}</Label>
                     <Input
-                      id="pool-edit-url"
-                      value={edit.url}
-                      onChange={(e) => setEdit({ ...edit, url: e.target.value })}
+                      id="pool-form-url"
+                      placeholder={
+                        form.mode === "add"
+                          ? `https://…/${kind === "wallpapers" ? "wallpaper.jpg" : "spider.jar"}`
+                          : undefined
+                      }
+                      value={form.url}
+                      onChange={(e) => setForm({ ...form, url: e.target.value })}
                     />
                   </div>
                 </>
               )}
               <DialogFooter>
-                <Button type="button" variant="secondary" onClick={() => setEdit(null)}>
+                <Button type="button" variant="secondary" onClick={() => setForm(null)}>
                   取消
                 </Button>
                 <Button type="submit" disabled={busy}>
-                  保存
+                  确定
                 </Button>
               </DialogFooter>
             </form>

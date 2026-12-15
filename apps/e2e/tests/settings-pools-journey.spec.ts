@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 设置项池旅程：新增 flags/壁纸/spider → 方案编辑器可见 → 引用提示 → 删除后引用清空
+// 设置项池旅程：头部「添加」弹窗新增 flags/壁纸/spider → 方案编辑器可见 → 引用提示 → 删除后引用清空
 test("设置项池旅程：三池三页维护、方案编辑器可见、引用提示与清理", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
@@ -10,31 +10,36 @@ test("设置项池旅程：三池三页维护、方案编辑器可见、引用�
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  // Flags 页：新增 → 改名
+  // Flags 页：头部「添加」打开弹窗 → 填写 → 确定，列表出现新条目
   await page.getByRole("link", { name: "Flags" }).click();
-  await page.getByLabel("新增 flag").fill("e2e池flag");
   await page.getByRole("button", { name: "添加" }).click();
+  const addDialog = page.getByRole("dialog");
+  await expect(addDialog.getByText("新增 flag")).toBeVisible();
+  await addDialog.getByLabel("新增 flag").fill("e2e池flag");
+  await addDialog.getByRole("button", { name: "确定" }).click();
   const flagRow = page.locator("main").getByRole("listitem").filter({ hasText: "e2e池flag" });
   await expect(flagRow).toBeVisible();
 
   await flagRow.getByRole("button", { name: "编辑 flag e2e池flag" }).click();
   const editDialog = page.getByRole("dialog");
   await editDialog.getByLabel("flag 值").fill("e2e池flag2");
-  await editDialog.getByRole("button", { name: "保存" }).click();
+  await editDialog.getByRole("button", { name: "确定" }).click();
   await expect(page.getByText("e2e池flag2")).toBeVisible();
 
-  // 壁纸页：新增
+  // 壁纸页：弹窗新增
   await page.getByRole("link", { name: "壁纸" }).click();
-  await page.getByLabel("壁纸名称").fill("e2e池壁纸");
-  await page.getByLabel("壁纸地址").fill("https://img.example.com/e2e.jpg");
   await page.getByRole("button", { name: "添加" }).click();
+  await addDialog.getByLabel("壁纸名称").fill("e2e池壁纸");
+  await addDialog.getByLabel("壁纸地址").fill("https://img.example.com/e2e.jpg");
+  await addDialog.getByRole("button", { name: "确定" }).click();
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池壁纸" })).toBeVisible();
 
-  // Spider Jar 页：新增
+  // Spider Jar 页：弹窗新增
   await page.getByRole("link", { name: "Spider Jar" }).click();
-  await page.getByLabel("Spider 名称").fill("e2e池爬虫");
-  await page.getByLabel("Spider 地址").fill("https://jar.example.com/e2e.jar");
   await page.getByRole("button", { name: "添加" }).click();
+  await addDialog.getByLabel("Spider 名称").fill("e2e池爬虫");
+  await addDialog.getByLabel("Spider 地址").fill("https://jar.example.com/e2e.jar");
+  await addDialog.getByRole("button", { name: "确定" }).click();
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池爬虫" })).toBeVisible();
 
   // 方案编辑态能看到三池新条目（只读态不展示勾选项，先点编辑）
