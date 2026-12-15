@@ -136,6 +136,26 @@ describe("登录流程", () => {
   });
 });
 
+describe("登录页提示状态", () => {
+  it("公开端点无需登录可访问，默认口令时 usingDefaultPassword 为 true", async () => {
+    const { req } = makeApp();
+    const res = await req("/api/auth/status");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ usingDefaultPassword: true });
+    // 只回布尔值，不暴露用户名或哈希
+    expect(Object.keys(await (await req("/api/auth/status")).json())).toEqual([
+      "usingDefaultPassword",
+    ]);
+  });
+
+  it("配置了账密时 usingDefaultPassword 为 false", async () => {
+    const { req } = makeApp({ password: "s3cret-pass" });
+    expect(await (await req("/api/auth/status")).json()).toEqual({
+      usingDefaultPassword: false,
+    });
+  });
+});
+
 describe("凭据播种（数据库为真相源）", () => {
   it("全新数据库未配置账密时用默认 admin/admin123 播种", async () => {
     const { appDb, login } = makeApp();

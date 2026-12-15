@@ -76,6 +76,11 @@ export function createApp(options: CreateAppOptions = {}) {
     // 会话校验中间件：公开前缀（ping/auth/config）放行，其余 401
     app.use("/api/*", requireAuth(auth));
 
+    // 公开：登录页判断是否需要显示默认口令提示；只回布尔值，不暴露用户名/哈希
+    app.get("/api/auth/status", async (c) => {
+      return c.json({ usingDefaultPassword: await auth!.usingDefaultPassword() });
+    });
+
     app.post("/api/auth/login", async (c) => {
       const body = await c.req
         .json<{ username?: string; password?: string }>()

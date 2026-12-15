@@ -959,6 +959,31 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/auth/status": {
+      get: {
+        tags: ["认证"],
+        operationId: "getAuthStatus",
+        summary: "查询登录页提示状态",
+        description:
+          "公开端点：仅返回 usingDefaultPassword（当前密码是否仍为默认 admin123），供登录页显示默认口令提示。不暴露用户名或密码。",
+        security: [],
+        responses: {
+          "200": {
+            description: "提示状态",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["usingDefaultPassword"],
+                  properties: { usingDefaultPassword: { type: "boolean" } },
+                },
+                example: { usingDefaultPassword: true },
+              },
+            },
+          },
+        },
+      },
+    },
     "/api/auth/me": {
       get: {
         tags: ["认证"],

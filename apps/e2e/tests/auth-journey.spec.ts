@@ -10,6 +10,21 @@ async function gotoLoginPage(page: import("@playwright/test").Page) {
 // AntD 会对两个汉字的按钮自动插空格（「登 录」），用正则容错
 const LOGIN_BUTTON = /登\s*录/;
 
+// 默认口令提示：E2E 服务端用测试夹具账密（非默认），拦截公开状态端点来覆盖提示的出现/消失
+test("登录页默认口令提示：仅当后端标记为默认口令时显示", async ({ page }) => {
+  await page.route("**/api/auth/status", (route) =>
+    route.fulfill({ json: { usingDefaultPassword: true } }),
+  );
+  await gotoLoginPage(page);
+  await expect(page.getByText(/首次使用默认账号/)).toBeVisible();
+  await expect(page.getByText(/admin123/)).toBeVisible();
+
+  // 非默认口令时不显示
+  await page.unroute("**/api/auth/status");
+  await page.reload();
+  await expect(page.getByText(/首次使用默认账号/)).toHaveCount(0);
+});
+
 test("登录成功：进入概览并看到服务端状态正常", async ({ page }) => {
   await gotoLoginPage(page);
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);

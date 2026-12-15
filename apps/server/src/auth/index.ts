@@ -34,6 +34,8 @@ export interface AuthService {
   login(username: string, password: string): Promise<string | null>;
   /** 校验会话 token（含过期检查），无效返回 null */
   verifySession(token: string): Promise<SessionPayload | null>;
+  /** 当前密码是否仍为默认值 admin123（供登录页提示，不暴露用户名/哈希） */
+  usingDefaultPassword(): Promise<boolean>;
   /** 会话时长（秒），供 cookie maxAge 使用 */
   ttlSeconds: number;
 }
@@ -85,5 +87,10 @@ export function createAuthService(
     }
   }
 
-  return { login, verifySession, ttlSeconds };
+  async function usingDefaultPassword(): Promise<boolean> {
+    const record = await store.get();
+    return record?.isDefault ?? false;
+  }
+
+  return { login, verifySession, usingDefaultPassword, ttlSeconds };
 }

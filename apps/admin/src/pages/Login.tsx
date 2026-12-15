@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,17 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ username?: string; password?: string; submit?: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [usingDefaultPassword, setUsingDefaultPassword] = useState(false);
+
+  // 公开端点查询是否仍是默认口令；失败时静默不显示提示，不阻塞登录
+  useEffect(() => {
+    fetch("/api/auth/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { usingDefaultPassword?: boolean } | null) => {
+        setUsingDefaultPassword(body?.usingDefaultPassword === true);
+      })
+      .catch(() => setUsingDefaultPassword(false));
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -43,6 +54,12 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
         <CardContent className="pt-6">
           <div className="mb-1 text-center text-xl font-bold tracking-tight">TVBox Hub</div>
           <p className="mb-6 text-center text-sm text-muted-foreground">请登录管理后台</p>
+          {usingDefaultPassword && (
+            <p className="mb-4 rounded-base border border-warning bg-warning-soft px-3 py-2 text-xs text-warning">
+              首次使用默认账号 <span className="font-semibold">admin</span> / 密码{" "}
+              <span className="font-semibold">admin123</span>，登录后请到「设置」修改。
+            </p>
+          )}
           <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="login-username">用户名</Label>
