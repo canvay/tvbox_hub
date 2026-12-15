@@ -25,17 +25,28 @@ export interface SessionPayload {
   sub: string;
   /** 过期时间（Unix 秒） */
   exp: number;
+  /** 签发时的凭据版本号；账密变更后旧会话随即失效 */
+  ver: number;
   /** 兼容 hono/jwt 的 JWTPayload 索引签名 */
   [key: string]: unknown;
 }
 
+/** 更新账密的校验与写入结果 */
+export type UpdateCredentialResult =
+  | { ok: true; version: number }
+  | { ok: false; error: string };
+
 export interface AuthService {
   /** 校验用户名密码，成功返回签名的会话 token，失败返回 null */
   login(username: string, password: string): Promise<string | null>;
+  /** 校验当前密码后更新账号密码；成功后版本号递增 */
+  updateCredentials(currentPassword: string, username: string, password: string): Promise<UpdateCredentialResult>;
   /** 校验会话 token（含过期检查），无效返回 null */
   verifySession(token: string): Promise<SessionPayload | null>;
   /** 当前密码是否仍为默认值 admin123（供登录页提示，不暴露用户名/哈希） */
   usingDefaultPassword(): Promise<boolean>;
+  /** 当前账号信息（只读，不含密码/哈希），供设置页回填 */
+  getAccount(): Promise<{ username: string; isDefault: boolean } | null>;
   /** 会话时长（秒），供 cookie maxAge 使用 */
   ttlSeconds: number;
 }
@@ -73,14 +84,32 @@ export function createAuthService(
     const payload: SessionPayload = {
       sub: u,
       exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+      ver: record.version,
     };
     return sign(payload, secret, "HS256");
   }
 
+  async function updateCredentials(
+    currentPassword: string,
+    username: string,
+    password: string,
+  ): Promise<UpdateCredentialResult> {
+    const record = await store.get();
+    if (!record) return { ok: false, error: "凭据不存在" };
+    if (!verifyPassword(currentPassword, record.passwordHash)) {
+      return { ok: false, error: "当前密码错误" };
+    }
+    const version = await store.update({ username, password });
+    return { ok: true, version };
+  }
+
   async function verifySession(token: string): Promise<SessionPayload | null> {
     try {
-      const payload = await verify(token, secret, "HS256");
-      return payload as unknown as SessionPayload;
+      const payload = await verify(token, secret, "HS256") as unknown as SessionPayload;
+      // 凭据版本号不一致即视为失效（账密变更后旧会话全部登出）
+      const record = await store.get();
+      if (!record || payload.ver !== record.version) return null;
+      return payload;
     } catch {
       // 签名不符或已过期
       return null;
@@ -92,5 +121,17 @@ export function createAuthService(
     return record?.isDefault ?? false;
   }
 
-  return { login, verifySession, usingDefaultPassword, ttlSeconds };
+  async function getAccount(): Promise<{ username: string; isDefault: boolean } | null> {
+    const record = await store.get();
+    return record ? { username: record.username, isDefault: record.isDefault } : null;
+  }
+
+  return {
+    login,
+    updateCredentials,
+    verifySession,
+    usingDefaultPassword,
+    getAccount,
+    ttlSeconds,
+  };
 }

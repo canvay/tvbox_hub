@@ -134,6 +134,35 @@ export function createApp(options: CreateAppOptions = {}) {
     registerExternalConfigRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerSiteCheckRoutes(app, options.db, { fetchFn: options.fetchFn });
 
+    // 账号设置（受登录保护）：读取当前账号信息 / 校验当前密码后更新账密
+    if (auth) {
+      app.get("/api/settings/account", async (c) => {
+        const record = await auth!.getAccount();
+        if (!record) return c.json({ error: "凭据不存在" }, 404);
+        return c.json({ username: record.username, usingDefaultPassword: record.isDefault });
+      });
+
+      app.put("/api/settings/account", async (c) => {
+        const body = await c.req
+          .json<{ currentPassword?: string; username?: string; password?: string }>()
+          .catch(() => null);
+        const username = typeof body?.username === "string" ? body.username.trim() : "";
+        const password = typeof body?.password === "string" ? body.password : "";
+        if (!body?.currentPassword) {
+          return c.json({ error: "请提供当前密码" }, 400);
+        }
+        if (username.length < 1 || username.length > 32) {
+          return c.json({ error: "用户名须为 1~32 个字符" }, 400);
+        }
+        if (password.length < 8) {
+          return c.json({ error: "密码至少 8 位" }, 400);
+        }
+        const result = await auth!.updateCredentials(body.currentPassword, username, password);
+        if (!result.ok) return c.json({ error: result.error }, 401);
+        return c.json({ ok: true, version: result.version });
+      });
+    }
+
     // 直播 txt 公开输出（TVBox lives 指向的地址）：
     // 内容 = 默认方案的成员频道，分组由频道成员派生
     app.get("/api/config/live.txt", async (c) => {

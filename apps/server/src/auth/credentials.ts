@@ -23,9 +23,11 @@ export interface CredentialRecord {
   version: number;
 }
 
-/** 凭据读取接口：认证服务只依赖它，不直接持有账号密码 */
+/** 凭据读写接口：认证服务只依赖它，不直接持有账号密码 */
 export interface CredentialStore {
   get(): Promise<CredentialRecord | null>;
+  /** 更新账号密码：写入哈希、递增版本号；返回新版本号 */
+  update(next: { username: string; password: string }): Promise<number>;
 }
 
 /** 生成 `scrypt$<salt>$<hash>` 格式的加盐哈希 */
@@ -58,7 +60,16 @@ export function createStaticCredentialStore(
     isDefault: pass === DEFAULT_ADMIN_PASSWORD,
     version: 1,
   };
-  return { get: async () => record };
+  return {
+    get: async () => record,
+    update: async (next) => {
+      record.username = next.username;
+      record.passwordHash = hashPassword(next.password);
+      record.isDefault = next.password === DEFAULT_ADMIN_PASSWORD;
+      record.version += 1;
+      return record.version;
+    },
+  };
 }
 
 /** 数据库凭据读取：每次查库，凭据变更后立即可见 */
@@ -77,6 +88,25 @@ export function createDbCredentialStore(db: AppDatabase["db"]): CredentialStore 
         isDefault: row.isDefault,
         version: row.version,
       };
+    },
+    update: async (next) => {
+      const row = db
+        .select()
+        .from(adminCredentials)
+        .where(eq(adminCredentials.id, 1))
+        .get();
+      const version = (row?.version ?? 0) + 1;
+      db.update(adminCredentials)
+        .set({
+          username: next.username,
+          passwordHash: hashPassword(next.password),
+          isDefault: next.password === DEFAULT_ADMIN_PASSWORD,
+          version,
+          updatedAt: new Date(),
+        })
+        .where(eq(adminCredentials.id, 1))
+        .run();
+      return version;
     },
   };
 }

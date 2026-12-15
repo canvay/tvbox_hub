@@ -39,7 +39,8 @@ export const openapiSpec: OpenApiDocument = {
   },
   servers: [{ url: "/", description: "同源部署" }],
   tags: [
-    { name: "认证", description: "登录、会话查询与退出（基于 Cookie 会话）。" },
+    { name: "认证", description: "登录、会话查询、退出与登录页提示状态（基于 Cookie 会话）。" },
+    { name: "账号设置", description: "后台管理员账号密码的查看与修改。" },
     { name: "系统", description: "服务健康检查。" },
     { name: "站点", description: "影视源站点的增删改查、文本标签、检测与配置导入。" },
     { name: "直播源", description: "直播分组、频道与 TXT 导入导出。" },
@@ -1884,6 +1885,64 @@ export const openapiSpec: OpenApiDocument = {
           "400": { description: "成员集合不是正整数 id 数组", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "方案不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 账号设置 ============================== */
+    "/api/settings/account": {
+      get: {
+        tags: ["账号设置"],
+        operationId: "getAccount",
+        summary: "查询当前账号信息",
+        description: "返回当前管理员用户名与是否仍为默认口令；不返回密码或哈希。",
+        responses: {
+          "200": {
+            description: "账号信息",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["username", "usingDefaultPassword"],
+                  properties: {
+                    username: { type: "string" },
+                    usingDefaultPassword: { type: "boolean" },
+                  },
+                },
+                example: { username: "admin", usingDefaultPassword: true },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      put: {
+        tags: ["账号设置"],
+        operationId: "updateAccount",
+        summary: "修改账号密码",
+        description:
+          "须提供当前密码校验；用户名去空格后 1~32 位、新密码至少 8 位。成功后凭据版本号递增，所有已签发会话立即失效。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["currentPassword", "username", "password"],
+                properties: {
+                  currentPassword: { type: "string" },
+                  username: { type: "string" },
+                  password: { type: "string" },
+                },
+              },
+              example: { currentPassword: "admin123", username: "admin", password: "new-password" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "修改成功，旧会话已失效" },
+          "400": { description: "字段缺失或校验失败", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "当前密码错误或未登录", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },

@@ -280,3 +280,106 @@ describe("登出流程", () => {
     expect(me.status).toBe(200);
   });
 });
+
+describe("账号设置（设置页接口）", () => {
+  /** 带数据库的已登录 app：默认账密登录并取回 cookie */
+  async function loggedInApp() {
+    const base = makeApp();
+    const login = await base.login("admin", "admin123");
+    const cookie = cookieFrom(login)!;
+    const authReq = (path: string, init?: RequestInit) =>
+      base.req(path, {
+        ...init,
+        headers: { Cookie: `${SESSION_COOKIE}=${cookie}`, ...init?.headers },
+      });
+    return { ...base, cookie, authReq };
+  }
+
+  it("未登录读取/修改账号返回 401", async () => {
+    const { req } = makeApp();
+    expect((await req("/api/settings/account")).status).toBe(401);
+    expect(
+      (
+        await req("/api/settings/account", {
+          method: "PUT",
+          body: JSON.stringify({ currentPassword: "admin123", username: "admin", password: "new-password" }),
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+  it("读取账号只返回用户名与默认口令标记，不含密码/哈希", async () => {
+    const { authReq } = await loggedInApp();
+    const res = await authReq("/api/settings/account");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ username: "admin", usingDefaultPassword: true });
+  });
+
+  it("当前密码错误时不修改，返回 401", async () => {
+    const { authReq, login } = await loggedInApp();
+    const res = await authReq("/api/settings/account", {
+      method: "PUT",
+      body: JSON.stringify({ currentPassword: "wrong", username: "admin", password: "new-password" }),
+    });
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toContain("当前密码");
+    // 原密码仍可登录，新密码不可用
+    expect((await login("admin", "admin123")).status).toBe(200);
+    expect((await login("admin", "new-password")).status).toBe(401);
+  });
+
+  it("校验规则：用户名 1~32 位、新密码至少 8 位", async () => {
+    const { authReq } = await loggedInApp();
+    const put = (username: string, password: string) =>
+      authReq("/api/settings/account", {
+        method: "PUT",
+        body: JSON.stringify({ currentPassword: "admin123", username, password }),
+      });
+    expect((await put("", "new-password")).status).toBe(400);
+    expect((await put("x".repeat(33), "new-password")).status).toBe(400);
+    expect((await put("admin", "short")).status).toBe(400);
+  });
+
+  it("修改成功后旧会话立即失效，新账密可登录，默认标记清除", async () => {
+    const { authReq, login, req } = await loggedInApp();
+    const res = await authReq("/api/settings/account", {
+      method: "PUT",
+      body: JSON.stringify({ currentPassword: "admin123", username: "boss", password: "s3cret-pass" }),
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).version).toBe(2);
+
+    // 旧 cookie 立即 401（版本号不匹配）
+    expect((await authReq("/api/auth/me")).status).toBe(401);
+    expect((await authReq("/api/settings/account")).status).toBe(401);
+
+    // 旧账密失效，新账密可登录
+    expect((await login("admin", "admin123")).status).toBe(401);
+    const loginRes = await login("boss", "s3cret-pass");
+    expect(loginRes.status).toBe(200);
+    const newCookie = cookieFrom(loginRes)!;
+
+    // 用新 cookie 读账号：用户名已更新，默认口令标记已清除
+    const me = await req("/api/settings/account", {
+      headers: { Cookie: `${SESSION_COOKIE}=${newCookie}` },
+    });
+    expect(await me.json()).toEqual({ username: "boss", usingDefaultPassword: false });
+  });
+
+  it("仅改用户名不改密码时，默认口令标记保持", async () => {
+    const { authReq, login, req } = await loggedInApp();
+    const res = await authReq("/api/settings/account", {
+      method: "PUT",
+      body: JSON.stringify({ currentPassword: "admin123", username: "boss", password: "admin123" }),
+    });
+    expect(res.status).toBe(200);
+    const loginRes = await login("boss", "admin123");
+    expect(loginRes.status).toBe(200);
+    const newCookie = cookieFrom(loginRes)!;
+    const me = await req("/api/settings/account", {
+      headers: { Cookie: `${SESSION_COOKIE}=${newCookie}` },
+    });
+    expect(await me.json()).toEqual({ username: "boss", usingDefaultPassword: true });
+  });
+});

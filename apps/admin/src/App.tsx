@@ -15,6 +15,7 @@ import {
   Boxes,
   BookOpen,
   ChevronDown,
+  Settings,
 } from "lucide-react";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
@@ -25,6 +26,7 @@ import Parses from "./pages/Parses";
 import Profiles from "./pages/Profiles";
 import PoolPage from "./pages/PoolPage";
 import ExternalConfigs from "./pages/ExternalConfigs";
+import SettingsPage from "./pages/Settings";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -41,6 +43,7 @@ const NAV_ITEMS = [
   { key: "profiles", label: "方案", icon: Layers },
   { key: "versions", label: "版本", icon: History },
   { key: "external", label: "外部源", icon: Link2 },
+  { key: "settings", label: "设置", icon: Settings },
 ] as const;
 
 type AuthState = "checking" | "anon" | "authed";
@@ -59,6 +62,8 @@ const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [page, setPage] = useState<PageKey>("overview");
+  /** 改账密后跳回登录页的提示 */
+  const [loginNotice, setLoginNotice] = useState("");
   // 各组折叠态：默认展开，避免初始时隐藏分组内页面
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     内容源: true,
@@ -77,6 +82,13 @@ export default function App() {
     setAuth("anon");
   }
 
+  /** 账密修改成功：旧会话已失效，登出并回登录页提示用新账密 */
+  async function handleAccountSaved() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setLoginNotice("账号密码已更新，请用新账密重新登录");
+    setAuth("anon");
+  }
+
   if (auth === "checking") {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -86,7 +98,15 @@ export default function App() {
   }
 
   if (auth === "anon") {
-    return <Login onLogin={() => setAuth("authed")} />;
+    return (
+      <Login
+        notice={loginNotice}
+        onLogin={() => {
+          setLoginNotice("");
+          setAuth("authed");
+        }}
+      />
+    );
   }
 
   const active = NAV_ITEMS.find((m) => m.key === page)!;
@@ -182,6 +202,22 @@ export default function App() {
             <BookOpen className="size-4 shrink-0" />
             接口文档
           </a>
+
+          {/* 设置：独立项，不归入两组 */}
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              setPage("settings");
+            }}
+            className={cn(
+              "mt-3 flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+              page === "settings" && "bg-accent font-semibold text-accent-foreground",
+            )}
+          >
+            <Settings className="size-4 shrink-0" />
+            设置
+          </a>
         </nav>
         <div className="flex-1" />
         <div className="flex items-center gap-2.5 border-t border-border px-2.5 pt-3 text-xs text-muted-foreground">
@@ -212,6 +248,7 @@ export default function App() {
           {page === "profiles" && <Profiles />}
           {page === "external" && <ExternalConfigs />}
           {page === "versions" && <Versions />}
+          {page === "settings" && <SettingsPage onSaved={() => void handleAccountSaved()} />}
         </main>
       </div>
     </div>

@@ -82,3 +82,51 @@ test("退出登录：回到登录页，刷新后仍需登录", async ({ page }) 
 test("未登录守卫：直访首页落到登录页", async ({ page }) => {
   await gotoLoginPage(page);
 });
+
+test("设置页改账密：旧会话失效，需用新账密重新登录", async ({ page }) => {
+  const NEW_USER = "e2e新管理员";
+  const NEW_PASS = "e2e-new-pass-2026";
+
+  await gotoLoginPage(page);
+  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+  await page.getByRole("button", { name: LOGIN_BUTTON }).click();
+  await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+
+  // 进入设置页
+  await page.getByRole("link", { name: "设置" }).click();
+  await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
+
+  try {
+    await page.getByLabel("当前密码").fill(E2E_ADMIN.password);
+    await page.getByLabel("新用户名").fill(NEW_USER);
+    await page.getByLabel("新密码").fill(NEW_PASS);
+    await page.getByRole("button", { name: "保存" }).click();
+
+    // 保存成功后跳回登录页并提示用新账密
+    await expect(page.getByText("请登录管理后台")).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("请用新账密重新登录");
+
+    // 旧账号已失效，新账密可登录
+    await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
+    await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
+    await page.getByRole("button", { name: LOGIN_BUTTON }).click();
+    await expect(page.getByText("用户名或密码错误")).toBeVisible();
+
+    await page.getByPlaceholder("用户名").fill(NEW_USER);
+    await page.getByPlaceholder("密码").fill(NEW_PASS);
+    await page.getByRole("button", { name: LOGIN_BUTTON }).click();
+    await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+  } finally {
+    // 恢复夹具账密，避免影响后续用例（用新账密登录后在设置页改回）
+    const relogin = await page.request.post("/api/auth/login", {
+      data: { username: NEW_USER, password: NEW_PASS },
+    });
+    if (relogin.ok()) {
+      const restore = await page.request.put("/api/settings/account", {
+        data: { currentPassword: NEW_PASS, username: E2E_ADMIN.username, password: E2E_ADMIN.password },
+      });
+      expect(restore.ok()).toBeTruthy();
+    }
+  }
+});

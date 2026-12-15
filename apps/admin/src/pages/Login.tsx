@@ -5,7 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /** 登录页：受控表单 + 必填校验（错误内联显示，避免 toast 瞬时消失） */
-export default function Login({ onLogin }: { onLogin: () => void }) {
+export default function Login({
+  onLogin,
+  notice,
+}: {
+  onLogin: () => void;
+  notice?: string;
+}) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ username?: string; password?: string; submit?: string }>({});
@@ -54,6 +60,11 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
         <CardContent className="pt-6">
           <div className="mb-1 text-center text-xl font-bold tracking-tight">TVBox Hub</div>
           <p className="mb-6 text-center text-sm text-muted-foreground">请登录管理后台</p>
+          {notice && (
+            <p className="mb-4 rounded-base border border-ok bg-ok-soft px-3 py-2 text-xs text-ok" role="status">
+              {notice}
+            </p>
+          )}
           {usingDefaultPassword && (
             <p className="mb-4 rounded-base border border-warning bg-warning-soft px-3 py-2 text-xs text-warning">
               首次使用默认账号 <span className="font-semibold">admin</span> / 密码{" "}
