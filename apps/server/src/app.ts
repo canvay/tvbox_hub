@@ -13,6 +13,7 @@ import {
 } from "./auth/index.js";
 import {
   createDbCredentialStore,
+  resetAdminCredentials,
   seedAdminCredentials,
   type CredentialStore,
 } from "./auth/credentials.js";
@@ -44,6 +45,8 @@ export interface CreateAppOptions {
   fetchFn?: typeof fetch;
   /** 后台构建产物目录（生产/单镜像部署时托管；未提供或不存在则不挂静态路由） */
   staticDir?: string;
+  /** RESET_ADMIN：启动时用环境变量账密强制重置库中凭据 */
+  resetAdmin?: boolean;
 }
 
 /**
@@ -68,7 +71,11 @@ export function createApp(options: CreateAppOptions = {}) {
     // 未提供数据库时退回静态配置（测试接缝）。
     let credentialStore: CredentialStore | undefined;
     if (options.db) {
-      seedAdminCredentials(options.db.db, options.auth);
+      // 重置开关优先：仅当显式打开且 env 账密齐全时覆盖；否则正常播种（已有则不覆盖）
+      const resetDone = options.resetAdmin
+        ? resetAdminCredentials(options.db.db, options.auth)
+        : false;
+      if (!resetDone) seedAdminCredentials(options.db.db, options.auth);
       credentialStore = createDbCredentialStore(options.db.db);
     }
     auth = createAuthService(options.auth, credentialStore);

@@ -1,6 +1,8 @@
 # 家庭内网部署：一条命令启动服务端 + 后台
-# 首次使用：cp .env.example .env，填好 ADMIN_PASSWORD / SESSION_SECRET 后
+# 首次使用：cp .env.example .env，填好 SESSION_SECRET 后
 #   docker compose up -d --build
+# 账密不填则首次启动用默认 admin/admin123，登录后到后台「设置」页修改；
+# 忘记密码时在 .env 设 RESET_ADMIN=1 并填好账密，重启即强制重置。
 services:
   tvbox-hub:
     build: .
@@ -12,7 +14,8 @@ services:
       - "3100:3100"
     environment:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请先在 .env 中设置 ADMIN_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      RESET_ADMIN: ${RESET_ADMIN:-}
       SESSION_SECRET: ${SESSION_SECRET:?请先在 .env 中设置 SESSION_SECRET（openssl rand -hex 32）}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
       PORT: "3100"

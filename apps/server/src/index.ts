@@ -39,6 +39,12 @@ if (!ADMIN_USERNAME || !ADMIN_PASSWORD) {
   console.warn("[auth] 未配置 ADMIN_USERNAME / ADMIN_PASSWORD，首次启动将使用默认 admin/admin123，请登录后到设置页修改");
 }
 
+// 显式重置开关：只有 RESET_ADMIN=1 且账密齐全时才覆盖库中凭据
+const RESET_ADMIN = process.env.RESET_ADMIN === "1";
+if (RESET_ADMIN && (!ADMIN_USERNAME || !ADMIN_PASSWORD)) {
+  console.warn("[auth] RESET_ADMIN=1 但未配置 ADMIN_USERNAME / ADMIN_PASSWORD，重置已跳过");
+}
+
 // 会话签名密钥：未配置时每次启动随机生成（重启后旧会话全部失效），
 // 配置后可跨重启保持会话
 const SESSION_SECRET =
@@ -62,6 +68,7 @@ const app = createApp({
     ttlHours: SESSION_TTL_HOURS,
   },
   staticDir,
+  resetAdmin: RESET_ADMIN,
 });
 
 serve({ fetch: app.fetch, port }, (info) => {

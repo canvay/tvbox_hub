@@ -33,6 +33,12 @@ docker compose up -d --build
 
 启动后打开 `http://<Mac mini 局域网 IP>:3100` 登录后台。容器带健康检查，`docker compose ps` 显示 `healthy` 即就绪。
 
+### 登录与账号密码
+
+- 首次启动：若 `.env` 配了 `ADMIN_USERNAME` / `ADMIN_PASSWORD`，用它们播种一次；两者都没配则用默认账号 `admin` / 密码 `admin123`，登录页会提示修改。
+- 账号密码的真相源在数据库，之后由后台侧栏「设置」页维护；改密需填当前密码，成功后所有已登录会话立即失效，须用新账密重新登录。环境变量此后不再覆盖数据库。
+- 忘记密码：在 `.env` 设置 `RESET_ADMIN=1` 并填好 `ADMIN_USERNAME` / `ADMIN_PASSWORD`，重启服务即强制把账号密码重置为 env 的值（同时踢掉旧会话）。重置后建议把 `RESET_ADMIN` 改回空并重启，避免下次重启再次覆盖。
+
 ### 数据持久化与备份
 
 SQLite 数据库写在命名卷 `tvbox-data` 的 `/app/data/tvbox-hub.db`：
@@ -77,7 +83,7 @@ docker compose up -d
 
 ```bash
 pnpm install
-cp .env.example .env   # 配置 ADMIN_USERNAME / ADMIN_PASSWORD
+cp .env.example .env   # 可选配置 ADMIN_USERNAME / ADMIN_PASSWORD；不配则用默认 admin/admin123
 pnpm dev               # 服务端 :3100 + 后台 :5173（Vite 代理 /api）
 ```
 
@@ -98,8 +104,9 @@ pnpm test:e2e    # 浏览器端到端（Playwright，真实双服务 + 临时数
 
 | 变量 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `ADMIN_USERNAME` | 部署时必填 | — | 管理员用户名 |
-| `ADMIN_PASSWORD` | 部署时必填 | — | 管理员密码（不配置则登录不可用） |
+| `ADMIN_USERNAME` | 否 | `admin` | 管理员用户名，仅首次播种/重置时使用 |
+| `ADMIN_PASSWORD` | 否 | `admin123` | 管理员密码，仅首次播种/重置时使用；平时由后台「设置」页维护 |
+| `RESET_ADMIN` | 否 | 空 | 设为 `1` 且账密齐全时，启动时强制重置库中账号密码 |
 | `SESSION_SECRET` | 建议必填 | 每次启动随机 | 会话签名密钥；不配置则重启后会话全部失效 |
 | `SESSION_TTL_HOURS` | 否 | `168` | 会话有效期（小时） |
 | `PORT` | 否 | `3100` | 服务端监听端口 |

@@ -53,7 +53,8 @@ export function createStaticCredentialStore(
   password?: string,
 ): CredentialStore {
   const user = username?.trim() || DEFAULT_ADMIN_USERNAME;
-  const pass = password ?? DEFAULT_ADMIN_PASSWORD;
+  // 空字符串（compose 未填时传入）等同未配置，回退到默认密码
+  const pass = password || DEFAULT_ADMIN_PASSWORD;
   const record: CredentialRecord = {
     username: user,
     passwordHash: hashPassword(pass),
@@ -128,7 +129,7 @@ export function seedAdminCredentials(
   if (existing) return;
 
   const username = opts.username?.trim() || DEFAULT_ADMIN_USERNAME;
-  const password = opts.password ?? DEFAULT_ADMIN_PASSWORD;
+  const password = opts.password || DEFAULT_ADMIN_PASSWORD;
   const now = new Date();
   db.insert(adminCredentials)
     .values({
@@ -141,4 +142,39 @@ export function seedAdminCredentials(
       updatedAt: now,
     })
     .run();
+}
+
+/**
+ * 显式重置（RESET_ADMIN=1）：用环境变量账密覆盖库中凭据，并递增版本号踢掉旧会话。
+ * 仅当开关打开且环境变量账密齐全时生效；开关关闭时此函数不调用。
+ */
+export function resetAdminCredentials(
+  db: AppDatabase["db"],
+  opts: { username?: string; password?: string },
+): boolean {
+  const username = opts.username?.trim();
+  const password = opts.password;
+  if (!username || !password) return false;
+
+  const row = db
+    .select()
+    .from(adminCredentials)
+    .where(eq(adminCredentials.id, 1))
+    .get();
+  const version = (row?.version ?? 0) + 1;
+  const values = {
+    username,
+    passwordHash: hashPassword(password),
+    isDefault: password === DEFAULT_ADMIN_PASSWORD,
+    version,
+    updatedAt: new Date(),
+  };
+  if (row) {
+    db.update(adminCredentials).set(values).where(eq(adminCredentials.id, 1)).run();
+  } else {
+    db.insert(adminCredentials)
+      .values({ ...values, id: 1, createdAt: new Date() })
+      .run();
+  }
+  return true;
 }

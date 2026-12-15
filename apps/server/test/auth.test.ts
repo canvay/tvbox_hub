@@ -22,12 +22,16 @@ function cookieFrom(res: Response): string | null {
 }
 
 /** 带数据库的 app：迁移 + 播种，返回请求函数与原始连接 */
-function makeApp(seed: { username?: string; password?: string } = {}) {
+function makeApp(
+  seed: { username?: string; password?: string } = {},
+  opts: { resetAdmin?: boolean } = {},
+) {
   const appDb = createDb(":memory:");
   migrateDb(appDb);
   const app = createApp({
     db: appDb,
     auth: { secret: "test-secret", ttlHours: 1, ...seed },
+    resetAdmin: opts.resetAdmin,
   });
   const req = (path: string, init?: RequestInit) =>
     app.request(path, {
@@ -166,6 +170,11 @@ describe("凭据播种（数据库为真相源）", () => {
     expect(row?.username).toBe("admin");
     expect(row?.isDefault).toBe(true);
     expect(row?.version).toBe(1);
+  });
+
+  it("环境变量为空字符串时等同未配置，回退默认账密", async () => {
+    const { login } = makeApp({ username: "", password: "" });
+    expect((await login("admin", "admin123")).status).toBe(200);
   });
 
   it("配置了账密时播种配置值，默认账密不可用", async () => {
@@ -381,5 +390,70 @@ describe("账号设置（设置页接口）", () => {
       headers: { Cookie: `${SESSION_COOKIE}=${newCookie}` },
     });
     expect(await me.json()).toEqual({ username: "boss", usingDefaultPassword: true });
+  });
+});
+
+describe("RESET_ADMIN 重置", () => {
+  it("重置开关打开且账密齐全时，覆盖库中凭据并递增版本号", async () => {
+    const appDb = createDb(":memory:");
+    migrateDb(appDb);
+    // 初始播种默认账密
+    createApp({ db: appDb, auth: { secret: "test-secret", ttlHours: 1 } });
+    // RESET_ADMIN=1 + env 账密组装，覆盖
+    const app2 = createApp({
+      db: appDb,
+      auth: { secret: "test-secret", ttlHours: 1, username: "reset-user", password: "reset-pass-2026" },
+      resetAdmin: true,
+    });
+    const row = appDb.db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
+    expect(row?.username).toBe("reset-user");
+    expect(row?.version).toBe(2);
+    expect(verifyPassword("reset-pass-2026", row!.passwordHash)).toBe(true);
+
+    const login = (username: string, password: string) =>
+      app2.request("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+        headers: { "Content-Type": "application/json" },
+      });
+    expect((await login("reset-user", "reset-pass-2026")).status).toBe(200);
+    expect((await login("admin", "admin123")).status).toBe(401);
+  });
+
+  it("开关关闭时 env 账密不覆盖库中凭据", async () => {
+    const appDb = createDb(":memory:");
+    migrateDb(appDb);
+    createApp({
+      db: appDb,
+      auth: { secret: "test-secret", ttlHours: 1, username: "keep-user", password: "keep-pass-2026" },
+    });
+    const app2 = createApp({
+      db: appDb,
+      auth: { secret: "test-secret", ttlHours: 1, username: "other", password: "other-pass" },
+      // 未打开 RESET_ADMIN
+    });
+    const row = appDb.db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
+    expect(row?.username).toBe("keep-user");
+    expect(row?.version).toBe(1);
+    void app2;
+  });
+
+  it("开关打开但账密不全时不重置", async () => {
+    const appDb = createDb(":memory:");
+    migrateDb(appDb);
+    createApp({ db: appDb, auth: { secret: "test-secret", ttlHours: 1 } });
+    const app2 = createApp({
+      db: appDb,
+      auth: { secret: "test-secret", ttlHours: 1, username: "partial" },
+      resetAdmin: true,
+    });
+    const row = appDb.db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
+    expect(row?.username).toBe("admin");
+    expect(row?.version).toBe(1);
+    expect((await app2.request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: "admin", password: "admin123" }),
+      headers: { "Content-Type": "application/json" },
+    })).status).toBe(200);
   });
 });
