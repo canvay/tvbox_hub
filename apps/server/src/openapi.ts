@@ -235,7 +235,7 @@ export const openapiSpec: OpenApiDocument = {
         type: "object",
         required: ["siteIds", "channelIds", "parseIds"],
         properties: {
-          siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id 集合" },
+          siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id，数组顺序即 TVBox 中的展示顺序（越小越靠前）" },
           channelIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员直播频道 id 集合" },
           parseIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员解析器 id 集合" },
         },
@@ -245,7 +245,7 @@ export const openapiSpec: OpenApiDocument = {
         type: "object",
         required: ["siteIds", "channelIds", "parseIds", "flagValues"],
         properties: {
-          siteIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id，数组顺序即 TVBox 中的展示顺序" },
           channelIds: { type: "array", items: { type: "integer", minimum: 1 } },
           parseIds: { type: "array", items: { type: "integer", minimum: 1 } },
           flagValues: { type: "array", items: { type: "string" }, description: "该方案已选的 flags（只读附带）" },
@@ -779,9 +779,9 @@ export const openapiSpec: OpenApiDocument = {
       },
       ProfileMembersInput: {
         type: "object",
-        description: "成员集合整体替换（set-replace）；省略的集合按空数组处理",
+        description: "成员集合整体替换（set-replace）；省略的集合按空数组处理；siteIds 需不重复，数组顺序即展示顺序",
         properties: {
-          siteIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id，数组顺序即 TVBox 中的展示顺序" },
           channelIds: { type: "array", items: { type: "integer", minimum: 1 } },
           parseIds: { type: "array", items: { type: "integer", minimum: 1 } },
         },

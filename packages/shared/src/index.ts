@@ -892,6 +892,7 @@ export interface Profile {
 
 /** 方案成员集合（读/写都以此形状传输） */
 export interface ProfileMembers {
+  /** 成员站点 id；数组顺序即输出配置中的展示顺序（越小越靠前），写入时整体替换 */
   siteIds: number[];
   channelIds: number[];
   parseIds: number[];

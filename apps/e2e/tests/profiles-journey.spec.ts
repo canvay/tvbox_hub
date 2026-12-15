@@ -46,6 +46,10 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   await page.getByRole("button", { name: "全选筛选结果" }).click();
   await expect(page.getByRole("checkbox", { name: "选择 e2e方案站甲" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "选择 e2e方案站乙" })).toBeChecked();
+  // 只有勾选框与名称可切换：点地址区域不应取消勾选
+  const row甲 = page.getByRole("checkbox", { name: "选择 e2e方案站甲" }).locator("xpath=../..");
+  await row甲.getByText(/e2e方案站甲\.example\.com/).click();
+  await expect(page.getByRole("checkbox", { name: "选择 e2e方案站甲" })).toBeChecked();
 
   // flags 搭配：勾选 youku（池预置）
   await page.locator("#flag-youku").click();
@@ -61,11 +65,34 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   expect(cfg1.sites.map((s) => s.name).sort()).toEqual(["e2e方案站乙", "e2e方案站甲"]);
   expect(cfg1.flags).toEqual(["youku"]);
 
+  // 站点排序：在原站点列表中把第 2 项拖到第 1 项，输出顺序随之对调
+  const before = cfg1.sites.map((s) => s.name);
+  await page.getByTestId("edit-profile").click();
+  const handle = page.getByLabel(`拖动排序 ${before[1]}`);
+  const targetRow = page.getByRole("checkbox", { name: `选择 ${before[0]}` }).locator("xpath=../..");
+  const from = await handle.boundingBox();
+  const to = await targetRow.boundingBox();
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "保存方案" }).click();
+  // 回到只读态意味着两个保存请求都已返回，避免与配置读取竞态
+  await expect(page.getByText("方案详情：e2e方案")).toBeVisible();
+  const reordered = (await (
+    await page.request.get("/api/config/p/e2e-plan.json")
+  ).json()) as { sites: Array<{ name: string }> };
+  expect(reordered.sites.map((s) => s.name)).toEqual([
+    before[1],
+    before[0],
+    ...before.slice(2),
+  ]);
+
   // 移出一个站点成员 → 输出立即排除（保存后回到只读，需再次进入编辑）
   await page.getByTestId("edit-profile").click();
   await page.getByRole("checkbox", { name: "选择 e2e方案站甲" }).click();
   await page.getByRole("button", { name: "保存方案" }).click();
-  await expect(page.getByText("方案已保存").nth(1)).toBeVisible();
+  await expect(page.getByText("方案详情：e2e方案")).toBeVisible();
   const cfg2 = (await (
     await page.request.get("/api/config/p/e2e-plan.json")
   ).json()) as { sites: Array<{ name: string }> };

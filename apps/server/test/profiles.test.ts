@@ -203,6 +203,47 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
     expect(notInProfile).toBeDefined();
   });
 
+  it("自定义方案：成员数组顺序贯通成员接口与输出配置", async () => {
+    const { req, addSite } = await makeApp();
+    const a = await addSite("排序甲", "https://sort-a.example.com/api.php/provide/vod");
+    const b = await addSite("排序乙", "https://sort-b.example.com/api.php/provide/vod");
+    const c = await addSite("排序丙", "https://sort-c.example.com/api.php/provide/vod");
+    await req("/api/profiles", {
+      method: "POST",
+      body: JSON.stringify({ name: "排序方案", slug: "sorted" }),
+    });
+
+    // 逆序写入站点 id，验证顺序不被站点 id 升序覆盖
+    const ordered = [c.id, a.id, b.id];
+    const put = await req("/api/profiles/sorted/members", {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: ordered, channelIds: [], parseIds: [] }),
+    });
+    expect(put.status).toBe(200);
+    const members = (await put.json()) as { siteIds: number[] };
+    expect(members.siteIds).toEqual(ordered);
+
+    const reloaded = (await (
+      await req("/api/profiles/sorted/members")
+    ).json()) as { siteIds: number[] };
+    expect(reloaded.siteIds).toEqual(ordered);
+
+    const cfg = (await (
+      await req("/api/config/p/sorted.json")
+    ).json()) as TvboxRepoConfig;
+    expect(cfg.sites.map((s) => s.name)).toEqual(["排序丙", "排序甲", "排序乙"]);
+
+    // 重复 id 破坏位置语义，边界直接拒绝
+    expect(
+      (
+        await req("/api/profiles/sorted/members", {
+          method: "PUT",
+          body: JSON.stringify({ siteIds: [a.id, a.id], channelIds: [], parseIds: [] }),
+        })
+      ).status,
+    ).toBe(400);
+  });
+
   it("未勾选 flags 时输出空数组（显式选择而非兜底）", async () => {
     const { req } = await makeApp();
     await req("/api/profiles", {

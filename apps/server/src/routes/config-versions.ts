@@ -19,13 +19,15 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
   /** 读取默认方案成员站点并生成配置（供快照与回滚前的自动存档共用） */
   async function buildCurrentSnapshot() {
     const members = await getDefaultMembers(db);
-    const siteRows = members.siteIds.length
-      ? await db
-          .select()
-          .from(sites)
-          .where(inArray(sites.id, members.siteIds))
-          .orderBy(sites.id)
+    // 按方案中的自定义顺序输出，与动态配置保持一致（缺失的站点跳过）
+    const allSiteRows = members.siteIds.length
+      ? await db.select().from(sites).where(inArray(sites.id, members.siteIds))
       : [];
+    const siteById = new Map(allSiteRows.map((r) => [r.id, r] as const));
+    const siteRows = members.siteIds.flatMap((id) => {
+      const row = siteById.get(id);
+      return row ? [row] : [];
+    });
     const config = buildRepoConfig({
       sites: siteRows.map((r) => ({
         id: r.id,

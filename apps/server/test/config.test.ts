@@ -96,15 +96,16 @@ describe("GET /api/config/repo.json", () => {
     expect(second!.name).toBe("暴风资源");
   });
 
-  it("站点按 id 升序输出（key 与顺序稳定，TVBox 端显示顺序可预期）", async () => {
+  it("站点按方案成员顺序输出（自定义顺序覆盖 id 升序）", async () => {
     const { req, addSite, appDb } = await makeApp();
     const a = await addSite({ name: "甲站", type: 1, url: "https://a.com/api.php/provide/vod" });
     const b = await addSite({ name: "乙站", type: 1, url: "https://b.com/api.php/provide/vod" });
-    await setDefaultMembers(appDb.db, { siteIds: [a.id, b.id], channelIds: [], parseIds: [] });
+    // 刻意逆序写入：输出应跟随成员顺序，而不是站点 id 升序
+    await setDefaultMembers(appDb.db, { siteIds: [b.id, a.id], channelIds: [], parseIds: [] });
 
     const res = await req("/api/config/repo.json");
     const cfg = (await res.json()) as TvboxRepoConfig;
-    expect(cfg.sites.map((s) => s.key)).toEqual([`hub_${a.id}`, `hub_${b.id}`]);
+    expect(cfg.sites.map((s) => s.key)).toEqual([`hub_${b.id}`, `hub_${a.id}`]);
   });
 
   it("flags 可经成员关系外单独配置（预置事实标准，未勾选时兜底）", async () => {

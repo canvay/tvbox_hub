@@ -16,10 +16,15 @@ export async function renderRepoConfig(
 ): Promise<TvboxRepoConfig> {
   const members = await getProfileMembers(db, opts.profileId);
 
-  // 成员站点/解析器按池 id 升序输出（key 与顺序稳定，TVBox 端显示顺序可预期）
-  const siteRows = members.siteIds.length
-    ? await db.select().from(sites).where(inArray(sites.id, members.siteIds)).orderBy(asc(sites.id))
+  // 站点按方案中的自定义顺序输出（缺失的站点跳过）；解析器仍按池 id 升序
+  const allSiteRows = members.siteIds.length
+    ? await db.select().from(sites).where(inArray(sites.id, members.siteIds))
     : [];
+  const siteById = new Map(allSiteRows.map((r) => [r.id, r] as const));
+  const siteRows = members.siteIds.flatMap((id) => {
+    const row = siteById.get(id);
+    return row ? [row] : [];
+  });
   const parseRows = members.parseIds.length
     ? await db
         .select()

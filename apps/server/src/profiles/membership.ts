@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import {
   flagItems,
   profileFlags,
@@ -41,7 +41,7 @@ export async function getDefaultProfile(db: AppDatabase["db"]) {
   return row;
 }
 
-/** 读方案成员集合（站点/频道/解析器 id，按池序） */
+/** 读方案成员集合（站点按自定义顺序，频道/解析器按池序） */
 export async function getProfileMembers(
   db: AppDatabase["db"],
   profileId: number,
@@ -49,7 +49,9 @@ export async function getProfileMembers(
   const siteRows = await db
     .select({ id: profileSites.siteId })
     .from(profileSites)
-    .where(eq(profileSites.profileId, profileId));
+    .where(eq(profileSites.profileId, profileId))
+    // 次级按 siteId 排序，保证老数据里相同 sortOrder 的输出也稳定
+    .orderBy(asc(profileSites.sortOrder), asc(profileSites.siteId));
   const channelRows = await db
     .select({ id: profileLiveChannels.channelId })
     .from(profileLiveChannels)
@@ -74,9 +76,10 @@ export async function setProfileMembers(
 ): Promise<void> {
   void (await db.delete(profileSites).where(eq(profileSites.profileId, profileId)));
   if (members.siteIds.length) {
+    // 按传入顺序重写 sortOrder，整体替换天然消除删除站点留下的序号空洞
     await db
       .insert(profileSites)
-      .values(members.siteIds.map((siteId) => ({ profileId, siteId })));
+      .values(members.siteIds.map((siteId, index) => ({ profileId, siteId, sortOrder: index })));
   }
 
   void (await db.delete(profileLiveChannels).where(eq(profileLiveChannels.profileId, profileId)));

@@ -141,7 +141,7 @@ describe("配置版本端点（仅默认方案）", () => {
     const members2 = (await (await req("/api/profiles/default/members")).json()) as {
       siteIds: number[];
     };
-    expect(members2.siteIds.sort()).toEqual([b.id, c.id].sort());
+    expect(members2.siteIds).toEqual([b.id, c.id]);
   });
 
   it("快照后被删除的站点记入 missingIds，回滚不报错", async () => {

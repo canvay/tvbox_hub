@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
-import { Braces, Copy, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
 import type { Parse, Site, SpiderType, TvboxRepoConfig } from "@tvbox-hub/shared";
@@ -369,6 +377,9 @@ export default function Profiles() {
   const [tagOptions, setTagOptions] = useState<TagOption[]>([]);
   const [sitePage, setSitePage] = useState(1);
   const [sitePageSize, setSitePageSize] = useState(20);
+  /** 指针拖动中的来源 / 目标站点 id（null = 未拖动） */
+  const [dragSiteId, setDragSiteId] = useState<number | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<number | null>(null);
   const [liveGroups, setLiveGroups] = useState<LiveGroupLite[]>([]);
   const [parses, setParses] = useState<Parse[]>([]);
   const [pool, setPool] = useState<PoolOptions>({ flagValues: [], wallpapers: [], spiderJars: [] });
@@ -564,10 +575,24 @@ export default function Profiles() {
     return next;
   }
 
+  const siteById = useMemo(
+    () => new Map<number, Site>(sites.map((s) => [s.id, s] as const)),
+    [sites],
+  );
+
+  /** 列表顺序：已选站点按方案顺序在前（可拖动重排），未选站点按池序在后 */
+  const orderedSites = useMemo(() => {
+    const selected = [...members.siteIds]
+      .map((id) => siteById.get(id))
+      .filter((s): s is Site => s !== undefined);
+    const selectedIds = new Set(selected.map((s) => s.id));
+    return [...selected, ...sites.filter((s) => !selectedIds.has(s.id))];
+  }, [members.siteIds, siteById, sites]);
+
   /** 站点候选：按搜索/类型/标签筛选，再分页；勾选按 id 去重，跨页保留 */
   const filteredSites = useMemo(() => {
     const q = siteSearch.trim().toLowerCase();
-    return sites.filter((s) => {
+    return orderedSites.filter((s) => {
       if (q && !s.name.toLowerCase().includes(q) && !s.url.toLowerCase().includes(q)) return false;
       if (siteTypes.length && !siteTypes.includes(s.type)) return false;
       if (
@@ -579,7 +604,7 @@ export default function Profiles() {
       if (siteTags.length && !s.tags.some((t) => siteTags.includes(t))) return false;
       return true;
     });
-  }, [sites, siteSearch, siteTypes, siteSpiderTypes, siteTags]);
+  }, [orderedSites, siteSearch, siteTypes, siteSpiderTypes, siteTags]);
 
   useEffect(() => {
     setSitePage(1);
@@ -606,6 +631,74 @@ export default function Profiles() {
       }
       return { ...m, siteIds: next };
     });
+  }
+
+  /** 拖动重排：把 source 插到 target 的位置；未选站点不参与排序 */
+  function handleSiteDrop(sourceId: number, targetId: number) {
+    if (sourceId === targetId) return;
+    setMembers((m) => {
+      if (!m.siteIds.has(sourceId) || !m.siteIds.has(targetId)) return m;
+      const ids = [...m.siteIds];
+      const from = ids.indexOf(sourceId);
+      const to = ids.indexOf(targetId);
+      if (from < 0 || to < 0) return m;
+      ids.splice(from, 1);
+      ids.splice(to, 0, sourceId);
+      return { ...m, siteIds: new Set(ids) };
+    });
+  }
+
+  /**
+   * 指针拖动：克隆整行做绝对定位浮层跟随鼠标，松开时按 elementFromPoint 找目标行重排。
+   * 用指针事件而非原生 DnD，浮层完全可控（不透明、整块跟随）。
+   */
+  function startSiteDrag(e: ReactPointerEvent<HTMLSpanElement>, siteId: number) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const row = e.currentTarget.closest("[data-testid^='site-row-']");
+    if (!row) return;
+    const rect = row.getBoundingClientRect();
+    const ghost = row.cloneNode(true) as HTMLElement;
+    ghost.style.position = "fixed";
+    ghost.style.left = `${rect.left}px`;
+    ghost.style.top = `${rect.top}px`;
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.zIndex = "9999";
+    ghost.style.pointerEvents = "none";
+    ghost.style.boxShadow = "0 8px 24px rgb(0 0 0 / 18%)";
+    ghost.style.background = "var(--background)";
+    ghost.style.opacity = "1";
+    document.body.appendChild(ghost);
+
+    const offsetX = e.clientX - rect.left;
+    const offsetY = e.clientY - rect.top;
+    setDragSiteId(siteId);
+    document.body.style.userSelect = "none";
+
+    const targetAt = (x: number, y: number): number | null => {
+      const row = document.elementFromPoint(x, y)?.closest("[data-testid^='site-row-']");
+      const testId = row?.getAttribute("data-testid");
+      return testId?.startsWith("site-row-") ? Number(testId.slice(9)) : null;
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      ghost.style.left = `${ev.clientX - offsetX}px`;
+      ghost.style.top = `${ev.clientY - offsetY}px`;
+      const target = targetAt(ev.clientX, ev.clientY);
+      setDropTargetId(target !== siteId ? target : null);
+    };
+    const onUp = (ev: PointerEvent) => {
+      const target = targetAt(ev.clientX, ev.clientY);
+      if (target !== null && target !== siteId) handleSiteDrop(siteId, target);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      ghost.remove();
+      document.body.style.userSelect = "";
+      setDragSiteId(null);
+      setDropTargetId(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
   }
 
   /** 直播频道按分组勾选，解析器单组勾选 */
@@ -666,10 +759,6 @@ export default function Profiles() {
     [parses],
   );
 
-  const siteById = useMemo(
-    () => new Map<number, Site>(sites.map((s) => [s.id, s] as const)),
-    [sites],
-  );
   const channelById = useMemo(
     () =>
       new Map<number, LiveGroupLite["channels"][number]>(
@@ -1213,23 +1302,54 @@ export default function Profiles() {
                     <p className="text-xs text-subtle">没有匹配的站点</p>
                   ) : (
                     <>
+                      <p className="text-xs text-muted-foreground">
+                        已选站点排在前面，按住行尾手柄拖动即可调整顺序；新勾选的站点排在末尾。
+                      </p>
                       <div className="flex flex-col divide-y divide-border rounded-base border border-border">
-                        {pagedSites.items.map((s) => (
-                          <label key={s.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5">
-                            <Checkbox
-                              checked={members.siteIds.has(s.id)}
-                              onCheckedChange={(checked) =>
-                                setMembers((m) => ({
-                                  ...m,
-                                  siteIds: toggleItem(m.siteIds, s.id, checked === true),
-                                }))
-                              }
-                              aria-label={`选择 ${s.name}`}
-                            />
-                            <span className="font-medium">{s.name}</span>
-                            <span className="min-w-0 truncate font-mono text-xs text-subtle">{s.url}</span>
-                          </label>
-                        ))}
+                        {pagedSites.items.map((s) => {
+                          const selected = members.siteIds.has(s.id);
+                          return (
+                            <div
+                              key={s.id}
+                              data-testid={`site-row-${s.id}`}
+                              className={cn(
+                                "flex items-center px-3 py-1.5",
+                                dragSiteId === s.id && "opacity-60 ring-1 ring-border",
+                                dropTargetId === s.id && "bg-muted/60 ring-1 ring-primary/50",
+                              )}
+                            >
+                              {/* 只有勾选框和名称可切换选中；地址与手柄区域不响应 */}
+                              <label className="flex cursor-pointer items-center gap-2.5">
+                                <Checkbox
+                                  checked={selected}
+                                  onCheckedChange={(checked) =>
+                                    setMembers((m) => ({
+                                      ...m,
+                                      siteIds: toggleItem(m.siteIds, s.id, checked === true),
+                                    }))
+                                  }
+                                  aria-label={`选择 ${s.name}`}
+                                />
+                                <span className="font-medium">{s.name}</span>
+                              </label>
+                              <span className="min-w-0 flex-1 truncate pl-2.5 font-mono text-xs text-subtle">
+                                {s.url}
+                              </span>
+                              {selected ? (
+                                <span
+                                  title="拖动调整顺序"
+                                  aria-label={`拖动排序 ${s.name}`}
+                                  className="cursor-grab text-subtle active:cursor-grabbing"
+                                  onPointerDown={(e) => startSiteDrag(e, s.id)}
+                                >
+                                  <GripVertical className="size-4" />
+                                </span>
+                              ) : (
+                                <span className="size-4 shrink-0" aria-hidden="true" />
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                       <TablePagination
                         total={filteredSites.length}

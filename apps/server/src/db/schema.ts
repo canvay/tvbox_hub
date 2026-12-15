@@ -221,6 +221,8 @@ export const profileSites = sqliteTable(
     siteId: integer("site_id")
       .notNull()
       .references(() => sites.id, { onDelete: "cascade" }),
+    /** 成员站点在方案中的展示顺序（越小越靠前）；保存成员时按传入数组下标重写 */
+    sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.profileId, t.siteId] })],
 );

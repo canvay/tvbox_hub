@@ -22,8 +22,11 @@ import type { ProfileMembers } from "@tvbox-hub/shared";
 export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
   const router = new Hono();
 
+  // 顺序按数组位置生效，重复 id 既无意义又会撞成员表主键，统一在边界拒绝
   const isIdArray = (a: unknown) =>
-    Array.isArray(a) && a.every((n) => Number.isInteger(n) && n > 0);
+    Array.isArray(a) &&
+    a.every((n) => Number.isInteger(n) && n > 0) &&
+    new Set(a).size === a.length;
 
   // 设置项池只读选项（方案编辑器的搭配区用；池的增删改在票 16 的「配置设置」页）
   router.get("/pool-options", async (c) => {
@@ -194,7 +197,7 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
     const channelIds = body?.channelIds ?? [];
     const parseIds = body?.parseIds ?? [];
     if (!isIdArray(siteIds) || !isIdArray(channelIds) || !isIdArray(parseIds)) {
-      return c.json({ error: "成员集合必须是正整数 id 数组" }, 400);
+      return c.json({ error: "成员集合必须是不重复的正整数 id 数组" }, 400);
     }
     await setProfileMembers(db, profile.id, { siteIds, channelIds, parseIds });
     const members = await getProfileMembers(db, profile.id);
