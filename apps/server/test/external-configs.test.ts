@@ -41,7 +41,7 @@ const okFetch: typeof fetch = async () => new Response(SAMPLE_CONFIG, { status: 
 
 describe("外部源鉴权", () => {
   it("全部端点未登录 401", async () => {
-    const { rawApp } = await makeApp();
+    const { rawApp } = await makeApp(okFetch);
     expect((await rawApp("/api/external-configs")).status).toBe(401);
     expect(
       (await rawApp("/api/external-configs", {
@@ -61,7 +61,7 @@ describe("外部源鉴权", () => {
 
 describe("外部源 CRUD", () => {
   it("新建校验矩阵：名称/URL/备注；同一 URL 可存多条记录", async () => {
-    const { req } = await makeApp();
+    const { req } = await makeApp(okFetch);
 
     const created = await req("/api/external-configs", {
       method: "POST",
@@ -70,6 +70,8 @@ describe("外部源 CRUD", () => {
     const body = (await created.json()) as ExternalConfig;
     expect(created.status).toBe(201);
     expect(body.name).toBe("儿童模式源");
+    expect(body.hasConfigJson).toBe(true);
+    expect(body.lastFetchedAt).not.toBeNull();
     expect(body.lastCheckStatus).toBe("unknown");
     expect(body.lastCheckedAt).toBeNull();
     expect(body.lastCheckLatencyMs).toBeNull();
@@ -167,34 +169,37 @@ describe("外部源 CRUD", () => {
   });
 });
 
-describe("配置原文快照（GET 读取 / POST 重新拉取）", () => {
-  it("新建后未拉取：GET 返回 null；POST 拉取落库并回读；再次 POST 覆盖", async () => {
-    const { req } = await makeApp(okFetch);
+describe("配置原文快照（新增即落库 / GET 读取 / POST 重新拉取）", () => {
+  it("新增即抓取落库；GET 读快照；POST 重新拉取并覆盖", async () => {
+    const updated = JSON.stringify({
+      sites: [{ key: "c", name: "新站", type: 1, api: "https://c.example.com/api.php/provide/vod" }],
+    });
+    let calls = 0;
+    const changingFetch: typeof fetch = async () => {
+      calls += 1;
+      return new Response(calls === 1 ? SAMPLE_CONFIG : updated, { status: 200 });
+    };
+    const { req } = await makeApp(changingFetch);
     const created = (await (
       await req("/api/external-configs", {
         method: "POST",
         body: JSON.stringify({ name: "可看源", url: "https://view.example.com/config.json" }),
       })
     ).json()) as ExternalConfig;
-    expect(created.hasConfigJson).toBe(false);
-    expect(created.lastFetchedAt).toBeNull();
+    expect(created.hasConfigJson).toBe(true);
+    expect(created.lastFetchVia).toBe("直连");
+    expect(created.lastFetchedAt).not.toBeNull();
 
-    // 未拉取时 GET 返回空快照
-    const empty = await req(`/api/external-configs/${created.id}/raw`);
-    expect(empty.status).toBe(200);
-    expect(((await empty.json()) as { text: string | null }).text).toBeNull();
-
-    // POST 抓取并落库
-    const res = await req(`/api/external-configs/${created.id}/raw`, { method: "POST" });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { text: string; via: string; fetchedAt: string };
-    expect(body.text).toBe(SAMPLE_CONFIG);
-    expect(body.via).toBe("直连");
-    expect(body.fetchedAt).toBeTruthy();
-
-    // 回读命中快照（不再访问网络：改用必失败 fetch 的独立 app 不合适，这里直接断言 GET）
+    // 新增后 GET 直接命中快照（不访问网络）
     const read = await req(`/api/external-configs/${created.id}/raw`);
     expect(((await read.json()) as { text: string }).text).toBe(SAMPLE_CONFIG);
+
+    // POST 重新拉取并覆盖
+    const res = await req(`/api/external-configs/${created.id}/raw`, { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { text: string }).text).toBe(updated);
+    const reread = await req(`/api/external-configs/${created.id}/raw`);
+    expect(((await reread.json()) as { text: string }).text).toBe(updated);
 
     const listed = (await (await req("/api/external-configs")).json()) as {
       items: ExternalConfig[];
@@ -205,25 +210,76 @@ describe("配置原文快照（GET 读取 / POST 重新拉取）", () => {
     expect(listed.items[0]!.lastConfigJson).toBeNull();
   });
 
-  it("不存在 / 抓取失败（502，不覆盖旧快照）", async () => {
+  it("解析页复用原文：不再请求网络，原样保存为快照", async () => {
+    const reused = JSON.stringify({
+      sites: [{ key: "r", name: "复用站", type: 1, api: "https://r.example.com/api" }],
+    });
+    let called = false;
+    const forbiddenFetch: typeof fetch = async () => {
+      called = true;
+      throw new Error("不应请求网络");
+    };
+    const { req } = await makeApp(forbiddenFetch);
+    const created = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({
+          name: "复用源",
+          url: "https://view.example.com/config.json",
+          text: reused,
+        }),
+      })
+    ).json()) as ExternalConfig;
+    expect(created.hasConfigJson).toBe(true);
+    expect(created.lastFetchVia).toBe("解析页复用");
+    expect(called).toBe(false);
+    const read = await req(`/api/external-configs/${created.id}/raw`);
+    expect(((await read.json()) as { text: string }).text).toBe(reused);
+  });
+
+  it("不存在 / 新增抓取失败仍创建且快照空；重新拉取失败不覆盖旧快照", async () => {
     const { req } = await makeApp(okFetch);
     const missing = await req("/api/external-configs/9999/raw", { method: "POST" });
     expect(missing.status).toBe(404);
 
+    // 新增时抓取失败：照常 201，快照为空
     const { req: failReq } = await makeApp(async () => {
       throw new Error("connection refused");
     });
-    const dead = (await (
-      await failReq("/api/external-configs", {
-        method: "POST",
-        body: JSON.stringify({ name: "死源", url: "https://dead.example.com/config.json" }),
-      })
-    ).json()) as ExternalConfig;
+    const createRes = await failReq("/api/external-configs", {
+      method: "POST",
+      body: JSON.stringify({ name: "死源", url: "https://dead.example.com/config.json" }),
+    });
+    expect(createRes.status).toBe(201);
+    const dead = (await createRes.json()) as ExternalConfig;
+    expect(dead.hasConfigJson).toBe(false);
+    expect(dead.lastFetchedAt).toBeNull();
     const failed = await failReq(`/api/external-configs/${dead.id}/raw`, { method: "POST" });
     expect(failed.status).toBe(502);
     expect(((await failed.json()) as { error: string }).error).toContain("抓取失败");
     const after = await failReq(`/api/external-configs/${dead.id}/raw`);
     expect(((await after.json()) as { text: string | null }).text).toBeNull();
+
+    // 已有快照时重新拉取失败：保留旧快照
+    let once = true;
+    const { req: flakyReq } = await makeApp(async () => {
+      if (once) {
+        once = false;
+        return new Response(SAMPLE_CONFIG, { status: 200 });
+      }
+      throw new Error("connection refused");
+    });
+    const alive = (await (
+      await flakyReq("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "抖动源", url: "https://flaky.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+    expect(alive.hasConfigJson).toBe(true);
+    const failedRefresh = await flakyReq(`/api/external-configs/${alive.id}/raw`, { method: "POST" });
+    expect(failedRefresh.status).toBe(502);
+    const kept = await flakyReq(`/api/external-configs/${alive.id}/raw`);
+    expect(((await kept.json()) as { text: string }).text).toBe(SAMPLE_CONFIG);
   });
 });
 

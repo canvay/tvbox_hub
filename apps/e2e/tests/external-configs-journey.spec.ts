@@ -47,25 +47,28 @@ test("配置管理旅程：外部源检测、解析导入、覆盖更新保备�
   await sourceRow.getByRole("button", { name: /检测/ }).click();
   await expect(sourceRow.getByText(/2 个站点 · \d+ms/)).toBeVisible();
 
-  // 查看 JSON：初始无快照 → 拉取（需确认）→ JSON 树中可见站点名
+  // 查看 JSON：新增时已抓取并落库，打开即见内容，无空态
   await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
   const jsonDialog = page.getByRole("dialog");
-  await expect(jsonDialog.getByText(/还没有拉取过配置原文/)).toBeVisible();
-  await jsonDialog.getByRole("button", { name: "拉取配置" }).click();
+  await expect(jsonDialog.getByTestId("config-json")).toBeVisible();
+  await expect(jsonDialog.getByText("e2e导入站甲")).toBeVisible();
+  await expect(jsonDialog.getByText(/来源：/)).toBeVisible();
+  await expect(jsonDialog.getByText(/最近拉取：/)).toBeVisible();
+  await expect(jsonDialog.getByText(/还没有拉取过配置原文/)).toHaveCount(0);
+
+  // 只有点「重新拉取」才重新抓取并覆盖（需确认）
+  await jsonDialog.getByRole("button", { name: "重新拉取" }).click();
   const confirmDialog = page.getByRole("alertdialog");
   await expect(confirmDialog.getByText(/重新拉取配置原文/)).toBeVisible();
   await confirmDialog.getByRole("button", { name: "确认拉取" }).click();
   await expect(jsonDialog.getByTestId("config-json")).toBeVisible();
   await expect(jsonDialog.getByText("e2e导入站甲")).toBeVisible();
-  await expect(jsonDialog.getByText(/来源：/)).toBeVisible();
-  await expect(jsonDialog.getByText(/最近拉取：/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(jsonDialog).toBeHidden();
 
   // 再次查看：直接读已保存快照（无需重新抓取）
   await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
   await expect(page.getByTestId("config-json")).toBeVisible();
-  await expect(page.getByRole("button", { name: "重新拉取" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // 从记录导入：进入解析子页（票 22，不再是弹窗），地址已带入

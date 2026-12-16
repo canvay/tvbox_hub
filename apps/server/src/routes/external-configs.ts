@@ -36,6 +36,8 @@ interface ExternalConfigInput {
   name: string;
   url: string;
   remark?: string;
+  /** 解析页已抓到的原文：新增时直接复用为快照，不再请求网络（仅新增接受） */
+  text?: string;
 }
 
 function validateInput(
@@ -77,6 +79,13 @@ function validateInput(
     value.remark = b.remark?.trim() || undefined;
   }
 
+  if (!partial && b.text !== undefined) {
+    if (typeof b.text !== "string") {
+      return { ok: false, error: "配置原文必须是字符串" };
+    }
+    value.text = b.text;
+  }
+
   return { ok: true, value };
 }
 
@@ -101,12 +110,33 @@ export function registerExternalConfigRoutes(
     const body = await c.req.json().catch(() => null);
     const v = validateInput(body);
     if (!v.ok) return c.json({ error: v.error }, 400);
+
+    // 新增即抓取配置原文并落库：解析页已抓到的内容用 text 复用，避免重复请求
+    let snapshot: { text: string; via: string } | null = null;
+    if (v.value.text !== undefined) {
+      snapshot = { text: v.value.text, via: "解析页复用" };
+    } else {
+      try {
+        snapshot = await fetchConfigText(v.value.url!, fetchFn);
+      } catch {
+        // 抓取失败不阻塞新增：记录照常创建，快照留空供稍后手动拉取
+      }
+    }
+    const now = new Date();
     const [row] = await db
       .insert(externalConfigs)
       .values({
         name: v.value.name!,
         url: v.value.url!,
         remark: v.value.remark ?? null,
+        ...(snapshot
+          ? {
+              lastConfigJson: snapshot.text,
+              lastFetchVia: snapshot.via,
+              lastFetchedAt: now,
+              updatedAt: now,
+            }
+          : {}),
       })
       .returning();
     return c.json(toDto(row!), 201);

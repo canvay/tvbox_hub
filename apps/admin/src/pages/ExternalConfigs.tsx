@@ -491,6 +491,8 @@ function ImportView({
           name: saveForm.name.trim(),
           url: saveForm.url.trim(),
           remark: saveForm.remark.trim() || undefined,
+          // 复用本次解析已抓到的原文，避免同一地址重复抓取
+          text: configText ?? undefined,
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -1195,12 +1197,18 @@ export default function ExternalConfigs() {
           remark: form.remark.trim() || undefined,
         }),
       });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        hasConfigJson?: boolean;
+      };
       if (!res.ok) {
         toast.error(body.error ?? "保存失败");
         return;
       }
       toast.success(editing ? "外部源已更新" : "外部源已添加");
+      if (!editing && body.hasConfigJson === false) {
+        toast.warning("配置拉取失败，可稍后点「重新拉取」获取");
+      }
       setFormOpen(false);
       setEditing(null);
       await load();
