@@ -19,6 +19,9 @@ data/
 .env
 .env.local
 
+# 部署打包产物
+tvbox-hub-*.tar.gz
+
 # 编辑器与系统
 .DS_Store
 Thumbs.db

@@ -69,6 +69,20 @@ gunzip -c tvbox-hub-arm64.tar.gz | docker load
 docker compose up -d
 ```
 
+### 构建并打包镜像
+
+`scripts/package-image.mjs` 把「构建镜像 → 打包成 tar.gz」串成一条命令，产物供后续传到目标设备导入。脚本不连接路由器，也不重建容器。
+
+```bash
+# 默认 arm64，产物 tvbox-hub-arm64.tar.gz（已 gitignore）
+pnpm image:build
+
+# 目标设备是 armv7l
+TARGET_ARCH=armv7 pnpm image:build
+```
+
+可选环境变量：`TARGET_ARCH`（arm64 / armv7 / amd64）、`IMAGE`（默认 `tvbox-hub:latest`）。
+
 ## TVBox 填入指引
 
 1. 后台「配置方案」页选择方案，复制其输出地址：
