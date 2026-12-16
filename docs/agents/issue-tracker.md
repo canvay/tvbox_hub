@@ -7,7 +7,7 @@ v1 的票 01–26 已于 2026-12-11 迁入 GitHub（issue #1–#26），本地�
 ## 编号与状态
 
 - 标题格式：`票 NN：标题`；NN 与本地票号一致（v1 的票 01–26 即 issue #1–#26）
-- **open** = 待办；标签 `status:ready-for-agent` 表示可交给 agent 开工
+- **open** = 待办；标签 `ready-for-agent` 表示可交给 agent 开工
 - **closed / completed** = 已完成；**closed / not planned** = 搁置或不做（例如 v1 票 07）
 - 标签 `spec:v1` 标记首版规格票；里程碑 `v1`
 - 阻塞关系写在正文 `Blocked by: #N`；前置 issue 未关闭前不开工
@@ -18,10 +18,10 @@ v1 的票 01–26 已于 2026-12-11 迁入 GitHub（issue #1–#26），本地�
 gh issue list --repo canvay/tvbox_hub --state open
 gh issue view <N> --repo canvay/tvbox_hub --comments
 gh issue create --repo canvay/tvbox_hub --title "票 NN：标题" --body-file <文件> \
-  --label status:ready-for-agent
+  --label ready-for-agent
 gh issue comment <N> --repo canvay/tvbox_hub --body "..."
 gh issue close <N> --repo canvay/tvbox_hub --reason completed
-gh issue edit <N> --repo canvay/tvbox_hub --add-label status:ready-for-agent
+gh issue edit <N> --repo canvay/tvbox_hub --add-label ready-for-agent
 ```
 
 环境提示：`gh` 安装在 `C:\Program Files\GitHub CLI\`。若当前 Git Bash 的 PATH 还是安装前的旧值，用完整路径 `/c/Program\ Files/GitHub\ CLI/gh.exe`，或重启终端。

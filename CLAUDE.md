@@ -12,6 +12,10 @@
 
 Issues 以 GitHub Issues 为准（`canvay/tvbox_hub`），用 `gh` CLI 读写。v1 规格见 `docs/specs/v1.md`。见 `docs/agents/issue-tracker.md`。
 
+### Triage labels
+
+分诊标签沿用五个标准状态角色，标签名与角色名一致。见 `docs/agents/triage-labels.md`。
+
 ### Domain docs
 
 Single-context 布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents/domain.md`。
