@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
+  Activity,
   Braces,
   ChevronDown,
   CircleAlert,
   Download,
+  Eye,
   Info,
+  Pencil,
   Plus,
-  RefreshCw,
   Save,
   Trash2,
   TriangleAlert,
@@ -603,8 +605,8 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
               <TableRow>
                 <TableHead>名称</TableHead>
                 <TableHead>配置地址</TableHead>
-                <TableHead>备注</TableHead>
                 <TableHead>健康状况</TableHead>
+                <TableHead>备注</TableHead>
                 <TableHead>操作</TableHead>
               </TableRow>
             </TableHeader>
@@ -615,36 +617,50 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
                   <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
                     <ExternalLink href={rec.url} className="text-muted-foreground" />
                   </TableCell>
+                  <TableCell>{renderLastCheck(rec)}</TableCell>
                   <TableCell className="max-w-32 truncate text-muted-foreground">
                     {rec.remark ?? "-"}
                   </TableCell>
-                  <TableCell>{renderLastCheck(rec)}</TableCell>
                   <TableCell>
                     <div className="flex gap-0.5">
                       <Button
-                        variant="link"
-                        size="sm"
+                        variant="ghost"
+                        size="icon"
+                        title="查看详情"
+                        aria-label={`查看详情 ${rec.name}`}
                         onClick={() => {
                           window.location.hash = `#/external/${rec.id}`;
                         }}
                       >
-                        查看详情
+                        <Eye />
                       </Button>
                       <Button
-                        variant="link"
-                        size="sm"
+                        variant="ghost"
+                        size="icon"
+                        title="检测"
+                        aria-label={`检测 ${rec.name}`}
                         disabled={checkingId === rec.id}
                         onClick={() => void handleCheck(rec)}
                       >
-                        <RefreshCw />
-                        检测
+                        <Activity />
                       </Button>
-                      <Button variant="link" size="sm" onClick={() => openEdit(rec)}>
-                        编辑
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="编辑"
+                        aria-label={`编辑 ${rec.name}`}
+                        onClick={() => openEdit(rec)}
+                      >
+                        <Pencil />
                       </Button>
-                      <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(rec)}>
+                      <Button
+                        variant="link-danger"
+                        size="icon"
+                        title="删除"
+                        aria-label={`删除 ${rec.name}`}
+                        onClick={() => setDeleteTarget(rec)}
+                      >
                         <Trash2 />
-                        删除
                       </Button>
                     </div>
                   </TableCell>
