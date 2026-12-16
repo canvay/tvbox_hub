@@ -128,6 +128,58 @@ const PLAYER_TYPE_OPTIONS = [
   { value: "10", label: "MXPlayer (10)" },
 ];
 
+type StyleType = "rect" | "list";
+const STYLE_NONE = "__none__";
+const STYLE_TYPE_OPTIONS = [
+  { value: "rect", label: "rect · 海报网格宫格" },
+  { value: "list", label: "list · 单列列表" },
+] as const;
+const STYLE_RATIO_MIN = 0.1;
+const STYLE_RATIO_DEFAULT = 0.75;
+
+/** 展示风格编辑器草稿；type 为 STYLE_NONE 表示不设置（继承默认值） */
+interface StyleDraft {
+  type: StyleType | typeof STYLE_NONE;
+  ratio: string;
+}
+const EMPTY_STYLE_DRAFT: StyleDraft = { type: STYLE_NONE, ratio: String(STYLE_RATIO_DEFAULT) };
+
+/** 把 style JSON 字符串解析成结构化值；不符合约束（含历史纯文本）时按未设置处理。
+ * list 模式不需要 ratio，缺省按默认 0.75 处理。 */
+function parseStyle(raw: string): { type: StyleType; ratio: number } | null {
+  if (!raw.trim()) return null;
+  try {
+    const v = JSON.parse(raw) as { type?: unknown; ratio?: unknown };
+    if (!v || typeof v !== "object") return null;
+    if (v.type === "list") return { type: "list", ratio: STYLE_RATIO_DEFAULT };
+    if (
+      v.type === "rect" &&
+      typeof v.ratio === "number" &&
+      Number.isFinite(v.ratio) &&
+      v.ratio >= STYLE_RATIO_MIN
+    ) {
+      return { type: "rect", ratio: v.ratio };
+    }
+  } catch {
+    /* 非 JSON（历史值）按未设置处理 */
+  }
+  return null;
+}
+
+/** 把编辑器草稿序列化为符合约定的 style JSON 字符串；list 不写入可见的 ratio 输入 */
+function serializeStyle(draft: StyleDraft): string {
+  if (draft.type === "list") return JSON.stringify({ type: "list", ratio: STYLE_RATIO_DEFAULT });
+  const n = Number(draft.ratio);
+  const ratio = Number.isFinite(n) && n >= STYLE_RATIO_MIN ? n : STYLE_RATIO_DEFAULT;
+  return JSON.stringify({ type: "rect", ratio });
+}
+
+function formatStyle(raw: string): string {
+  const parsed = parseStyle(raw);
+  if (!parsed) return raw;
+  return parsed.type === "list" ? "list" : `rect ${parsed.ratio}`;
+}
+
 /** 进入编辑时的基线快照，用于「取消」回滚草稿 */
 interface SettingsDraft {
   name: string;
@@ -173,6 +225,27 @@ function Section({
       </div>
       {children}
     </section>
+  );
+}
+
+/** 站点设置（覆盖）弹窗内的功能分组：用 fieldset/legend 表达语义分组 */
+function OverrideGroup({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-base border border-border p-3">
+      <legend className="px-1 text-xs font-semibold text-muted-foreground">
+        {title}
+        {hint && <span className="ml-2 font-normal text-subtle">{hint}</span>}
+      </legend>
+      {children}
+    </fieldset>
   );
 }
 
@@ -442,6 +515,7 @@ export default function Profiles() {
   const [overrideTarget, setOverrideTarget] = useState<number | null>(null);
   const [overrideDraft, setOverrideDraft] = useState<SiteOverrideDraft>(EMPTY_OVERRIDE);
   const [overrideCategoryDraft, setOverrideCategoryDraft] = useState("");
+  const [styleDraft, setStyleDraft] = useState<StyleDraft>(EMPTY_STYLE_DRAFT);
   const [flagValues, setFlagValues] = useState<string[]>([]);
   const [wallpaperId, setWallpaperId] = useState<string>("none");
   const [spiderId, setSpiderId] = useState<string>("none");
@@ -743,6 +817,8 @@ export default function Profiles() {
     setOverrideTarget(siteId);
     setOverrideDraft({ ...(siteOverrides[siteId] ?? EMPTY_OVERRIDE) });
     setOverrideCategoryDraft("");
+    const parsed = parseStyle(siteOverrides[siteId]?.style ?? "");
+    setStyleDraft(parsed ? { type: parsed.type, ratio: String(parsed.ratio) } : { ...EMPTY_STYLE_DRAFT });
   }
 
   function addOverrideCategory() {
@@ -754,19 +830,23 @@ export default function Profiles() {
 
   function commitOverride() {
     if (overrideTarget === null) return;
+    const committed: SiteOverrideDraft = {
+      ...overrideDraft,
+      style: styleDraft.type === STYLE_NONE ? "" : serializeStyle(styleDraft),
+    };
     const hasAny =
-      overrideDraft.searchable !== "" ||
-      overrideDraft.quickSearch !== "" ||
-      overrideDraft.filterable !== "" ||
-      overrideDraft.hide !== "" ||
-      overrideDraft.categories.length > 0 ||
-      overrideDraft.style.trim() !== "" ||
-      overrideDraft.playerType !== "" ||
-      overrideDraft.playerUrl.trim() !== "" ||
-      overrideDraft.clickSelector.trim() !== "";
+      committed.searchable !== "" ||
+      committed.quickSearch !== "" ||
+      committed.filterable !== "" ||
+      committed.hide !== "" ||
+      committed.categories.length > 0 ||
+      committed.style.trim() !== "" ||
+      committed.playerType !== "" ||
+      committed.playerUrl.trim() !== "" ||
+      committed.clickSelector.trim() !== "";
     setSiteOverrides((prev) => {
       const next = { ...prev };
-      if (hasAny) next[overrideTarget] = { ...overrideDraft };
+      if (hasAny) next[overrideTarget] = committed;
       else delete next[overrideTarget];
       return next;
     });
@@ -782,7 +862,7 @@ export default function Profiles() {
       o.filterable !== "" ? `筛选 ${o.filterable}` : null,
       o.hide !== "" ? `隐藏 ${o.hide}` : null,
       o.categories.length > 0 ? `分类 ${o.categories.join("/")}` : null,
-      o.style !== "" ? `风格 ${o.style}` : null,
+      o.style !== "" ? `风格 ${formatStyle(o.style)}` : null,
       o.playerType !== "" ? `内核 ${o.playerType}` : null,
       o.playerUrl ? `解析 ${o.playerUrl}` : null,
       o.clickSelector ? `嗅探 ${o.clickSelector}` : null,
@@ -1665,127 +1745,162 @@ export default function Profiles() {
             </DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-3">
-              {(Object.keys(SWITCH_OVERRIDE_LABELS) as Array<keyof typeof SWITCH_OVERRIDE_LABELS>).map(
-                (key) => (
-                  <div key={key} className="flex flex-col gap-1.5">
-                    <Label htmlFor={`override-${key}`}>{SWITCH_OVERRIDE_LABELS[key]}</Label>
-                    <Select
-                      value={overrideDraft[key] || INHERIT}
-                      onValueChange={(v) =>
-                        setOverrideDraft({ ...overrideDraft, [key]: v === INHERIT ? "" : v })
-                      }
-                    >
-                      <SelectTrigger id={`override-${key}`} className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={INHERIT}>继承默认</SelectItem>
-                        <SelectItem value="1">是</SelectItem>
-                        <SelectItem value="0">否</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ),
-              )}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="override-categories">分类白名单 / 重排序</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="override-categories"
-                  placeholder="输入分类后回车，如：电影"
-                  maxLength={30}
-                  value={overrideCategoryDraft}
-                  onChange={(e) => setOverrideCategoryDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addOverrideCategory();
-                    }
-                  }}
-                />
-                <Button type="button" variant="secondary" onClick={addOverrideCategory}>
-                  添加分类
-                </Button>
-              </div>
-              {overrideDraft.categories.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {overrideDraft.categories.map((category) => (
-                    <Badge key={category} variant="outline">
-                      {category}
-                      <button
-                        type="button"
-                        className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        aria-label={`移除分类 ${category}`}
-                        onClick={() =>
-                          setOverrideDraft({
-                            ...overrideDraft,
-                            categories: overrideDraft.categories.filter((c) => c !== category),
-                          })
+            <OverrideGroup title="展示与搜索开关" hint="控制站点在客户端的搜索与列表呈现">
+              <div className="grid grid-cols-2 gap-3">
+                {(Object.keys(SWITCH_OVERRIDE_LABELS) as Array<keyof typeof SWITCH_OVERRIDE_LABELS>).map(
+                  (key) => (
+                    <div key={key} className="flex flex-col gap-1.5">
+                      <Label htmlFor={`override-${key}`}>{SWITCH_OVERRIDE_LABELS[key]}</Label>
+                      <Select
+                        value={overrideDraft[key] || INHERIT}
+                        onValueChange={(v) =>
+                          setOverrideDraft({ ...overrideDraft, [key]: v === INHERIT ? "" : v })
                         }
                       >
-                        ×
-                      </button>
-                    </Badge>
-                  ))}
+                        <SelectTrigger id={`override-${key}`} className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={INHERIT}>继承默认</SelectItem>
+                          <SelectItem value="1">是</SelectItem>
+                          <SelectItem value="0">否</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ),
+                )}
+              </div>
+            </OverrideGroup>
+            <OverrideGroup title="分类与展示风格" hint="决定分类入口与封面呈现">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="override-categories">分类白名单 / 重排序</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="override-categories"
+                    placeholder="输入分类后回车，如：电影"
+                    maxLength={30}
+                    value={overrideCategoryDraft}
+                    onChange={(e) => setOverrideCategoryDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addOverrideCategory();
+                      }
+                    }}
+                  />
+                  <Button type="button" variant="secondary" onClick={addOverrideCategory}>
+                    添加分类
+                  </Button>
                 </div>
-              )}
-              <p className="text-xs text-subtle">留空表示不限制分类；按输入顺序输出。</p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="override-style">展示风格（style）</Label>
-              <Input
-                id="override-style"
-                placeholder="留空 = 不设置；如 list / poster"
-                maxLength={100}
-                value={overrideDraft.style}
-                onChange={(e) => setOverrideDraft({ ...overrideDraft, style: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="override-player-type">播放器内核</Label>
-              <Select
-                value={overrideDraft.playerType || INHERIT}
-                onValueChange={(v) =>
-                  setOverrideDraft({ ...overrideDraft, playerType: v === INHERIT ? "" : v })
-                }
-              >
-                <SelectTrigger id="override-player-type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={INHERIT}>继承默认</SelectItem>
-                  {PLAYER_TYPE_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="override-player-url">自定义解析地址（playerUrl）</Label>
-              <Input
-                id="override-player-url"
-                placeholder="留空 = 继承默认"
-                maxLength={500}
-                value={overrideDraft.playerUrl}
-                onChange={(e) => setOverrideDraft({ ...overrideDraft, playerUrl: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="override-click-selector">网页嗅探点击选择器（clickSelector）</Label>
-              <Input
-                id="override-click-selector"
-                placeholder="留空 = 继承默认；如 ddrk.me;#id"
-                maxLength={500}
-                value={overrideDraft.clickSelector}
-                onChange={(e) =>
-                  setOverrideDraft({ ...overrideDraft, clickSelector: e.target.value })
-                }
-              />
-            </div>
+                {overrideDraft.categories.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {overrideDraft.categories.map((category) => (
+                      <Badge key={category} variant="outline">
+                        {category}
+                        <button
+                          type="button"
+                          className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          aria-label={`移除分类 ${category}`}
+                          onClick={() =>
+                            setOverrideDraft({
+                              ...overrideDraft,
+                              categories: overrideDraft.categories.filter((c) => c !== category),
+                            })
+                          }
+                        >
+                          ×
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+                <p className="text-xs text-subtle">留空表示不限制分类；按输入顺序输出。</p>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="override-style-type">展示风格（style）</Label>
+                <Select
+                  value={styleDraft.type}
+                  onValueChange={(v) =>
+                    setStyleDraft((prev) => ({ ...prev, type: v as StyleDraft["type"] }))
+                  }
+                >
+                  <SelectTrigger id="override-style-type" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={STYLE_NONE}>不设置（继承）</SelectItem>
+                    {STYLE_TYPE_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {styleDraft.type === "rect" && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="override-style-ratio">宽高比（ratio）</Label>
+                    <Input
+                      id="override-style-ratio"
+                      type="number"
+                      min={STYLE_RATIO_MIN}
+                      step={0.1}
+                      value={styleDraft.ratio}
+                      onChange={(e) =>
+                        setStyleDraft((prev) => ({ ...prev, ratio: e.target.value }))
+                      }
+                    />
+                    <p className="text-xs text-subtle">
+                      宽高比 = 宽度 / 高度，最小 {STYLE_RATIO_MIN}，默认 {STYLE_RATIO_DEFAULT}；决定封面尺寸与每行显示列数。
+                    </p>
+                  </div>
+                )}
+              </div>
+            </OverrideGroup>
+            <OverrideGroup title="播放设置" hint="按设备/场景覆盖播放行为">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="override-player-type">播放器内核</Label>
+                <Select
+                  value={overrideDraft.playerType || INHERIT}
+                  onValueChange={(v) =>
+                    setOverrideDraft({ ...overrideDraft, playerType: v === INHERIT ? "" : v })
+                  }
+                >
+                  <SelectTrigger id="override-player-type" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={INHERIT}>继承默认</SelectItem>
+                    {PLAYER_TYPE_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="override-player-url">自定义解析地址（playerUrl）</Label>
+                <Input
+                  id="override-player-url"
+                  placeholder="留空 = 继承默认"
+                  maxLength={500}
+                  value={overrideDraft.playerUrl}
+                  onChange={(e) => setOverrideDraft({ ...overrideDraft, playerUrl: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="override-click-selector">网页嗅探点击选择器（clickSelector）</Label>
+                <Input
+                  id="override-click-selector"
+                  placeholder="留空 = 继承默认；如 ddrk.me;#id"
+                  maxLength={500}
+                  value={overrideDraft.clickSelector}
+                  onChange={(e) =>
+                    setOverrideDraft({ ...overrideDraft, clickSelector: e.target.value })
+                  }
+                />
+              </div>
+            </OverrideGroup>
             <p className="text-xs text-subtle">全部选择「继承默认」或留空即取消该站点的覆盖。</p>
             <DialogFooter>
               <Button variant="secondary" onClick={() => setOverrideTarget(null)}>

@@ -58,7 +58,9 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await page.getByRole("option", { name: "是", exact: true }).click();
   await override.getByLabel("分类白名单 / 重排序").fill("电影");
   await override.getByRole("button", { name: "添加分类" }).click();
-  await override.getByLabel("展示风格（style）").fill("poster");
+  await override.getByLabel("展示风格（style）").click();
+  await page.getByRole("option", { name: /rect/ }).click();
+  await override.getByLabel("宽高比（ratio）").fill("1.5");
   await override.getByLabel("播放器内核").click();
   await page.getByRole("option", { name: /IJK/ }).click();
   await override.getByLabel("自定义解析地址（playerUrl）").fill("https://e2e-attrs.example.com/parse");
@@ -73,7 +75,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   expect(out).toMatchObject({
     ext: '{"flag":"ad"}',
     jar: "https://e2e-attrs.example.com/spider.jar;md5;abc",
-    style: "poster",
+    style: '{"type":"rect","ratio":1.5}',
     categories: ["电影"],
     searchable: 0,
     hide: 1,
