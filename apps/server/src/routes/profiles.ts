@@ -200,16 +200,39 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
       return c.json({ error: "成员集合必须是不重复的正整数 id 数组" }, 400);
     }
 
-    // 播放设置覆盖：仅可作用于成员站点，字段留空表示继承站点默认
+    // 展示/播放覆盖：仅可作用于成员站点，字段留空表示继承默认值
     const overrides = body?.siteOverrides ?? [];
     const validPlayerTypes = [-1, 0, 1, 2, 10];
+    const CATEGORY_MAX_COUNT = 20;
+    const CATEGORY_MAX_LENGTH = 30;
+    const STYLE_MAX = 100;
     if (!Array.isArray(overrides)) {
       return c.json({ error: "siteOverrides 必须是数组" }, 400);
     }
     const siteIdSet = new Set(siteIds);
     for (const o of overrides) {
       if (!o || !Number.isInteger(o.siteId) || !siteIdSet.has(o.siteId)) {
-        return c.json({ error: "播放覆盖的 siteId 必须是当前成员站点" }, 400);
+        return c.json({ error: "覆盖的 siteId 必须是当前成员站点" }, 400);
+      }
+      for (const key of ["searchable", "quickSearch", "filterable", "hide"] as const) {
+        const value = o[key];
+        if (value != null && value !== 0 && value !== 1) {
+          return c.json({ error: `${key} 必须是 0、1 或 null` }, 400);
+        }
+      }
+      if (o.categories != null) {
+        if (!Array.isArray(o.categories)) {
+          return c.json({ error: "categories 必须是字符串数组或 null" }, 400);
+        }
+        if (o.categories.length > CATEGORY_MAX_COUNT) {
+          return c.json({ error: `分类最多 ${CATEGORY_MAX_COUNT} 个` }, 400);
+        }
+        if (o.categories.some((v) => typeof v !== "string" || v.trim().length === 0 || v.length > CATEGORY_MAX_LENGTH)) {
+          return c.json({ error: `分类必须是 1~${CATEGORY_MAX_LENGTH} 字的非空字符串` }, 400);
+        }
+      }
+      if (o.style != null && (typeof o.style !== "string" || o.style.length > STYLE_MAX)) {
+        return c.json({ error: `style 必须是字符串或 null，且不超过 ${STYLE_MAX} 字` }, 400);
       }
       if (o.playerType != null && !validPlayerTypes.includes(o.playerType)) {
         return c.json({ error: "playerType 必须是 -1/0/1/2/10 之一" }, 400);

@@ -34,15 +34,6 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
     const config = buildRepoConfig({
       sites: siteRows.map((r) => {
         const o = overrideById.get(r.id);
-        let categories: string[] = [];
-        try {
-          const parsed: unknown = JSON.parse(r.categories);
-          if (Array.isArray(parsed)) {
-            categories = parsed.filter((v): v is string => typeof v === "string");
-          }
-        } catch {
-          // 异常数据按无分类限制处理
-        }
         return {
           id: r.id,
           name: r.name,
@@ -50,12 +41,12 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
           url: r.url,
           ext: r.ext,
           jar: r.jar,
-          searchable: r.searchable as 0 | 1,
-          quickSearch: r.quickSearch as 0 | 1,
-          filterable: r.filterable as 0 | 1,
-          hide: r.hide as 0 | 1,
-          categories,
-          style: r.style,
+          categories: o?.categories ?? undefined,
+          style: o?.style ?? undefined,
+          searchable: o?.searchable ?? undefined,
+          quickSearch: o?.quickSearch ?? undefined,
+          filterable: o?.filterable ?? undefined,
+          hide: o?.hide ?? undefined,
           playerType: o?.playerType ?? undefined,
           playerUrl: o?.playerUrl ?? undefined,
           clickSelector: o?.clickSelector ?? undefined,

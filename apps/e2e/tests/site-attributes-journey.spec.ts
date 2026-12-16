@@ -11,7 +11,7 @@ async function login(page: Page) {
 
 const NAME = "e2e属性站";
 
-test("站点属性旅程：表单补全属性 + 方案级播放覆盖 → 配置输出", async ({ page }) => {
+test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → 配置输出", async ({ page }) => {
   await login(page);
 
   // 新增站点
@@ -22,26 +22,20 @@ test("站点属性旅程：表单补全属性 + 方案级播放覆盖 → 配置
   await add.getByLabel("接口地址").fill("https://e2e-attrs.example.com/api.php/provide/vod");
   await add.getByRole("button", { name: /确\s*定/ }).click();
 
-  // 编辑补齐属性
+  // 编辑补齐站点级属性（只有 ext/jar，展示类字段不在站点表单里）
   const row = page.getByRole("row", { name: new RegExp(NAME) });
   await row.getByRole("button", { name: "编辑" }).click();
   const edit = page.getByRole("dialog");
   await edit.getByLabel("扩展参数（ext）").fill('{"flag":"ad"}');
   await edit.getByLabel("站点 jar（Java 爬虫源）").fill("https://e2e-attrs.example.com/spider.jar;md5;abc");
-  await edit.getByLabel("展示风格（style）").fill("poster");
-  await edit.getByLabel("分类白名单 / 重排序").fill("电影");
-  await edit.getByRole("button", { name: "添加分类" }).click();
-  await edit.getByRole("checkbox", { name: "参与全局搜索" }).uncheck();
   await edit.getByRole("button", { name: /确\s*定/ }).click();
   await expect(row).toBeVisible();
 
   const site = (await (
     await page.request.get("/api/sites")
-  ).json()) as { items: Array<{ id: number; name: string; ext: string; categories: string[]; searchable: number }> };
+  ).json()) as { items: Array<{ id: number; name: string; ext: string }> };
   const saved = site.items.find((s) => s.name === NAME)!;
   expect(saved.ext).toBe('{"flag":"ad"}');
-  expect(saved.categories).toEqual(["电影"]);
-  expect(saved.searchable).toBe(0);
 
   // 加入默认方案
   const members = (await (
@@ -51,13 +45,20 @@ test("站点属性旅程：表单补全属性 + 方案级播放覆盖 → 配置
     data: { siteIds: [...members.siteIds, saved.id], channelIds: [], parseIds: [] },
   });
 
-  // 方案里设置该站点的播放覆盖
+  // 方案里设置该站点的展示与播放覆盖
   await page.getByRole("link", { name: "方案", exact: true }).click();
   await page.getByTestId("edit-profile").click();
   await page.getByLabel("站点筛选").fill(NAME);
   const siteRow = page.locator(`[data-testid='site-row-${saved.id}']`);
-  await siteRow.getByRole("button", { name: /播放设置/ }).click();
+  await siteRow.getByRole("button", { name: /站点设置/ }).click();
   const override = page.getByRole("dialog");
+  await override.getByLabel("参与全局搜索").click();
+  await page.getByRole("option", { name: "否", exact: true }).click();
+  await override.getByLabel("多站点列表中隐藏").click();
+  await page.getByRole("option", { name: "是", exact: true }).click();
+  await override.getByLabel("分类白名单 / 重排序").fill("电影");
+  await override.getByRole("button", { name: "添加分类" }).click();
+  await override.getByLabel("展示风格（style）").fill("poster");
   await override.getByLabel("播放器内核").click();
   await page.getByRole("option", { name: /IJK/ }).click();
   await override.getByLabel("自定义解析地址（playerUrl）").fill("https://e2e-attrs.example.com/parse");
@@ -67,9 +68,7 @@ test("站点属性旅程：表单补全属性 + 方案级播放覆盖 → 配置
 
   const cfg = (await (
     await page.request.get("/api/config/repo.json")
-  ).json()) as {
-    sites: Array<Record<string, unknown>>;
-  };
+  ).json()) as { sites: Array<Record<string, unknown>> };
   const out = cfg.sites.find((s) => s.name === NAME)!;
   expect(out).toMatchObject({
     ext: '{"flag":"ad"}',
@@ -77,6 +76,7 @@ test("站点属性旅程：表单补全属性 + 方案级播放覆盖 → 配置
     style: "poster",
     categories: ["电影"],
     searchable: 0,
+    hide: 1,
     playerType: 1,
     playerUrl: "https://e2e-attrs.example.com/parse",
   });

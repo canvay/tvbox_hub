@@ -92,13 +92,6 @@ interface SiteFormState {
   ext: string;
   /** 站点级 jar 包地址 */
   jar: string;
-  searchable: 0 | 1;
-  quickSearch: 0 | 1;
-  filterable: 0 | 1;
-  hide: 0 | 1;
-  /** 分类白名单及重排序 */
-  categories: string[];
-  style: string;
   /** 爬虫类型；仅 type=3 有意义 */
   spiderType: SpiderType;
 }
@@ -112,12 +105,6 @@ const EMPTY_FORM: SiteFormState = {
   tags: [],
   ext: "",
   jar: "",
-  searchable: 1,
-  quickSearch: 1,
-  filterable: 1,
-  hide: 0,
-  categories: [],
-  style: "",
   spiderType: "unknown",
 };
 
@@ -144,7 +131,6 @@ export default function Sites() {
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<SiteFormState>(EMPTY_FORM);
   const [tagDraft, setTagDraft] = useState("");
-  const [categoryDraft, setCategoryDraft] = useState("");
   /** 用户是否手动改过爬虫类型：改过就不再随 URL 自动推断覆盖 */
   const [spiderTypeTouched, setSpiderTypeTouched] = useState(false);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
@@ -222,7 +208,6 @@ export default function Sites() {
     setEditing(null);
     setForm(EMPTY_FORM);
     setTagDraft("");
-    setCategoryDraft("");
     setSpiderTypeTouched(false);
     setFormErrors({});
     setFormOpen(true);
@@ -239,16 +224,9 @@ export default function Sites() {
       tags: [...site.tags],
       ext: site.ext ?? "",
       jar: site.jar ?? "",
-      searchable: site.searchable,
-      quickSearch: site.quickSearch,
-      filterable: site.filterable,
-      hide: site.hide,
-      categories: [...site.categories],
-      style: site.style ?? "",
       spiderType: site.spiderType ?? inferSpiderType(site.url),
     });
     setTagDraft("");
-    setCategoryDraft("");
     setSpiderTypeTouched(false);
     setFormErrors({});
     setFormOpen(true);
@@ -279,25 +257,6 @@ export default function Sites() {
     }
     setForm({ ...form, tags: [...form.tags, tag] });
     setTagDraft("");
-  }
-
-  function addCategory() {
-    const category = categoryDraft.trim();
-    if (!category) return;
-    if (category.length > TAG_MAX_LENGTH) {
-      toast.error(`单个分类不能超过 ${TAG_MAX_LENGTH} 字`);
-      return;
-    }
-    if (form.categories.includes(category)) {
-      toast.error("分类已存在");
-      return;
-    }
-    if (form.categories.length >= TAG_MAX_COUNT) {
-      toast.error(`最多添加 ${TAG_MAX_COUNT} 个分类`);
-      return;
-    }
-    setForm({ ...form, categories: [...form.categories, category] });
-    setCategoryDraft("");
   }
 
   function validateForm(): boolean {
@@ -333,12 +292,6 @@ export default function Sites() {
           tags: form.tags,
           ext: form.ext.trim() || null,
           jar: form.jar.trim() || null,
-          searchable: form.searchable,
-          quickSearch: form.quickSearch,
-          filterable: form.filterable,
-          hide: form.hide,
-          categories: form.categories,
-          style: form.style.trim() || null,
           spiderType: form.type === "3" ? form.spiderType : null,
         }),
       });
@@ -876,81 +829,6 @@ export default function Sites() {
                 value={form.jar}
                 onChange={(e) => setForm({ ...form, jar: e.target.value })}
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-style">展示风格（style）</Label>
-              <Input
-                id="site-style"
-                placeholder="选填；如 list / poster"
-                maxLength={100}
-                value={form.style}
-                onChange={(e) => setForm({ ...form, style: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-categories">分类白名单 / 重排序</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="site-categories"
-                  placeholder="输入分类后回车，如：电影"
-                  maxLength={TAG_MAX_LENGTH}
-                  value={categoryDraft}
-                  onChange={(e) => setCategoryDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addCategory();
-                    }
-                  }}
-                />
-                <Button type="button" variant="secondary" onClick={addCategory}>
-                  添加分类
-                </Button>
-              </div>
-              {form.categories.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {form.categories.map((category) => (
-                    <Badge key={category} variant="outline">
-                      {category}
-                      <button
-                        type="button"
-                        className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        aria-label={`移除分类 ${category}`}
-                        onClick={() =>
-                          setForm({
-                            ...form,
-                            categories: form.categories.filter((c) => c !== category),
-                          })
-                        }
-                      >
-                        ×
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
-              <p className="text-xs text-subtle">留空表示不限制分类；按输入顺序输出。</p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  ["searchable", "参与全局搜索"],
-                  ["quickSearch", "支持快速搜索"],
-                  ["filterable", "支持分类筛选"],
-                  ["hide", "多站点列表中隐藏"],
-                ] as const
-              ).map(([key, label]) => (
-                <label key={key} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={form[key] === 1}
-                    onCheckedChange={(checked) =>
-                      setForm({ ...form, [key]: checked === true ? 1 : 0 })
-                    }
-                    aria-label={label}
-                  />
-                  {label}
-                </label>
-              ))}
             </div>
             <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>

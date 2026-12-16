@@ -100,18 +100,6 @@ export interface Site {
   ext: string | null;
   /** 站点级 jar 包地址（Java 爬虫源可带 ;md5;hash 后缀） */
   jar: string | null;
-  /** 是否参与全局搜索（0/1，默认 1） */
-  searchable: 0 | 1;
-  /** 是否支持快速搜索（0/1，默认 1） */
-  quickSearch: 0 | 1;
-  /** 是否支持分类筛选（0/1，默认 1） */
-  filterable: 0 | 1;
-  /** 是否在多站点选择列表中隐藏（0/1，默认 0） */
-  hide: 0 | 1;
-  /** 分类白名单及重排序（空数组 = 不限制） */
-  categories: string[];
-  /** 前端展示风格偏好 */
-  style: string | null;
   /** type=3 爬虫源的引擎分类；非爬虫源为 null */
   spiderType: SpiderType | null;
   /** js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型 */
@@ -136,18 +124,6 @@ export interface CreateSiteInput {
   ext?: string | null;
   /** 站点级 jar 包地址（可选，可带 ;md5;hash 后缀） */
   jar?: string | null;
-  /** 是否参与全局搜索（0/1，默认 1） */
-  searchable?: 0 | 1;
-  /** 是否支持快速搜索（0/1，默认 1） */
-  quickSearch?: 0 | 1;
-  /** 是否支持分类筛选（0/1，默认 1） */
-  filterable?: 0 | 1;
-  /** 是否在多站点选择列表中隐藏（0/1，默认 0） */
-  hide?: 0 | 1;
-  /** 分类白名单及重排序（可选，空数组 = 不限制） */
-  categories?: string[];
-  /** 前端展示风格偏好（可选） */
-  style?: string | null;
   /** type=3 爬虫源的引擎分类；非爬虫源传 null 或省略 */
   spiderType?: SpiderType | null;
 }
@@ -209,7 +185,7 @@ export interface TvboxRepoConfig {
 /** flags 默认值（TVBox.md 笔记中的事实标准集合） */
 export const DEFAULT_FLAGS = ["youku", "qq", "iqiyi", "m3u8"];
 
-/** buildRepoConfig 的单站点入参：站点级属性 + 已合并的方案级播放覆盖 */
+/** buildRepoConfig 的单站点入参：站点级属性 + 已合并的方案级覆盖 */
 export interface SiteConfigInput {
   id: number;
   name: string;
@@ -217,13 +193,13 @@ export interface SiteConfigInput {
   url: string;
   ext?: string | null;
   jar?: string | null;
+  /** 方案级覆盖（已与默认值合并）：分类/风格/展示开关/播放设置 */
+  categories?: string[];
+  style?: string | null;
   searchable?: 0 | 1;
   quickSearch?: 0 | 1;
   filterable?: 0 | 1;
   hide?: 0 | 1;
-  categories?: string[];
-  style?: string | null;
-  /** 方案级播放覆盖（已与站点默认合并），未设置的不输出 */
   playerType?: number | null;
   playerUrl?: string | null;
   clickSelector?: string | null;
@@ -325,15 +301,6 @@ export interface ParsedSiteEntry {
   ext?: string;
   /** 站点自有的 jar 包地址（保留 ;md5;hash 后缀）；区别于含全局回退的 jarUrl */
   jar?: string | null;
-  /** 类型白名单/重排序 */
-  categories?: string[];
-  /** 前端展示风格偏好 */
-  style?: string;
-  /** 搜索/快搜/筛选开关（0/1） */
-  searchable?: 0 | 1;
-  quickSearch?: 0 | 1;
-  filterable?: 0 | 1;
-  hide?: 0 | 1;
   /** type=3 的引擎推断值；仅导入预览展示，执行时服务端重新推断 */
   spiderType?: SpiderType | null;
   /** java 站点有效 jar 地址（站点 jar 优先，否则顶层 spider 全局 jar）；非 java 为 null */
@@ -607,26 +574,6 @@ export function extractHost(value: string | undefined | null): string | null {
   }
 }
 
-/** 0/1 开关字段：接受数字与字符串形态，其他值按未设置处理 */
-function toZeroOne(value: unknown): 0 | 1 | undefined {
-  const n =
-    typeof value === "number"
-      ? value
-      : typeof value === "string" && /^[01]$/.test(value.trim())
-        ? Number(value)
-        : NaN;
-  return n === 0 || n === 1 ? (n as 0 | 1) : undefined;
-}
-
-/** 字符串数组字段：过滤空串并 trim；无有效项时返回 undefined */
-function toStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const arr = value
-    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
-    .map((v) => v.trim());
-  return arr.length ? arr : undefined;
-}
-
 /** 可选字符串字段：空串按未设置处理 */
 function toOptionalString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -674,12 +621,6 @@ export function parseTvboxConfig(
       api?: unknown;
       ext?: unknown;
       jar?: unknown;
-      categories?: unknown;
-      style?: unknown;
-      searchable?: unknown;
-      quickSearch?: unknown;
-      filterable?: unknown;
-      hide?: unknown;
     };
     const label = typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : `第 ${index + 1} 条`;
 
@@ -729,12 +670,6 @@ export function parseTvboxConfig(
       host: type === 3 ? null : extractHost(api),
       ext: toOptionalString(s.ext),
       jar: siteJar,
-      categories: toStringArray(s.categories),
-      style: toOptionalString(s.style),
-      searchable: toZeroOne(s.searchable),
-      quickSearch: toZeroOne(s.quickSearch),
-      filterable: toZeroOne(s.filterable),
-      hide: toZeroOne(s.hide),
       spiderType,
       jarUrl,
     });
@@ -1016,9 +951,21 @@ export interface Profile {
   spiderId: number | null;
 }
 
-/** 方案成员上的播放设置覆盖（字段为 null/省略 = 继承站点默认） */
-export interface SitePlaybackOverride {
+/** 方案成员上的展示/播放覆盖（字段为 null/省略 = 继承默认值） */
+export interface SiteMemberOverride {
   siteId: number;
+  /** 是否参与全局搜索（默认 1） */
+  searchable?: 0 | 1 | null;
+  /** 是否支持快速搜索（默认 1） */
+  quickSearch?: 0 | 1 | null;
+  /** 是否支持分类筛选（默认 1） */
+  filterable?: 0 | 1 | null;
+  /** 是否在多站点列表中隐藏（默认 0） */
+  hide?: 0 | 1 | null;
+  /** 分类白名单及重排序；null/省略 = 不限制 */
+  categories?: string[] | null;
+  /** 展示风格偏好；null/省略 = 不设置 */
+  style?: string | null;
   playerType?: number | null;
   playerUrl?: string | null;
   clickSelector?: string | null;
@@ -1030,8 +977,8 @@ export interface ProfileMembers {
   siteIds: number[];
   channelIds: number[];
   parseIds: number[];
-  /** 站点播放设置覆盖（仅列出的站点有覆盖；写入时整体替换） */
-  siteOverrides?: SitePlaybackOverride[];
+  /** 站点展示/播放覆盖（仅列出的站点有覆盖；写入时整体替换） */
+  siteOverrides?: SiteMemberOverride[];
 }
 
 /* ------------------------------------------------------------------ */

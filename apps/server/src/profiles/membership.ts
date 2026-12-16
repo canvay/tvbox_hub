@@ -9,7 +9,7 @@ import {
 } from "../db/schema.js";
 import type { AppDatabase } from "../db/index.js";
 import type { ProfileRow } from "../db/schema.js";
-import type { ProfileMembers, SitePlaybackOverride } from "@tvbox-hub/shared";
+import type { ProfileMembers, SiteMemberOverride } from "@tvbox-hub/shared";
 
 /**
  * 方案成员关系的读写（票 13 默认方案 → 票 14 泛化到全部方案）。
@@ -52,6 +52,12 @@ export async function getProfileMembers(
       playerType: profileSites.playerType,
       playerUrl: profileSites.playerUrl,
       clickSelector: profileSites.clickSelector,
+      searchable: profileSites.searchable,
+      quickSearch: profileSites.quickSearch,
+      filterable: profileSites.filterable,
+      hide: profileSites.hide,
+      categories: profileSites.categories,
+      style: profileSites.style,
     })
     .from(profileSites)
     .where(eq(profileSites.profileId, profileId))
@@ -66,14 +72,45 @@ export async function getProfileMembers(
     .from(profileParses)
     .where(eq(profileParses.profileId, profileId));
 
-  const siteOverrides: SitePlaybackOverride[] = siteRows
-    .filter((r) => r.playerType !== null || r.playerUrl !== null || r.clickSelector !== null)
-    .map((r) => ({
-      siteId: r.id,
-      playerType: r.playerType,
-      playerUrl: r.playerUrl,
-      clickSelector: r.clickSelector,
-    }));
+  const siteOverrides: SiteMemberOverride[] = siteRows
+    .filter((r) =>
+      [
+        r.searchable,
+        r.quickSearch,
+        r.filterable,
+        r.hide,
+        r.categories,
+        r.style,
+        r.playerType,
+        r.playerUrl,
+        r.clickSelector,
+      ].some((v) => v !== null),
+    )
+    .map((r) => {
+      let categories: string[] | null = null;
+      if (r.categories !== null) {
+        try {
+          const parsed: unknown = JSON.parse(r.categories);
+          if (Array.isArray(parsed)) {
+            categories = parsed.filter((v): v is string => typeof v === "string");
+          }
+        } catch {
+          // 异常数据按未设置处理
+        }
+      }
+      return {
+        siteId: r.id,
+        searchable: r.searchable as 0 | 1 | null,
+        quickSearch: r.quickSearch as 0 | 1 | null,
+        filterable: r.filterable as 0 | 1 | null,
+        hide: r.hide as 0 | 1 | null,
+        categories,
+        style: r.style,
+        playerType: r.playerType,
+        playerUrl: r.playerUrl,
+        clickSelector: r.clickSelector,
+      };
+    });
 
   return {
     siteIds: siteRows.map((r) => r.id),
@@ -105,6 +142,12 @@ export async function setProfileMembers(
           playerType: o?.playerType ?? null,
           playerUrl: o?.playerUrl ?? null,
           clickSelector: o?.clickSelector ?? null,
+          searchable: o?.searchable ?? null,
+          quickSearch: o?.quickSearch ?? null,
+          filterable: o?.filterable ?? null,
+          hide: o?.hide ?? null,
+          categories: o?.categories ? JSON.stringify(o.categories) : null,
+          style: o?.style ?? null,
         };
       }),
     );

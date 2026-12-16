@@ -84,22 +84,41 @@ interface ViewItem {
   sub?: string;
 }
 
-/** 方案成员的播放覆盖草稿；空串 = 继承站点默认 */
-interface SitePlaybackDraft {
+/** 方案成员的展示/播放覆盖草稿；空串 = 继承默认值 */
+interface SiteOverrideDraft {
+  searchable: string;
+  quickSearch: string;
+  filterable: string;
+  hide: string;
+  categories: string[];
+  style: string;
   playerType: string;
   playerUrl: string;
   clickSelector: string;
 }
 
-type SiteOverrides = Record<number, SitePlaybackDraft>;
+type SiteOverrides = Record<number, SiteOverrideDraft>;
 
-const EMPTY_OVERRIDE: SitePlaybackDraft = {
+const EMPTY_OVERRIDE: SiteOverrideDraft = {
+  searchable: "",
+  quickSearch: "",
+  filterable: "",
+  hide: "",
+  categories: [],
+  style: "",
   playerType: "",
   playerUrl: "",
   clickSelector: "",
 };
 
-const PLAYER_INHERIT = "__inherit__";
+const INHERIT = "__inherit__";
+
+const SWITCH_OVERRIDE_LABELS = {
+  searchable: "参与全局搜索",
+  quickSearch: "支持快速搜索",
+  filterable: "支持分类筛选",
+  hide: "多站点列表中隐藏",
+} as const;
 
 const PLAYER_TYPE_OPTIONS = [
   { value: "-1", label: "跟随全局默认 (-1)" },
@@ -421,7 +440,8 @@ export default function Profiles() {
   const [members, setMembers] = useState(EMPTY_MEMBERS);
   const [siteOverrides, setSiteOverrides] = useState<SiteOverrides>({});
   const [overrideTarget, setOverrideTarget] = useState<number | null>(null);
-  const [overrideDraft, setOverrideDraft] = useState<SitePlaybackDraft>(EMPTY_OVERRIDE);
+  const [overrideDraft, setOverrideDraft] = useState<SiteOverrideDraft>(EMPTY_OVERRIDE);
+  const [overrideCategoryDraft, setOverrideCategoryDraft] = useState("");
   const [flagValues, setFlagValues] = useState<string[]>([]);
   const [wallpaperId, setWallpaperId] = useState<string>("none");
   const [spiderId, setSpiderId] = useState<string>("none");
@@ -520,6 +540,12 @@ export default function Profiles() {
         parseIds: number[];
         siteOverrides?: Array<{
           siteId: number;
+          searchable?: number | null;
+          quickSearch?: number | null;
+          filterable?: number | null;
+          hide?: number | null;
+          categories?: string[] | null;
+          style?: string | null;
           playerType?: number | null;
           playerUrl?: string | null;
           clickSelector?: string | null;
@@ -540,6 +566,12 @@ export default function Profiles() {
         (body.siteOverrides ?? []).map((o) => [
           o.siteId,
           {
+            searchable: o.searchable == null ? "" : String(o.searchable),
+            quickSearch: o.quickSearch == null ? "" : String(o.quickSearch),
+            filterable: o.filterable == null ? "" : String(o.filterable),
+            hide: o.hide == null ? "" : String(o.hide),
+            categories: o.categories ?? [],
+            style: o.style ?? "",
             playerType: o.playerType == null ? "" : String(o.playerType),
             playerUrl: o.playerUrl ?? "",
             clickSelector: o.clickSelector ?? "",
@@ -705,33 +737,58 @@ export default function Profiles() {
     });
   }
 
-  /* ---------------- 成员播放覆盖 ---------------- */
+  /* ---------------- 成员展示/播放覆盖（编辑态弹窗） ---------------- */
 
   function openOverride(siteId: number) {
     setOverrideTarget(siteId);
     setOverrideDraft({ ...(siteOverrides[siteId] ?? EMPTY_OVERRIDE) });
+    setOverrideCategoryDraft("");
+  }
+
+  function addOverrideCategory() {
+    const category = overrideCategoryDraft.trim();
+    if (!category || overrideDraft.categories.includes(category)) return;
+    setOverrideDraft({ ...overrideDraft, categories: [...overrideDraft.categories, category] });
+    setOverrideCategoryDraft("");
   }
 
   function commitOverride() {
     if (overrideTarget === null) return;
     const hasAny =
+      overrideDraft.searchable !== "" ||
+      overrideDraft.quickSearch !== "" ||
+      overrideDraft.filterable !== "" ||
+      overrideDraft.hide !== "" ||
+      overrideDraft.categories.length > 0 ||
+      overrideDraft.style.trim() !== "" ||
       overrideDraft.playerType !== "" ||
       overrideDraft.playerUrl.trim() !== "" ||
       overrideDraft.clickSelector.trim() !== "";
     setSiteOverrides((prev) => {
       const next = { ...prev };
-      if (hasAny) {
-        next[overrideTarget] = {
-          playerType: overrideDraft.playerType,
-          playerUrl: overrideDraft.playerUrl.trim(),
-          clickSelector: overrideDraft.clickSelector.trim(),
-        };
-      } else {
-        delete next[overrideTarget];
-      }
+      if (hasAny) next[overrideTarget] = { ...overrideDraft };
+      else delete next[overrideTarget];
       return next;
     });
     setOverrideTarget(null);
+  }
+
+  /** 只读态的覆盖摘要，直接挂在站点行上，不再单独成区 */
+  function overrideSummary(o: SiteOverrideDraft | undefined): string {
+    if (!o) return "";
+    return [
+      o.searchable !== "" ? `搜索 ${o.searchable}` : null,
+      o.quickSearch !== "" ? `快搜 ${o.quickSearch}` : null,
+      o.filterable !== "" ? `筛选 ${o.filterable}` : null,
+      o.hide !== "" ? `隐藏 ${o.hide}` : null,
+      o.categories.length > 0 ? `分类 ${o.categories.join("/")}` : null,
+      o.style !== "" ? `风格 ${o.style}` : null,
+      o.playerType !== "" ? `内核 ${o.playerType}` : null,
+      o.playerUrl ? `解析 ${o.playerUrl}` : null,
+      o.clickSelector ? `嗅探 ${o.clickSelector}` : null,
+    ]
+      .filter(Boolean)
+      .join(" / ");
   }
 
   /** 指针拖动：克隆整行做绝对定位浮层跟随鼠标，松开时按 elementFromPoint 找目标行重排。
@@ -883,7 +940,12 @@ export default function Profiles() {
         };
   const siteViewItems: ViewItem[] = [...members.siteIds].map((id) => {
     const s = siteById.get(id);
-    return { key: String(id), label: s?.name ?? `站点 #${id}（已删除）`, sub: s?.url };
+    const override = overrideSummary(siteOverrides[id]);
+    return {
+      key: String(id),
+      label: s?.name ?? `站点 #${id}（已删除）`,
+      sub: override ? `${s?.url ?? ""} · ${override}` : s?.url,
+    };
   });
   const channelViewItems: ViewItem[] = [...members.channelIds].map((id) => {
     const ch = channelById.get(id);
@@ -1007,6 +1069,12 @@ export default function Profiles() {
             .filter(([id]) => members.siteIds.has(Number(id)))
             .map(([id, o]) => ({
               siteId: Number(id),
+              searchable: o.searchable === "" ? null : Number(o.searchable),
+              quickSearch: o.quickSearch === "" ? null : Number(o.quickSearch),
+              filterable: o.filterable === "" ? null : Number(o.filterable),
+              hide: o.hide === "" ? null : Number(o.hide),
+              categories: o.categories.length ? o.categories : null,
+              style: o.style.trim() || null,
               playerType: o.playerType === "" ? null : Number(o.playerType),
               playerUrl: o.playerUrl.trim() || null,
               clickSelector: o.clickSelector.trim() || null,
@@ -1300,26 +1368,6 @@ export default function Profiles() {
                 <Section title={`站点成员（${siteViewItems.length}）`}>
                   <ReadOnlyList items={siteViewItems} empty="未添加站点" />
                 </Section>
-                {Object.keys(siteOverrides).length > 0 && (
-                  <Section title="站点播放覆盖">
-                    <ReadOnlyList
-                      items={Object.entries(siteOverrides).map(([id, o]) => {
-                        const s = siteById.get(Number(id));
-                        const parts = [
-                          o.playerType !== "" ? `内核 ${o.playerType}` : null,
-                          o.playerUrl ? `解析 ${o.playerUrl}` : null,
-                          o.clickSelector ? `嗅探 ${o.clickSelector}` : null,
-                        ].filter(Boolean);
-                        return {
-                          key: `override-${id}`,
-                          label: s?.name ?? `站点 #${id}`,
-                          sub: parts.join(" / "),
-                        };
-                      })}
-                      empty=""
-                    />
-                  </Section>
-                )}
                 <Section title={`直播频道成员（${channelViewItems.length}）`}>
                   <ReadOnlyList items={channelViewItems} empty="未添加直播频道" />
                 </Section>
@@ -1455,7 +1503,7 @@ export default function Profiles() {
                                   className="shrink-0 px-2"
                                   onClick={() => openOverride(s.id)}
                                 >
-                                  播放设置{siteOverrides[s.id] ? " · 已覆盖" : ""}
+                                  站点设置{siteOverrides[s.id] ? " · 已覆盖" : ""}
                                 </Button>
                               )}
                               {selected ? (
@@ -1608,31 +1656,106 @@ export default function Profiles() {
         </DialogContent>
       </Dialog>
 
-      {/* 成员播放设置覆盖弹窗 */}
+      {/* 成员展示/播放覆盖弹窗（编辑态） */}
       <Dialog open={overrideTarget !== null} onOpenChange={(open) => !open && setOverrideTarget(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              播放设置：{overrideTarget !== null ? (siteById.get(overrideTarget)?.name ?? `站点 #${overrideTarget}`) : ""}
+              站点设置：{overrideTarget !== null ? (siteById.get(overrideTarget)?.name ?? `站点 #${overrideTarget}`) : ""}
             </DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-2 gap-3">
+              {(Object.keys(SWITCH_OVERRIDE_LABELS) as Array<keyof typeof SWITCH_OVERRIDE_LABELS>).map(
+                (key) => (
+                  <div key={key} className="flex flex-col gap-1.5">
+                    <Label htmlFor={`override-${key}`}>{SWITCH_OVERRIDE_LABELS[key]}</Label>
+                    <Select
+                      value={overrideDraft[key] || INHERIT}
+                      onValueChange={(v) =>
+                        setOverrideDraft({ ...overrideDraft, [key]: v === INHERIT ? "" : v })
+                      }
+                    >
+                      <SelectTrigger id={`override-${key}`} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={INHERIT}>继承默认</SelectItem>
+                        <SelectItem value="1">是</SelectItem>
+                        <SelectItem value="0">否</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ),
+              )}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="override-categories">分类白名单 / 重排序</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="override-categories"
+                  placeholder="输入分类后回车，如：电影"
+                  maxLength={30}
+                  value={overrideCategoryDraft}
+                  onChange={(e) => setOverrideCategoryDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addOverrideCategory();
+                    }
+                  }}
+                />
+                <Button type="button" variant="secondary" onClick={addOverrideCategory}>
+                  添加分类
+                </Button>
+              </div>
+              {overrideDraft.categories.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {overrideDraft.categories.map((category) => (
+                    <Badge key={category} variant="outline">
+                      {category}
+                      <button
+                        type="button"
+                        className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        aria-label={`移除分类 ${category}`}
+                        onClick={() =>
+                          setOverrideDraft({
+                            ...overrideDraft,
+                            categories: overrideDraft.categories.filter((c) => c !== category),
+                          })
+                        }
+                      >
+                        ×
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-subtle">留空表示不限制分类；按输入顺序输出。</p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="override-style">展示风格（style）</Label>
+              <Input
+                id="override-style"
+                placeholder="留空 = 不设置；如 list / poster"
+                maxLength={100}
+                value={overrideDraft.style}
+                onChange={(e) => setOverrideDraft({ ...overrideDraft, style: e.target.value })}
+              />
+            </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="override-player-type">播放器内核</Label>
               <Select
-                value={overrideDraft.playerType || PLAYER_INHERIT}
+                value={overrideDraft.playerType || INHERIT}
                 onValueChange={(v) =>
-                  setOverrideDraft({
-                    ...overrideDraft,
-                    playerType: v === PLAYER_INHERIT ? "" : v,
-                  })
+                  setOverrideDraft({ ...overrideDraft, playerType: v === INHERIT ? "" : v })
                 }
               >
                 <SelectTrigger id="override-player-type" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={PLAYER_INHERIT}>继承站点默认</SelectItem>
+                  <SelectItem value={INHERIT}>继承默认</SelectItem>
                   {PLAYER_TYPE_OPTIONS.map((o) => (
                     <SelectItem key={o.value} value={o.value}>
                       {o.label}
@@ -1645,7 +1768,7 @@ export default function Profiles() {
               <Label htmlFor="override-player-url">自定义解析地址（playerUrl）</Label>
               <Input
                 id="override-player-url"
-                placeholder="留空 = 继承站点默认"
+                placeholder="留空 = 继承默认"
                 maxLength={500}
                 value={overrideDraft.playerUrl}
                 onChange={(e) => setOverrideDraft({ ...overrideDraft, playerUrl: e.target.value })}
@@ -1655,7 +1778,7 @@ export default function Profiles() {
               <Label htmlFor="override-click-selector">网页嗅探点击选择器（clickSelector）</Label>
               <Input
                 id="override-click-selector"
-                placeholder="留空 = 继承站点默认；如 ddrk.me;#id"
+                placeholder="留空 = 继承默认；如 ddrk.me;#id"
                 maxLength={500}
                 value={overrideDraft.clickSelector}
                 onChange={(e) =>
@@ -1663,7 +1786,7 @@ export default function Profiles() {
                 }
               />
             </div>
-            <p className="text-xs text-subtle">三项全部留空即取消该站点的覆盖。</p>
+            <p className="text-xs text-subtle">全部选择「继承默认」或留空即取消该站点的覆盖。</p>
             <DialogFooter>
               <Button variant="secondary" onClick={() => setOverrideTarget(null)}>
                 取消

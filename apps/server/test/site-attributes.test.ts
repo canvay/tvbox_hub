@@ -37,40 +37,27 @@ async function makeApp() {
 const baseSite = { name: "属性站", type: 1, url: "https://example.com/api.php/provide/vod" };
 
 describe("站点属性 CRUD", () => {
-  it("新增时写入全部站点级属性并在 DTO 回显", async () => {
+  it("新增时写入站点级属性（ext/jar）并在 DTO 回显", async () => {
     const { addSite } = await makeApp();
     const site = await addSite({
       ...baseSite,
       ext: '{"flag":"ad"}',
       jar: "https://example.com/spider.jar;md5;abc",
-      searchable: 0,
-      quickSearch: 0,
-      filterable: 0,
-      hide: 1,
-      categories: ["电影", "电视剧"],
-      style: "poster",
     });
     expect(site.ext).toBe('{"flag":"ad"}');
     expect(site.jar).toBe("https://example.com/spider.jar;md5;abc");
-    expect(site.searchable).toBe(0);
-    expect(site.quickSearch).toBe(0);
-    expect(site.filterable).toBe(0);
-    expect(site.hide).toBe(1);
-    expect(site.categories).toEqual(["电影", "电视剧"]);
-    expect(site.style).toBe("poster");
+    // 展示类字段不属于站点属性
+    expect(site).not.toHaveProperty("searchable");
+    expect(site).not.toHaveProperty("hide");
+    expect(site).not.toHaveProperty("categories");
+    expect(site).not.toHaveProperty("style");
   });
 
-  it("未提供可选属性时使用默认值，输出行为与旧版一致", async () => {
+  it("未提供可选属性时输出仍保持默认展示行为", async () => {
     const { req, addSite, rawApp } = await makeApp();
     const site = await addSite(baseSite);
-    expect(site.searchable).toBe(1);
-    expect(site.quickSearch).toBe(1);
-    expect(site.filterable).toBe(1);
-    expect(site.hide).toBe(0);
-    expect(site.categories).toEqual([]);
     expect(site.ext).toBeNull();
     expect(site.jar).toBeNull();
-    expect(site.style).toBeNull();
 
     await req("/api/profiles/default/members", {
       method: "PUT",
@@ -79,42 +66,34 @@ describe("站点属性 CRUD", () => {
     const cfg = (await rawApp("/api/config/repo.json").then((r) => r.json())) as TvboxRepoConfig;
     expect(cfg.sites[0]).toMatchObject({ searchable: 1, quickSearch: 1, filterable: 1 });
     expect(cfg.sites[0]).not.toHaveProperty("hide");
-    expect(cfg.sites[0]).not.toHaveProperty("ext");
+    expect(cfg.sites[0]).not.toHaveProperty("categories");
+    expect(cfg.sites[0]).not.toHaveProperty("style");
   });
 
-  it("更新可清空扩展参数并改开关；非法 0/1 被拒绝", async () => {
+  it("更新可清空扩展参数；非法站点属性被拒绝", async () => {
     const { req, addSite } = await makeApp();
-    const site = await addSite({ ...baseSite, ext: "x", searchable: 1 });
+    const site = await addSite({ ...baseSite, ext: "x" });
     const updated = await req(`/api/sites/${site.id}`, {
       method: "PUT",
-      body: JSON.stringify({ ext: null, hide: 1, searchable: 0 }),
+      body: JSON.stringify({ ext: null, jar: "https://example.com/j.jar" }),
     });
     expect(updated.status).toBe(200);
     const dto = (await updated.json()) as Site;
     expect(dto.ext).toBeNull();
-    expect(dto.hide).toBe(1);
-    expect(dto.searchable).toBe(0);
+    expect(dto.jar).toBe("https://example.com/j.jar");
 
     const bad = await req(`/api/sites/${site.id}`, {
       method: "PUT",
-      body: JSON.stringify({ searchable: 2 }),
+      body: JSON.stringify({ ext: "a".repeat(2001) }),
     });
     expect(bad.status).toBe(400);
   });
 });
 
-describe("配置输出中的站点属性", () => {
-  it("输出站点级属性；方案级播放覆盖单独生效，未覆盖站点不输出", async () => {
+describe("配置输出中的方案级覆盖", () => {
+  it("输出站点级属性；九项方案覆盖逐站生效，未覆盖站点用默认值", async () => {
     const { req, addSite, rawApp } = await makeApp();
-    const a = await addSite({
-      ...baseSite,
-      ext: "e1",
-      jar: "j1.jar",
-      categories: ["电影"],
-      style: "list",
-      searchable: 0,
-      hide: 1,
-    });
+    const a = await addSite({ ...baseSite, ext: "e1", jar: "j1.jar" });
     const b = await addSite({ ...baseSite, name: "继承站", url: "https://example.com/b" });
     await req("/api/profiles/default/members", {
       method: "PUT",
@@ -123,7 +102,18 @@ describe("配置输出中的站点属性", () => {
         channelIds: [],
         parseIds: [],
         siteOverrides: [
-          { siteId: a.id, playerType: 1, playerUrl: "https://example.com/parse", clickSelector: "x;#id" },
+          {
+            siteId: a.id,
+            categories: ["电影", "电视剧"],
+            style: "list",
+            searchable: 0,
+            quickSearch: 0,
+            filterable: 0,
+            hide: 1,
+            playerType: 1,
+            playerUrl: "https://example.com/parse",
+            clickSelector: "x;#id",
+          },
         ],
       }),
     });
@@ -133,19 +123,23 @@ describe("配置输出中的站点属性", () => {
       key: `hub_${a.id}`,
       ext: "e1",
       jar: "j1.jar",
-      categories: ["电影"],
+      categories: ["电影", "电视剧"],
       style: "list",
       searchable: 0,
+      quickSearch: 0,
+      filterable: 0,
       hide: 1,
       playerType: 1,
       playerUrl: "https://example.com/parse",
       clickSelector: "x;#id",
     });
-    expect(cfg.sites[1]).not.toHaveProperty("playerType");
+    expect(cfg.sites[1]).toMatchObject({ searchable: 1, quickSearch: 1, filterable: 1 });
     expect(cfg.sites[1]).not.toHaveProperty("hide");
+    expect(cfg.sites[1]).not.toHaveProperty("categories");
+    expect(cfg.sites[1]).not.toHaveProperty("playerType");
   });
 
-  it("成员端点回读覆盖；非法 siteId 被拒绝", async () => {
+  it("成员端点回读九项覆盖；非法 siteId / 非法值被拒绝", async () => {
     const { req, addSite } = await makeApp();
     const a = await addSite(baseSite);
     const res = await req("/api/profiles/default/members", {
@@ -154,14 +148,27 @@ describe("配置输出中的站点属性", () => {
         siteIds: [a.id],
         channelIds: [],
         parseIds: [],
-        siteOverrides: [{ siteId: a.id, playerType: 10 }],
+        siteOverrides: [{ siteId: a.id, categories: ["电影"], style: "poster", hide: 1, playerType: 10 }],
       }),
     });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { siteOverrides: Array<{ siteId: number; playerType: number }> };
-    expect(body.siteOverrides).toEqual([{ siteId: a.id, playerType: 10, playerUrl: null, clickSelector: null }]);
+    const body = (await res.json()) as { siteOverrides: Array<Record<string, unknown>> };
+    expect(body.siteOverrides).toEqual([
+      {
+        siteId: a.id,
+        searchable: null,
+        quickSearch: null,
+        filterable: null,
+        hide: 1,
+        categories: ["电影"],
+        style: "poster",
+        playerType: 10,
+        playerUrl: null,
+        clickSelector: null,
+      },
+    ]);
 
-    const bad = await req("/api/profiles/default/members", {
+    const badId = await req("/api/profiles/default/members", {
       method: "PUT",
       body: JSON.stringify({
         siteIds: [a.id],
@@ -170,12 +177,23 @@ describe("配置输出中的站点属性", () => {
         siteOverrides: [{ siteId: 999 }],
       }),
     });
-    expect(bad.status).toBe(400);
+    expect(badId.status).toBe(400);
+
+    const badValue = await req("/api/profiles/default/members", {
+      method: "PUT",
+      body: JSON.stringify({
+        siteIds: [a.id],
+        channelIds: [],
+        parseIds: [],
+        siteOverrides: [{ siteId: a.id, categories: "电影" }],
+      }),
+    });
+    expect(badValue.status).toBe(400);
   });
 });
 
 describe("配置导入保留站点属性", () => {
-  it("parseTvboxConfig 提取 ext / 站点 jar（含后缀）/ 开关 / 分类 / 风格", () => {
+  it("parseTvboxConfig 只提取 ext / 站点 jar（含后缀）；分类/风格/开关不随站点导入", () => {
     const parsed = parseTvboxConfig(
       JSON.stringify({
         spider: "https://cdn.example.com/global.jar",
@@ -201,14 +219,12 @@ describe("配置导入保留站点属性", () => {
       ext: "ext-value",
       jar: "https://example.com/jars/a.jar;md5;123",
       jarUrl: "https://example.com/jars/a.jar",
-      categories: ["电影"],
-      style: "poster",
-      searchable: 0,
-      hide: 1,
     });
+    expect(parsed.sites[0]).not.toHaveProperty("categories");
+    expect(parsed.sites[0]).not.toHaveProperty("searchable");
   });
 
-  it("执行导入时把属性落库", async () => {
+  it("执行导入时把站点级属性落库", async () => {
     const { req, appDb } = await makeApp();
     const res = await req("/api/sites/import", {
       method: "POST",
@@ -222,8 +238,6 @@ describe("配置导入保留站点属性", () => {
             jar: "https://example.com/import.jar;md5;x",
             categories: ["综艺"],
             style: "list",
-            searchable: 0,
-            hide: 1,
           },
         ],
       }),
@@ -233,9 +247,7 @@ describe("配置导入保留站点属性", () => {
     expect(sites).toHaveLength(1);
     expect(sites[0]!.ext).toBe("imported-ext");
     expect(sites[0]!.jar).toBe("https://example.com/import.jar;md5;x");
-    expect(sites[0]!.categories).toBe('["综艺"]');
-    expect(sites[0]!.style).toBe("list");
-    expect(sites[0]!.searchable).toBe(0);
-    expect(sites[0]!.hide).toBe(1);
+    expect(sites[0]!).not.toHaveProperty("categories");
+    expect(sites[0]!).not.toHaveProperty("style");
   });
 });
