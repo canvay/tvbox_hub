@@ -120,6 +120,13 @@
       "when": 1797343523604,
       "tag": "0016_admin-credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797420289008,
+      "tag": "0017_site-attributes",
+      "breakpoints": true
     }
   ]
 }

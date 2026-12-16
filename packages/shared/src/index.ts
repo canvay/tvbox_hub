@@ -96,6 +96,22 @@ export interface Site {
   remark: string | null;
   /** 文本标签（可多个，通用自由分类；空数组表示无标签） */
   tags: string[];
+  /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
+  ext: string | null;
+  /** 站点级 jar 包地址（Java 爬虫源可带 ;md5;hash 后缀） */
+  jar: string | null;
+  /** 是否参与全局搜索（0/1，默认 1） */
+  searchable: 0 | 1;
+  /** 是否支持快速搜索（0/1，默认 1） */
+  quickSearch: 0 | 1;
+  /** 是否支持分类筛选（0/1，默认 1） */
+  filterable: 0 | 1;
+  /** 是否在多站点选择列表中隐藏（0/1，默认 0） */
+  hide: 0 | 1;
+  /** 分类白名单及重排序（空数组 = 不限制） */
+  categories: string[];
+  /** 前端展示风格偏好 */
+  style: string | null;
   /** type=3 爬虫源的引擎分类；非爬虫源为 null */
   spiderType: SpiderType | null;
   /** js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型 */
@@ -116,6 +132,22 @@ export interface CreateSiteInput {
   remark?: string;
   /** 文本标签（可选，多个） */
   tags?: string[];
+  /** 扩展参数（可选，透传给爬虫/解析接口） */
+  ext?: string | null;
+  /** 站点级 jar 包地址（可选，可带 ;md5;hash 后缀） */
+  jar?: string | null;
+  /** 是否参与全局搜索（0/1，默认 1） */
+  searchable?: 0 | 1;
+  /** 是否支持快速搜索（0/1，默认 1） */
+  quickSearch?: 0 | 1;
+  /** 是否支持分类筛选（0/1，默认 1） */
+  filterable?: 0 | 1;
+  /** 是否在多站点选择列表中隐藏（0/1，默认 0） */
+  hide?: 0 | 1;
+  /** 分类白名单及重排序（可选，空数组 = 不限制） */
+  categories?: string[];
+  /** 前端展示风格偏好（可选） */
+  style?: string | null;
   /** type=3 爬虫源的引擎分类；非爬虫源传 null 或省略 */
   spiderType?: SpiderType | null;
 }
@@ -135,7 +167,14 @@ export interface TvboxSite {
   searchable?: 0 | 1;
   quickSearch?: 0 | 1;
   filterable?: 0 | 1;
+  hide?: 0 | 1;
   ext?: string;
+  jar?: string;
+  categories?: string[];
+  style?: string;
+  playerUrl?: string;
+  playerType?: number;
+  clickSelector?: string;
 }
 
 /** 单仓配置里的直播组（票 09 填充） */
@@ -170,9 +209,29 @@ export interface TvboxRepoConfig {
 /** flags 默认值（TVBox.md 笔记中的事实标准集合） */
 export const DEFAULT_FLAGS = ["youku", "qq", "iqiyi", "m3u8"];
 
+/** buildRepoConfig 的单站点入参：站点级属性 + 已合并的方案级播放覆盖 */
+export interface SiteConfigInput {
+  id: number;
+  name: string;
+  type: SiteType;
+  url: string;
+  ext?: string | null;
+  jar?: string | null;
+  searchable?: 0 | 1;
+  quickSearch?: 0 | 1;
+  filterable?: 0 | 1;
+  hide?: 0 | 1;
+  categories?: string[];
+  style?: string | null;
+  /** 方案级播放覆盖（已与站点默认合并），未设置的不输出 */
+  playerType?: number | null;
+  playerUrl?: string | null;
+  clickSelector?: string | null;
+}
+
 export interface BuildRepoConfigInput {
   /** 方案成员站点；key 由 hub_<id> 生成，保证唯一且稳定 */
-  sites: Array<Pick<Site, "id" | "name" | "type" | "url">>;
+  sites: SiteConfigInput[];
   lives?: TvboxLive[];
   parses?: TvboxParse[];
   /** 方案搭配的 flags（未提供时用 DEFAULT_FLAGS 兜底，保持旧行为） */
@@ -184,20 +243,29 @@ export interface BuildRepoConfigInput {
 
 /**
  * 由方案成员生成单仓配置。纯函数：不碰网络与数据库。
- * 站点默认全部可搜索/快搜/筛选。
+ * 搜索开关默认全开（与旧行为一致），hide 默认 0；空值可选字段不输出，
+ * 交由 TVBox 客户端使用默认值。
  */
 export function buildRepoConfig(input: BuildRepoConfigInput): TvboxRepoConfig {
   return {
     spider: input.spider ?? "",
     ...(input.wallpaper ? { wallpaper: input.wallpaper } : {}),
-    sites: input.sites.map((s) => ({
+    sites: input.sites.map((s): TvboxSite => ({
       key: `hub_${s.id}`,
       name: s.name,
       type: s.type,
       api: s.url,
-      searchable: 1,
-      quickSearch: 1,
-      filterable: 1,
+      searchable: s.searchable ?? 1,
+      quickSearch: s.quickSearch ?? 1,
+      filterable: s.filterable ?? 1,
+      ...(s.hide ? { hide: 1 as const } : {}),
+      ...(s.ext ? { ext: s.ext } : {}),
+      ...(s.jar ? { jar: s.jar } : {}),
+      ...(s.categories?.length ? { categories: s.categories } : {}),
+      ...(s.style ? { style: s.style } : {}),
+      ...(s.playerType != null ? { playerType: s.playerType } : {}),
+      ...(s.playerUrl ? { playerUrl: s.playerUrl } : {}),
+      ...(s.clickSelector ? { clickSelector: s.clickSelector } : {}),
     })),
     lives: input.lives ?? [],
     parses: input.parses ?? [],
@@ -253,10 +321,22 @@ export interface ParsedSiteEntry {
   api: string;
   /** 资源站 host（域名[:端口]）；type=3 爬虫源留空，由服务端读取脚本内容补充 */
   host: string | null;
+  /** 扩展参数（透传给爬虫/解析接口） */
   ext?: string;
+  /** 站点自有的 jar 包地址（保留 ;md5;hash 后缀）；区别于含全局回退的 jarUrl */
+  jar?: string | null;
+  /** 类型白名单/重排序 */
+  categories?: string[];
+  /** 前端展示风格偏好 */
+  style?: string;
+  /** 搜索/快搜/筛选开关（0/1） */
+  searchable?: 0 | 1;
+  quickSearch?: 0 | 1;
+  filterable?: 0 | 1;
+  hide?: 0 | 1;
   /** type=3 的引擎推断值；仅导入预览展示，执行时服务端重新推断 */
   spiderType?: SpiderType | null;
-  /** java 站点所在 jar 包地址（站点 jar 优先，否则顶层 spider 全局 jar）；非 java 为 null */
+  /** java 站点有效 jar 地址（站点 jar 优先，否则顶层 spider 全局 jar）；非 java 为 null */
   jarUrl?: string | null;
 }
 
@@ -527,6 +607,31 @@ export function extractHost(value: string | undefined | null): string | null {
   }
 }
 
+/** 0/1 开关字段：接受数字与字符串形态，其他值按未设置处理 */
+function toZeroOne(value: unknown): 0 | 1 | undefined {
+  const n =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && /^[01]$/.test(value.trim())
+        ? Number(value)
+        : NaN;
+  return n === 0 || n === 1 ? (n as 0 | 1) : undefined;
+}
+
+/** 字符串数组字段：过滤空串并 trim；无有效项时返回 undefined */
+function toStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const arr = value
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim());
+  return arr.length ? arr : undefined;
+}
+
+/** 可选字符串字段：空串按未设置处理 */
+function toOptionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
 /**
  * 解析 TVBox 单仓配置文本，提取 sites / lives / parses / spiders 为可导入条目。
  * 致命问题（非法 JSON / 无 sites 数组）抛 Error；
@@ -569,6 +674,12 @@ export function parseTvboxConfig(
       api?: unknown;
       ext?: unknown;
       jar?: unknown;
+      categories?: unknown;
+      style?: unknown;
+      searchable?: unknown;
+      quickSearch?: unknown;
+      filterable?: unknown;
+      hide?: unknown;
     };
     const label = typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : `第 ${index + 1} 条`;
 
@@ -601,14 +712,29 @@ export function parseTvboxConfig(
       const siteJar = typeof s.jar === "string" ? s.jar.trim().split(";")[0]!.trim() : "";
       jarUrl = siteJar ? resolveConfigUrl(siteJar, options.baseUrl) || null : globalJar;
     }
-    const extValue = typeof s.ext === "string" ? s.ext : undefined;
+    // 站点自有 jar：保留 ;md5;hash 后缀（区别于回退到全局 jar 的 jarUrl）
+    let siteJar: string | null = null;
+    const rawJar = typeof s.jar === "string" ? s.jar.trim() : "";
+    if (rawJar) {
+      const jarPath = rawJar.split(";")[0]!.trim();
+      const suffix = rawJar.slice(jarPath.length);
+      const resolved = resolveConfigUrl(jarPath, options.baseUrl);
+      if (resolved) siteJar = resolved + suffix;
+    }
     sites.push({
       name: label,
       type,
       api,
       // 爬虫源（type=3）的 host 由服务端读脚本内容补充；常规站点取 api 所在资源站
       host: type === 3 ? null : extractHost(api),
-      ext: extValue,
+      ext: toOptionalString(s.ext),
+      jar: siteJar,
+      categories: toStringArray(s.categories),
+      style: toOptionalString(s.style),
+      searchable: toZeroOne(s.searchable),
+      quickSearch: toZeroOne(s.quickSearch),
+      filterable: toZeroOne(s.filterable),
+      hide: toZeroOne(s.hide),
       spiderType,
       jarUrl,
     });
@@ -890,12 +1016,22 @@ export interface Profile {
   spiderId: number | null;
 }
 
+/** 方案成员上的播放设置覆盖（字段为 null/省略 = 继承站点默认） */
+export interface SitePlaybackOverride {
+  siteId: number;
+  playerType?: number | null;
+  playerUrl?: string | null;
+  clickSelector?: string | null;
+}
+
 /** 方案成员集合（读/写都以此形状传输） */
 export interface ProfileMembers {
   /** 成员站点 id；数组顺序即输出配置中的展示顺序（越小越靠前），写入时整体替换 */
   siteIds: number[];
   channelIds: number[];
   parseIds: number[];
+  /** 站点播放设置覆盖（仅列出的站点有覆盖；写入时整体替换） */
+  siteOverrides?: SitePlaybackOverride[];
 }
 
 /* ------------------------------------------------------------------ */

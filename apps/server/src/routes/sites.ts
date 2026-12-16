@@ -37,6 +37,9 @@ const NAME_MAX = 100;
 const REMARK_MAX = 500;
 const TAG_MAX_COUNT = 20;
 const TAG_MAX_LENGTH = 30;
+const EXT_MAX = 2000;
+const JAR_MAX = 500;
+const STYLE_MAX = 100;
 
 /** 库中 tags 为 JSON 数组字符串；容错解析，异常数据按无标签处理 */
 function parseTags(raw: string): string[] {
@@ -86,6 +89,14 @@ function toDto(row: SiteRow, lastCheck: LastCheckInfo | null = null): Site {
     portalUrl: row.portalUrl,
     remark: row.remark,
     tags: parseTags(row.tags),
+    ext: row.ext,
+    jar: row.jar,
+    searchable: row.searchable as 0 | 1,
+    quickSearch: row.quickSearch as 0 | 1,
+    filterable: row.filterable as 0 | 1,
+    hide: row.hide as 0 | 1,
+    categories: parseTags(row.categories),
+    style: row.style,
     spiderType: row.spiderType as SpiderType | null,
     host: row.host,
     healthStatus: row.healthStatus as HealthStatus,
@@ -102,6 +113,14 @@ interface SiteInput {
   portalUrl?: string;
   remark?: string;
   tags?: string[];
+  ext?: string | null;
+  jar?: string | null;
+  searchable?: 0 | 1;
+  quickSearch?: 0 | 1;
+  filterable?: 0 | 1;
+  hide?: 0 | 1;
+  categories?: string[];
+  style?: string | null;
   spiderType?: SpiderType | null;
 }
 
@@ -185,6 +204,46 @@ function validateSiteInput(
     const parsed = normalizeTags(b.tags);
     if (!parsed.ok) return { ok: false, error: parsed.error };
     value.tags = parsed.tags;
+  }
+
+  // 扩展参数 / 站点 jar / 风格：可空字符串，按各自上限校验
+  const textFields = [
+    ["ext", EXT_MAX, "扩展参数"],
+    ["jar", JAR_MAX, "站点 jar"],
+    ["style", STYLE_MAX, "展示风格"],
+  ] as const;
+  for (const [field, max, label] of textFields) {
+    const raw = b[field];
+    if (raw === undefined) continue;
+    if (raw !== null && typeof raw !== "string") {
+      return { ok: false, error: `${label}必须是字符串或 null` };
+    }
+    if (typeof raw === "string" && raw.length > max) {
+      return { ok: false, error: `${label}不能超过 ${max} 字` };
+    }
+    (value as Record<string, unknown>)[field] = raw === null ? null : (raw as string).trim() || null;
+  }
+
+  // 分类白名单：与标签共用上限规则
+  if (b.categories !== undefined) {
+    const parsed = normalizeTags(b.categories);
+    if (!parsed.ok) {
+      return { ok: false, error: `分类必须是字符串数组，单个不超过 ${TAG_MAX_LENGTH} 字` };
+    }
+    if (parsed.tags.length > TAG_MAX_COUNT) {
+      return { ok: false, error: `最多添加 ${TAG_MAX_COUNT} 个分类` };
+    }
+    value.categories = parsed.tags;
+  }
+
+  // 四个 0/1 开关
+  for (const key of ["searchable", "quickSearch", "filterable", "hide"] as const) {
+    const raw = b[key];
+    if (raw === undefined) continue;
+    if (raw !== 0 && raw !== 1) {
+      return { ok: false, error: `${key} 必须是 0 或 1` };
+    }
+    value[key] = raw;
   }
 
   if (b.spiderType !== undefined) {
@@ -329,6 +388,14 @@ export function registerSiteRoutes(
         portalUrl: v.value.portalUrl ?? null,
         remark: v.value.remark ?? null,
         tags: JSON.stringify(v.value.tags ?? []),
+        ext: v.value.ext ?? null,
+        jar: v.value.jar ?? null,
+        categories: JSON.stringify(v.value.categories ?? []),
+        style: v.value.style ?? null,
+        searchable: v.value.searchable ?? 1,
+        quickSearch: v.value.quickSearch ?? 1,
+        filterable: v.value.filterable ?? 1,
+        hide: v.value.hide ?? 0,
         spiderType: resolveSpiderType(
           v.value.type!,
           v.value.url!,
@@ -354,7 +421,7 @@ export function registerSiteRoutes(
     if (Object.keys(v.value).length === 0) {
       return c.json({ error: "没有需要更新的字段" }, 400);
     }
-    const { tags, spiderType, ...rest } = v.value;
+    const { tags, categories, spiderType, ...rest } = v.value;
     const effectiveType = (v.value.type ?? current.type) as SiteType;
     const effectiveUrl = v.value.url ?? current.url;
     const urlChanged = v.value.url !== undefined && v.value.url !== current.url;
@@ -370,6 +437,7 @@ export function registerSiteRoutes(
       .set({
         ...rest,
         ...(tags !== undefined ? { tags: JSON.stringify(tags) } : {}),
+        ...(categories !== undefined ? { categories: JSON.stringify(categories) } : {}),
         spiderType: resolvedSpiderType,
         portalUrl: v.value.portalUrl ?? null,
         remark: v.value.remark ?? null,
@@ -665,6 +733,18 @@ export function registerSiteRoutes(
         // js 爬虫源沿用预览解析出的 host；其余爬虫类型跳过，常规站点取 api 域名
         host: type === 3 ? cleanHost(raw.host) : extractHost(api),
         ext: typeof raw.ext === "string" ? raw.ext : undefined,
+        jar: typeof raw.jar === "string" && raw.jar.trim() ? raw.jar.trim().slice(0, JAR_MAX) : null,
+        categories: Array.isArray(raw.categories)
+          ? (raw.categories as unknown[])
+              .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+              .map((v) => v.trim().slice(0, TAG_MAX_LENGTH))
+              .slice(0, TAG_MAX_COUNT)
+          : [],
+        style: typeof raw.style === "string" ? raw.style.trim().slice(0, STYLE_MAX) || undefined : undefined,
+        searchable: raw.searchable === 0 ? 0 : 1,
+        quickSearch: raw.quickSearch === 0 ? 0 : 1,
+        filterable: raw.filterable === 0 ? 0 : 1,
+        hide: raw.hide === 1 ? 1 : 0,
       });
     }
 
@@ -681,6 +761,14 @@ export function registerSiteRoutes(
           // 导入执行以服务端推断为准，不信任预览 payload
           spiderType: entry.type === 3 ? inferSpiderType(entry.api) : null,
           host: entry.host,
+          ext: entry.ext ?? null,
+          jar: entry.jar ?? null,
+          categories: JSON.stringify(entry.categories ?? []),
+          style: entry.style ?? null,
+          searchable: entry.searchable ?? 1,
+          quickSearch: entry.quickSearch ?? 1,
+          filterable: entry.filterable ?? 1,
+          hide: entry.hide ?? 0,
         })
         .returning();
       inserted.push(row!);

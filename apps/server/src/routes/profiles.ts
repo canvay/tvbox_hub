@@ -199,7 +199,30 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
     if (!isIdArray(siteIds) || !isIdArray(channelIds) || !isIdArray(parseIds)) {
       return c.json({ error: "成员集合必须是不重复的正整数 id 数组" }, 400);
     }
-    await setProfileMembers(db, profile.id, { siteIds, channelIds, parseIds });
+
+    // 播放设置覆盖：仅可作用于成员站点，字段留空表示继承站点默认
+    const overrides = body?.siteOverrides ?? [];
+    const validPlayerTypes = [-1, 0, 1, 2, 10];
+    if (!Array.isArray(overrides)) {
+      return c.json({ error: "siteOverrides 必须是数组" }, 400);
+    }
+    const siteIdSet = new Set(siteIds);
+    for (const o of overrides) {
+      if (!o || !Number.isInteger(o.siteId) || !siteIdSet.has(o.siteId)) {
+        return c.json({ error: "播放覆盖的 siteId 必须是当前成员站点" }, 400);
+      }
+      if (o.playerType != null && !validPlayerTypes.includes(o.playerType)) {
+        return c.json({ error: "playerType 必须是 -1/0/1/2/10 之一" }, 400);
+      }
+      for (const field of ["playerUrl", "clickSelector"] as const) {
+        const value = o[field];
+        if (value != null && (typeof value !== "string" || value.length > 500)) {
+          return c.json({ error: `${field} 必须是字符串且不超过 500 字` }, 400);
+        }
+      }
+    }
+
+    await setProfileMembers(db, profile.id, { siteIds, channelIds, parseIds, siteOverrides: overrides });
     const members = await getProfileMembers(db, profile.id);
     const flagValues = await getProfileFlagValues(db, profile.id);
     return c.json({ ...members, flagValues });

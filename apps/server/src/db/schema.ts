@@ -15,6 +15,22 @@ export const sites = sqliteTable("sites", {
   remark: text("remark"),
   /** 文本标签（JSON 数组字符串，可多个；空数组 = 无标签） */
   tags: text("tags").notNull().default("[]"),
+  /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
+  ext: text("ext"),
+  /** 站点级 jar 包地址（Java 爬虫源可带 ;md5;hash 后缀） */
+  jar: text("jar"),
+  /** 是否参与全局搜索（0/1，默认 1） */
+  searchable: integer("searchable").notNull().default(1),
+  /** 是否支持快速搜索（0/1，默认 1） */
+  quickSearch: integer("quick_search").notNull().default(1),
+  /** 是否支持分类筛选（0/1，默认 1） */
+  filterable: integer("filterable").notNull().default(1),
+  /** 是否在多站点选择列表中隐藏（0/1，默认 0） */
+  hide: integer("hide").notNull().default(0),
+  /** 分类白名单及重排序（JSON 数组字符串；空数组 = 不限制） */
+  categories: text("categories").notNull().default("[]"),
+  /** 前端展示风格偏好 */
+  style: text("style"),
   /** type=3 爬虫源的引擎分类：js / python / java / http / unknown；非爬虫源为 null */
   spiderType: text("spider_type"),
   /** js 爬虫源从规则脚本解析出的资源站地址（域名或 URL，null 表示未解析） */
@@ -245,6 +261,12 @@ export const profileSites = sqliteTable(
       .references(() => sites.id, { onDelete: "cascade" }),
     /** 成员站点在方案中的展示顺序（越小越靠前）；保存成员时按传入数组下标重写 */
     sortOrder: integer("sort_order").notNull().default(0),
+    /** 方案级播放内核覆盖（0/1/2/10/-1）；null = 继承站点默认 */
+    playerType: integer("player_type"),
+    /** 方案级自定义解析地址覆盖；null = 继承站点默认 */
+    playerUrl: text("player_url"),
+    /** 方案级网页嗅探点击选择器覆盖；null = 继承站点默认 */
+    clickSelector: text("click_selector"),
   },
   (t) => [primaryKey({ columns: [t.profileId, t.siteId] })],
 );

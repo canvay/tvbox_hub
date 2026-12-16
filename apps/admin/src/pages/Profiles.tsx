@@ -84,6 +84,31 @@ interface ViewItem {
   sub?: string;
 }
 
+/** 方案成员的播放覆盖草稿；空串 = 继承站点默认 */
+interface SitePlaybackDraft {
+  playerType: string;
+  playerUrl: string;
+  clickSelector: string;
+}
+
+type SiteOverrides = Record<number, SitePlaybackDraft>;
+
+const EMPTY_OVERRIDE: SitePlaybackDraft = {
+  playerType: "",
+  playerUrl: "",
+  clickSelector: "",
+};
+
+const PLAYER_INHERIT = "__inherit__";
+
+const PLAYER_TYPE_OPTIONS = [
+  { value: "-1", label: "跟随全局默认 (-1)" },
+  { value: "0", label: "系统播放器 (0)" },
+  { value: "1", label: "IJK (1)" },
+  { value: "2", label: "Exo (2)" },
+  { value: "10", label: "MXPlayer (10)" },
+];
+
 /** 进入编辑时的基线快照，用于「取消」回滚草稿 */
 interface SettingsDraft {
   name: string;
@@ -95,6 +120,7 @@ interface SettingsDraft {
     channelIds: Set<number>;
     parseIds: Set<number>;
   };
+  siteOverrides: SiteOverrides;
 }
 
 const EMPTY_MEMBERS = {
@@ -102,6 +128,12 @@ const EMPTY_MEMBERS = {
   channelIds: new Set<number>(),
   parseIds: new Set<number>(),
 };
+
+function cloneOverrides(source: SiteOverrides): SiteOverrides {
+  return Object.fromEntries(
+    Object.entries(source).map(([id, o]) => [id, { ...o }]),
+  );
+}
 
 /* ---------------- 通用小组件 ---------------- */
 
@@ -387,6 +419,9 @@ export default function Profiles() {
 
   const [name, setName] = useState("");
   const [members, setMembers] = useState(EMPTY_MEMBERS);
+  const [siteOverrides, setSiteOverrides] = useState<SiteOverrides>({});
+  const [overrideTarget, setOverrideTarget] = useState<number | null>(null);
+  const [overrideDraft, setOverrideDraft] = useState<SitePlaybackDraft>(EMPTY_OVERRIDE);
   const [flagValues, setFlagValues] = useState<string[]>([]);
   const [wallpaperId, setWallpaperId] = useState<string>("none");
   const [spiderId, setSpiderId] = useState<string>("none");
@@ -483,6 +518,12 @@ export default function Profiles() {
         siteIds: number[];
         channelIds: number[];
         parseIds: number[];
+        siteOverrides?: Array<{
+          siteId: number;
+          playerType?: number | null;
+          playerUrl?: string | null;
+          clickSelector?: string | null;
+        }>;
         flagValues: string[];
       };
       if (cancelled) return;
@@ -495,8 +536,20 @@ export default function Profiles() {
         channelIds: new Set(body.channelIds),
         parseIds: new Set(body.parseIds),
       };
+      const nextOverrides: SiteOverrides = Object.fromEntries(
+        (body.siteOverrides ?? []).map((o) => [
+          o.siteId,
+          {
+            playerType: o.playerType == null ? "" : String(o.playerType),
+            playerUrl: o.playerUrl ?? "",
+            clickSelector: o.clickSelector ?? "",
+          },
+        ]),
+      );
       setName(nextName);
       setMembers(nextMembers);
+      setSiteOverrides(nextOverrides);
+      setOverrideTarget(null);
       setFlagValues(body.flagValues);
       setWallpaperId(nextWallpaperId);
       setSpiderId(nextSpiderId);
@@ -507,6 +560,7 @@ export default function Profiles() {
           channelIds: new Set(nextMembers.channelIds),
           parseIds: new Set(nextMembers.parseIds),
         },
+        siteOverrides: { ...nextOverrides },
         flagValues: [...body.flagValues],
         wallpaperId: nextWallpaperId,
         spiderId: nextSpiderId,
@@ -531,6 +585,7 @@ export default function Profiles() {
         channelIds: new Set(members.channelIds),
         parseIds: new Set(members.parseIds),
       },
+      siteOverrides: cloneOverrides(siteOverrides),
     };
   }
 
@@ -544,6 +599,8 @@ export default function Profiles() {
       channelIds: new Set(draft.members.channelIds),
       parseIds: new Set(draft.members.parseIds),
     });
+    setSiteOverrides(cloneOverrides(draft.siteOverrides));
+    setOverrideTarget(null);
   }
 
   function startEdit() {
@@ -648,8 +705,36 @@ export default function Profiles() {
     });
   }
 
-  /**
-   * 指针拖动：克隆整行做绝对定位浮层跟随鼠标，松开时按 elementFromPoint 找目标行重排。
+  /* ---------------- 成员播放覆盖 ---------------- */
+
+  function openOverride(siteId: number) {
+    setOverrideTarget(siteId);
+    setOverrideDraft({ ...(siteOverrides[siteId] ?? EMPTY_OVERRIDE) });
+  }
+
+  function commitOverride() {
+    if (overrideTarget === null) return;
+    const hasAny =
+      overrideDraft.playerType !== "" ||
+      overrideDraft.playerUrl.trim() !== "" ||
+      overrideDraft.clickSelector.trim() !== "";
+    setSiteOverrides((prev) => {
+      const next = { ...prev };
+      if (hasAny) {
+        next[overrideTarget] = {
+          playerType: overrideDraft.playerType,
+          playerUrl: overrideDraft.playerUrl.trim(),
+          clickSelector: overrideDraft.clickSelector.trim(),
+        };
+      } else {
+        delete next[overrideTarget];
+      }
+      return next;
+    });
+    setOverrideTarget(null);
+  }
+
+  /** 指针拖动：克隆整行做绝对定位浮层跟随鼠标，松开时按 elementFromPoint 找目标行重排。
    * 用指针事件而非原生 DnD，浮层完全可控（不透明、整块跟随）。
    */
   function startSiteDrag(e: ReactPointerEvent<HTMLSpanElement>, siteId: number) {
@@ -918,6 +1003,14 @@ export default function Profiles() {
           siteIds: [...members.siteIds],
           channelIds: [...members.channelIds],
           parseIds: [...members.parseIds],
+          siteOverrides: Object.entries(siteOverrides)
+            .filter(([id]) => members.siteIds.has(Number(id)))
+            .map(([id, o]) => ({
+              siteId: Number(id),
+              playerType: o.playerType === "" ? null : Number(o.playerType),
+              playerUrl: o.playerUrl.trim() || null,
+              clickSelector: o.clickSelector.trim() || null,
+            })),
         }),
       });
       if (!membersRes.ok) {
@@ -1207,6 +1300,26 @@ export default function Profiles() {
                 <Section title={`站点成员（${siteViewItems.length}）`}>
                   <ReadOnlyList items={siteViewItems} empty="未添加站点" />
                 </Section>
+                {Object.keys(siteOverrides).length > 0 && (
+                  <Section title="站点播放覆盖">
+                    <ReadOnlyList
+                      items={Object.entries(siteOverrides).map(([id, o]) => {
+                        const s = siteById.get(Number(id));
+                        const parts = [
+                          o.playerType !== "" ? `内核 ${o.playerType}` : null,
+                          o.playerUrl ? `解析 ${o.playerUrl}` : null,
+                          o.clickSelector ? `嗅探 ${o.clickSelector}` : null,
+                        ].filter(Boolean);
+                        return {
+                          key: `override-${id}`,
+                          label: s?.name ?? `站点 #${id}`,
+                          sub: parts.join(" / "),
+                        };
+                      })}
+                      empty=""
+                    />
+                  </Section>
+                )}
                 <Section title={`直播频道成员（${channelViewItems.length}）`}>
                   <ReadOnlyList items={channelViewItems} empty="未添加直播频道" />
                 </Section>
@@ -1335,6 +1448,16 @@ export default function Profiles() {
                               <span className="min-w-0 flex-1 truncate pl-2.5 font-mono text-xs text-subtle">
                                 {s.url}
                               </span>
+                              {selected && (
+                                <Button
+                                  variant="link"
+                                  size="sm"
+                                  className="shrink-0 px-2"
+                                  onClick={() => openOverride(s.id)}
+                                >
+                                  播放设置{siteOverrides[s.id] ? " · 已覆盖" : ""}
+                                </Button>
+                              )}
                               {selected ? (
                                 <span
                                   title="拖动调整顺序"
@@ -1481,6 +1604,72 @@ export default function Profiles() {
                 </div>
               </>
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 成员播放设置覆盖弹窗 */}
+      <Dialog open={overrideTarget !== null} onOpenChange={(open) => !open && setOverrideTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              播放设置：{overrideTarget !== null ? (siteById.get(overrideTarget)?.name ?? `站点 #${overrideTarget}`) : ""}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="override-player-type">播放器内核</Label>
+              <Select
+                value={overrideDraft.playerType || PLAYER_INHERIT}
+                onValueChange={(v) =>
+                  setOverrideDraft({
+                    ...overrideDraft,
+                    playerType: v === PLAYER_INHERIT ? "" : v,
+                  })
+                }
+              >
+                <SelectTrigger id="override-player-type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={PLAYER_INHERIT}>继承站点默认</SelectItem>
+                  {PLAYER_TYPE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="override-player-url">自定义解析地址（playerUrl）</Label>
+              <Input
+                id="override-player-url"
+                placeholder="留空 = 继承站点默认"
+                maxLength={500}
+                value={overrideDraft.playerUrl}
+                onChange={(e) => setOverrideDraft({ ...overrideDraft, playerUrl: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="override-click-selector">网页嗅探点击选择器（clickSelector）</Label>
+              <Input
+                id="override-click-selector"
+                placeholder="留空 = 继承站点默认；如 ddrk.me;#id"
+                maxLength={500}
+                value={overrideDraft.clickSelector}
+                onChange={(e) =>
+                  setOverrideDraft({ ...overrideDraft, clickSelector: e.target.value })
+                }
+              />
+            </div>
+            <p className="text-xs text-subtle">三项全部留空即取消该站点的覆盖。</p>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setOverrideTarget(null)}>
+                取消
+              </Button>
+              <Button onClick={commitOverride}>确定</Button>
+            </DialogFooter>
           </div>
         </DialogContent>
       </Dialog>

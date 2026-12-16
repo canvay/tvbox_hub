@@ -28,13 +28,39 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
       const row = siteById.get(id);
       return row ? [row] : [];
     });
+    const overrideById = new Map(
+      (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
+    );
     const config = buildRepoConfig({
-      sites: siteRows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        type: r.type as SiteType,
-        url: r.url,
-      })),
+      sites: siteRows.map((r) => {
+        const o = overrideById.get(r.id);
+        let categories: string[] = [];
+        try {
+          const parsed: unknown = JSON.parse(r.categories);
+          if (Array.isArray(parsed)) {
+            categories = parsed.filter((v): v is string => typeof v === "string");
+          }
+        } catch {
+          // 异常数据按无分类限制处理
+        }
+        return {
+          id: r.id,
+          name: r.name,
+          type: r.type as SiteType,
+          url: r.url,
+          ext: r.ext,
+          jar: r.jar,
+          searchable: r.searchable as 0 | 1,
+          quickSearch: r.quickSearch as 0 | 1,
+          filterable: r.filterable as 0 | 1,
+          hide: r.hide as 0 | 1,
+          categories,
+          style: r.style,
+          playerType: o?.playerType ?? undefined,
+          playerUrl: o?.playerUrl ?? undefined,
+          clickSelector: o?.clickSelector ?? undefined,
+        };
+      }),
     });
     return { config, memberIds: members.siteIds };
   }

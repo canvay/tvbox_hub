@@ -9,7 +9,7 @@ import {
 } from "../db/schema.js";
 import type { AppDatabase } from "../db/index.js";
 import type { ProfileRow } from "../db/schema.js";
-import type { ProfileMembers } from "@tvbox-hub/shared";
+import type { ProfileMembers, SitePlaybackOverride } from "@tvbox-hub/shared";
 
 /**
  * 方案成员关系的读写（票 13 默认方案 → 票 14 泛化到全部方案）。
@@ -47,7 +47,12 @@ export async function getProfileMembers(
   profileId: number,
 ): Promise<ProfileMembers> {
   const siteRows = await db
-    .select({ id: profileSites.siteId })
+    .select({
+      id: profileSites.siteId,
+      playerType: profileSites.playerType,
+      playerUrl: profileSites.playerUrl,
+      clickSelector: profileSites.clickSelector,
+    })
     .from(profileSites)
     .where(eq(profileSites.profileId, profileId))
     // 次级按 siteId 排序，保证老数据里相同 sortOrder 的输出也稳定
@@ -61,10 +66,20 @@ export async function getProfileMembers(
     .from(profileParses)
     .where(eq(profileParses.profileId, profileId));
 
+  const siteOverrides: SitePlaybackOverride[] = siteRows
+    .filter((r) => r.playerType !== null || r.playerUrl !== null || r.clickSelector !== null)
+    .map((r) => ({
+      siteId: r.id,
+      playerType: r.playerType,
+      playerUrl: r.playerUrl,
+      clickSelector: r.clickSelector,
+    }));
+
   return {
     siteIds: siteRows.map((r) => r.id),
     channelIds: channelRows.map((r) => r.id),
     parseIds: parseRows.map((r) => r.id),
+    siteOverrides,
   };
 }
 
@@ -76,10 +91,23 @@ export async function setProfileMembers(
 ): Promise<void> {
   void (await db.delete(profileSites).where(eq(profileSites.profileId, profileId)));
   if (members.siteIds.length) {
+    const overrideById = new Map(
+      (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
+    );
     // 按传入顺序重写 sortOrder，整体替换天然消除删除站点留下的序号空洞
-    await db
-      .insert(profileSites)
-      .values(members.siteIds.map((siteId, index) => ({ profileId, siteId, sortOrder: index })));
+    await db.insert(profileSites).values(
+      members.siteIds.map((siteId, index) => {
+        const o = overrideById.get(siteId);
+        return {
+          profileId,
+          siteId,
+          sortOrder: index,
+          playerType: o?.playerType ?? null,
+          playerUrl: o?.playerUrl ?? null,
+          clickSelector: o?.clickSelector ?? null,
+        };
+      }),
+    );
   }
 
   void (await db.delete(profileLiveChannels).where(eq(profileLiveChannels.profileId, profileId)));
