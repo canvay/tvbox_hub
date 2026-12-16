@@ -283,6 +283,76 @@ describe("配置原文快照（新增即落库 / GET 读取 / POST 重新拉取�
   });
 });
 
+describe("配置原文解析（详情页只读快照）", () => {
+  it("解析已存快照：返回四类块，且不再访问网络", async () => {
+    let calls = 0;
+    const fetchOnce: typeof fetch = async () => {
+      calls += 1;
+      if (calls > 1) throw new Error("详情页解析不应访问网络");
+      return new Response(SAMPLE_CONFIG, { status: 200 });
+    };
+    const { req } = await makeApp(fetchOnce);
+    const created = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "详情源", url: "https://detail.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+
+    const res = await req(`/api/external-configs/${created.id}/parsed`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      sites: Array<{ name: string; api: string }>;
+      lives: unknown[];
+      parses: unknown[];
+      spiders: unknown[];
+      warnings: string[];
+      via: string | null;
+      fetchedAt: string | null;
+    };
+    expect(body.sites.map((s) => s.name)).toEqual(["好站", "好站二"]);
+    expect(body.lives).toEqual([]);
+    expect(body.parses).toEqual([]);
+    expect(body.spiders).toEqual([]);
+    expect(body.via).toBe("直连");
+    expect(body.fetchedAt).not.toBeNull();
+    expect(calls).toBe(1);
+  });
+
+  it("无快照 / 不存在 / 非法原文：返回明确错误", async () => {
+    const { req } = await makeApp(async () => {
+      throw new Error("connection refused");
+    });
+    const created = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "死源", url: "https://dead.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+    const empty = await req(`/api/external-configs/${created.id}/parsed`);
+    expect(empty.status).toBe(422);
+    expect(((await empty.json()) as { error: string }).error).toContain("没有配置原文");
+
+    const missing = await req("/api/external-configs/9999/parsed");
+    expect(missing.status).toBe(404);
+
+    const { req: badReq } = await makeApp();
+    const bad = (await (
+      await badReq("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({
+          name: "非法源",
+          url: "https://bad.example.com/config.json",
+          text: "not json",
+        }),
+      })
+    ).json()) as ExternalConfig;
+    const invalid = await badReq(`/api/external-configs/${bad.id}/parsed`);
+    expect(invalid.status).toBe(422);
+    expect(((await invalid.json()) as { error: string }).error).toContain("解析失败");
+  });
+});
+
 describe("站点级批量检测（不落库）", () => {
   it("按 {type, api} 并行探测，结果与请求顺序一致，不写 sites/health_checks", async () => {
     const checkFetch: typeof fetch = async (input) => {

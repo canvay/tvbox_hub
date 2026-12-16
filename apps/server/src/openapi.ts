@@ -864,6 +864,20 @@ export const openapiSpec: OpenApiDocument = {
           fetchedAt: { type: ["string", "null"], format: "date-time", description: "拉取时间；从未拉取为 null" },
         },
       },
+      ExternalConfigParsed: {
+        type: "object",
+        required: ["sites", "lives", "parses", "spiders", "warnings", "via", "fetchedAt"],
+        description: "从外部源已存快照解析出的配置块；不联网、不查库、不补全 spider host、不标库内已存在",
+        properties: {
+          sites: { type: "array", items: { type: "object" } },
+          lives: { type: "array", items: { type: "object" } },
+          parses: { type: "array", items: { type: "object" } },
+          spiders: { type: "array", items: { type: "object" } },
+          warnings: { type: "array", items: { type: "string" } },
+          via: { type: ["string", "null"], description: "快照抓取来源标签" },
+          fetchedAt: { type: ["string", "null"], format: "date-time", description: "快照拉取时间" },
+        },
+      },
       BatchSiteCheckRequest: {
         type: "object",
         required: ["checks"],
@@ -2350,6 +2364,29 @@ export const openapiSpec: OpenApiDocument = {
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
           "502": { description: "抓取失败", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    "/api/external-configs/{id}/parsed": {
+      get: {
+        tags: ["外部配置源"],
+        operationId: "getExternalConfigParsed",
+        summary: "解析已保存的配置原文",
+        description:
+          "用该外部源已保存的配置原文快照解析出站点/直播/解析器/Spider jar 四块与跳过条目，供详情页直接展示。只读本地快照，不访问网络、不查库、不补全 spider host、不标记库内已存在。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+        ],
+        responses: {
+          "200": {
+            description: "解析后的配置块",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ExternalConfigParsed" } } },
+          },
+          "400": { description: "id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "422": { description: "无快照或原文解析失败", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },

@@ -47,36 +47,42 @@ test("配置管理旅程：外部源检测、解析导入、覆盖更新保备�
   await sourceRow.getByRole("button", { name: /检测/ }).click();
   await expect(sourceRow.getByText(/2 个站点 · \d+ms/)).toBeVisible();
 
-  // 查看 JSON：新增时已抓取并落库，打开即见内容，无空态
-  await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
-  const jsonDialog = page.getByRole("dialog");
-  await expect(jsonDialog.getByTestId("config-json")).toBeVisible();
-  await expect(jsonDialog.getByText("e2e导入站甲")).toBeVisible();
-  await expect(jsonDialog.getByText(/来源：/)).toBeVisible();
-  await expect(jsonDialog.getByText(/最近拉取：/)).toBeVisible();
-  await expect(jsonDialog.getByText(/还没有拉取过配置原文/)).toHaveCount(0);
+  // 查看详情：整页详情页，URL 带 hash；JSON 默认折叠、展开限高
+  await sourceRow.getByRole("button", { name: "查看详情" }).click();
+  await expect(page).toHaveURL(/\/#\/external\/\d+/);
+  const detail = page.locator("main");
+  const jsonToggle = detail.getByRole("button", { name: /配置原文/ });
+  await expect(jsonToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("detail-config-json")).toHaveCount(0);
+  await jsonToggle.click();
+  await expect(page.getByTestId("detail-config-json")).toBeVisible();
+  await expect(detail.getByText("e2e导入站甲").first()).toBeVisible();
+  await expect(detail.getByText(/来源：/)).toBeVisible();
+  await expect(detail.getByText(/最近拉取：/)).toBeVisible();
 
-  // 只有点「重新拉取」才重新抓取并覆盖（需确认）
-  await jsonDialog.getByRole("button", { name: "重新拉取" }).click();
+  // 解析块分块展示，且块操作已迁移过来
+  await expect(detail.getByRole("button", { name: /站点（2）/ })).toBeVisible();
+  await expect(detail.getByText("e2e导入站乙").first()).toBeVisible();
+  await expect(detail.getByRole("checkbox")).toHaveCount(0);
+  await detail.getByRole("button", { name: "批量导入" }).click();
+  await expect(detail.getByRole("button", { name: "导入所选（0）" })).toBeVisible();
+  await detail.getByRole("button", { name: "取消勾选" }).click();
+
+  // 详情页顶部「重新拉取」：确认后刷新 JSON 与解析块
+  await detail.getByRole("button", { name: "重新拉取" }).click();
   const confirmDialog = page.getByRole("alertdialog");
   await expect(confirmDialog.getByText(/重新拉取配置原文/)).toBeVisible();
   await confirmDialog.getByRole("button", { name: "确认拉取" }).click();
-  await expect(jsonDialog.getByTestId("config-json")).toBeVisible();
-  await expect(jsonDialog.getByText("e2e导入站甲")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(jsonDialog).toBeHidden();
+  await expect(page.getByTestId("detail-config-json")).toBeVisible();
+  await expect(detail.getByText("e2e导入站甲").first()).toBeVisible();
+  await detail.getByRole("button", { name: "返回列表" }).click();
+  await expect(page).toHaveURL(/\/#\/external$/);
 
-  // 再次查看：直接读已保存快照（无需重新抓取）
-  await sourceRow.getByRole("button", { name: /查看.*配置 JSON/ }).click();
-  await expect(page.getByTestId("config-json")).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  // 从记录导入：进入解析子页（票 22，不再是弹窗），地址已带入
-  await sourceRow.getByRole("button", { name: "解析", exact: true }).click();
+  // 从地址解析（用完即走）：列表不再有「解析」按钮
+  await expect(sourceRow.getByRole("button", { name: "解析", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /从地址解析/ }).click();
   await expect(page.getByText("从配置导入")).toBeVisible();
-  await expect(page.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue(
-    "http://localhost:3198/config.json",
-  );
+  await page.getByPlaceholder(/粘贴 TVBox 配置地址/).fill("http://localhost:3198/config.json");
   await page.getByRole("button", { name: /解\s*析/ }).click();
 
   // 解析结果页的配置原文区块：默认折叠，展开后可看 JSON

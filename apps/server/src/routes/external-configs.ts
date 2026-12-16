@@ -224,6 +224,30 @@ export function registerExternalConfigRoutes(
     }
   });
 
+  // 解析已保存的配置原文（详情页用）：只读快照，不访问网络、不查库、不补全 spider host
+  router.get("/:id/parsed", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的外部源 id" }, 400);
+    }
+    const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
+    if (!record) return c.json({ error: "外部源不存在" }, 404);
+    if (record.lastConfigJson === null) {
+      return c.json({ error: "该外部源还没有配置原文快照，请先重新拉取" }, 422);
+    }
+    let parsed;
+    try {
+      parsed = parseTvboxConfig(record.lastConfigJson, { baseUrl: record.url });
+    } catch (err) {
+      return c.json({ error: `解析失败：${String((err as Error).message ?? err)}` }, 422);
+    }
+    return c.json({
+      ...parsed,
+      via: record.lastFetchVia,
+      fetchedAt: record.lastFetchedAt ? record.lastFetchedAt.toISOString() : null,
+    });
+  });
+
   // 地址级检测：抓取地址并尝试解析，把最新结果写回记录（仅地址级，站点级不落库）
   router.post("/:id/check", async (c) => {
     const id = Number(c.req.param("id"));

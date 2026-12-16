@@ -51,6 +51,24 @@ const NAV_ITEMS = [
 type AuthState = "checking" | "anon" | "authed";
 type PageKey = (typeof NAV_ITEMS)[number]["key"];
 
+/** hash 路由：`#/<page>[/<param>]`；`#/parse` 是外部源「从地址解析」入口 */
+interface RouteInfo {
+  page: PageKey;
+  param?: string;
+}
+function parseHash(): RouteInfo {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const [first, second] = raw.split("/");
+  if (first === "parse") return { page: "external", param: "parse" };
+  if (first && NAV_ITEMS.some((m) => m.key === first)) {
+    return { page: first as PageKey, ...(second ? { param: second } : {}) };
+  }
+  return { page: "overview" };
+}
+function routePath(key: PageKey): string {
+  return `#/${key}`;
+}
+
 /** 可展开收起的一级组：caption 为组名，keys 为二级项 */
 const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }> = [
   {
@@ -63,7 +81,7 @@ const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
-  const [page, setPage] = useState<PageKey>("overview");
+  const [route, setRoute] = useState<RouteInfo>(() => parseHash());
   /** 改账密后跳回登录页的提示 */
   const [loginNotice, setLoginNotice] = useState("");
   // 各组折叠态：默认展开，避免初始时隐藏分组内页面
@@ -94,6 +112,20 @@ export default function App() {
     };
   }, [accountMenuOpen]);
 
+  // hash 路由：URL 驱动页面；未知 hash 回退概览
+  useEffect(() => {
+    function sync() {
+      const next = parseHash();
+      setRoute(next);
+      if (next.page === "overview" && window.location.hash && window.location.hash !== "#/overview") {
+        window.history.replaceState(null, "", "#/overview");
+      }
+    }
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
   // 启动时探测登录态
   useEffect(() => {
     fetch("/api/auth/me")
@@ -103,6 +135,7 @@ export default function App() {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    window.location.hash = "#/overview";
     setAuth("anon");
   }
 
@@ -133,7 +166,7 @@ export default function App() {
     );
   }
 
-  const active = NAV_ITEMS.find((m) => m.key === page)!;
+  const active = NAV_ITEMS.find((m) => m.key === route.page)!;
 
   return (
     <div className="flex h-dvh overflow-hidden">
@@ -151,14 +184,10 @@ export default function App() {
             const item = NAV_ITEMS.find((m) => m.key === "overview")!;
             return (
               <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setPage(item.key);
-                }}
+                href={routePath(item.key)}
                 className={cn(
                   "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-                  page === item.key && "bg-accent font-semibold text-accent-foreground",
+                  route.page === item.key && "bg-accent font-semibold text-accent-foreground",
                 )}
               >
                 <item.icon className="size-4 shrink-0" />
@@ -170,7 +199,7 @@ export default function App() {
           {/* 两个一级组：点击展开/收起；子页激活而组收起时父级高亮 */}
           {NAV_GROUPS.map((group) => {
             const isOpen = openGroups[group.caption] ?? true;
-            const containsActive = group.keys.includes(page);
+            const containsActive = group.keys.includes(route.page);
             return (
               <div key={group.caption} className="mt-3 flex flex-col gap-0.5">
                 <button
@@ -195,14 +224,10 @@ export default function App() {
                       return (
                         <a
                           key={item.key}
-                          href="#"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setPage(item.key);
-                          }}
+                          href={routePath(item.key)}
                           className={cn(
                             "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-                            page === item.key && "bg-accent font-semibold text-accent-foreground",
+                            route.page === item.key && "bg-accent font-semibold text-accent-foreground",
                           )}
                         >
                           <item.icon className="size-3.5 shrink-0" />
@@ -256,22 +281,19 @@ export default function App() {
               role="menu"
               className="absolute bottom-full left-0 right-0 z-50 mb-1 flex flex-col gap-0.5 rounded-base border border-border bg-surface p-1 shadow-lg"
             >
-              <button
-                type="button"
+              <a
                 role="menuitem"
                 data-testid="menu-settings"
-                onClick={() => {
-                  setPage("settings");
-                  setAccountMenuOpen(false);
-                }}
+                href="#/settings"
+                onClick={() => setAccountMenuOpen(false)}
                 className={cn(
                   "flex items-center gap-2.5 rounded-base px-2.5 py-1.5 text-left text-sm hover:bg-muted",
-                  page === "settings" ? "font-semibold text-foreground" : "text-muted-foreground",
+                  route.page === "settings" ? "font-semibold text-foreground" : "text-muted-foreground",
                 )}
               >
                 <Settings className="size-4 shrink-0" />
                 设置
-              </button>
+              </a>
               <button
                 type="button"
                 role="menuitem"
@@ -296,18 +318,18 @@ export default function App() {
           <h1 className="text-base font-bold tracking-tight">{active.label}</h1>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {page === "overview" && <Overview />}
-          {page === "resourceSites" && <ResourceSites />}
-          {page === "sites" && <Sites />}
-          {page === "lives" && <Lives />}
-          {page === "parses" && <Parses />}
-          {page === "flags" && <PoolPage kind="flags" />}
-          {page === "wallpapers" && <PoolPage kind="wallpapers" />}
-          {page === "spiderJars" && <PoolPage kind="spider-jars" />}
-          {page === "profiles" && <Profiles />}
-          {page === "external" && <ExternalConfigs />}
-          {page === "versions" && <Versions />}
-          {page === "settings" && <SettingsPage onSaved={() => void handleAccountSaved()} />}
+          {route.page === "overview" && <Overview />}
+          {route.page === "resourceSites" && <ResourceSites />}
+          {route.page === "sites" && <Sites />}
+          {route.page === "lives" && <Lives />}
+          {route.page === "parses" && <Parses />}
+          {route.page === "flags" && <PoolPage kind="flags" />}
+          {route.page === "wallpapers" && <PoolPage kind="wallpapers" />}
+          {route.page === "spiderJars" && <PoolPage kind="spider-jars" />}
+          {route.page === "profiles" && <Profiles />}
+          {route.page === "external" && <ExternalConfigs routeParam={route.param} />}
+          {route.page === "versions" && <Versions />}
+          {route.page === "settings" && <SettingsPage onSaved={() => void handleAccountSaved()} />}
         </main>
       </div>
     </div>

@@ -1,0 +1,780 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { ChevronDown, Info, TriangleAlert, Zap } from "lucide-react";
+import type {
+  BatchSiteCheckResultItem,
+  ParsedLiveEntry,
+  ParsedParseEntry,
+  ParsedSiteEntry,
+  ParsedSpiderEntry,
+  SpiderType,
+} from "@tvbox-hub/shared";
+import {
+  PARSE_TYPES,
+  PARSE_TYPE_LABELS,
+  SITE_TYPE_LABELS,
+  SPIDER_TYPE_SHORT_LABELS,
+} from "@tvbox-hub/shared";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination, paginate } from "@/components/table-pagination";
+import { ExternalLink } from "@/components/external-link";
+import { TypeTreeFilter } from "@/components/type-tree-filter";
+import { cn } from "@/lib/utils";
+
+/** 解析条目上的库内状态标记：解析页由 preview 端点带出；详情快照解析时缺省 */
+export type PreviewEntry = ParsedSiteEntry & {
+  existing?: boolean;
+  siteId?: number | null;
+  siteName?: string | null;
+};
+export type PreviewLive = ParsedLiveEntry & { groupExists?: boolean };
+export type PreviewParse = ParsedParseEntry & { existing?: boolean };
+export type PreviewSpider = ParsedSpiderEntry & { existing?: boolean };
+
+export interface ParsedSelection {
+  sites: number[];
+  lives: number[];
+  parses: number[];
+  spiders: number[];
+}
+
+export interface ParsedSets {
+  sites: PreviewEntry[];
+  lives: PreviewLive[];
+  parses: PreviewParse[];
+  spiders: PreviewSpider[];
+}
+
+/** 把勾选项提交到导入端点；解析页与详情页共用，错误以异常抛出由调用方提示 */
+export async function submitParsedImport(
+  selection: ParsedSelection,
+  sets: ParsedSets,
+): Promise<{ error?: string }> {
+  const res = await fetch("/api/sites/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...(selection.sites.length
+        ? {
+            sites: selection.sites.map((i) => ({
+              ...sets.sites[i]!,
+              overwrite: sets.sites[i]!.existing,
+            })),
+          }
+        : {}),
+      ...(selection.lives.length ? { lives: selection.lives.map((i) => sets.lives[i]!) } : {}),
+      ...(selection.parses.length
+        ? {
+            parses: selection.parses.map((i) => ({
+              ...sets.parses[i]!,
+              overwrite: sets.parses[i]!.existing,
+            })),
+          }
+        : {}),
+      ...(selection.spiders.length
+        ? {
+            spiders: selection.spiders.map((i) => ({
+              ...sets.spiders[i]!,
+              overwrite: sets.spiders[i]!.existing,
+            })),
+          }
+        : {}),
+    }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(body.error ?? "导入失败");
+  return body;
+}
+
+const PARSE_TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
+  value: String(t),
+  label: `${t} · ${PARSE_TYPE_LABELS[t]}`,
+}));
+
+/** 可折叠区块标题：chevron 指示 + 条目数 + 已选数 */
+function SectionHeader({
+  label,
+  count,
+  selectedCount,
+  open,
+  onToggle,
+}: {
+  label: string;
+  count: number;
+  selectedCount: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex w-full cursor-pointer items-center gap-2 rounded-base px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      <ChevronDown
+        className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")}
+      />
+      <span className="text-sm font-semibold text-muted-foreground">
+        {label}（{count}）
+      </span>
+      <span className="ml-auto text-xs tabular-nums text-muted-foreground">已选 {selectedCount}</span>
+    </button>
+  );
+}
+
+function toggleIn(setter: React.Dispatch<React.SetStateAction<Set<number>>>, index: number, checked: boolean) {
+  setter((prev) => {
+    const next = new Set(prev);
+    if (checked) next.add(index);
+    else next.delete(index);
+    return next;
+  });
+}
+
+/**
+ * 解析结果四区块 + 跳过条目：站点/直播/解析器/Spider jar 的展示与批量勾选、筛选、
+ * 站点检测、分页，以及全局「批量导入 / 导入所选」。解析页与详情页共用。
+ */
+export function ParsedBlocks({
+  sites,
+  lives,
+  parses,
+  spiders,
+  warnings,
+  onImport,
+  importing = false,
+}: {
+  sites: PreviewEntry[];
+  lives: PreviewLive[];
+  parses: PreviewParse[];
+  spiders: PreviewSpider[];
+  warnings: string[];
+  onImport: (selection: ParsedSelection) => void | Promise<void>;
+  importing?: boolean;
+}) {
+  const [search, setSearch] = useState("");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selectedLives, setSelectedLives] = useState<Set<number>>(new Set());
+  const [selectedParses, setSelectedParses] = useState<Set<number>>(new Set());
+  const [selectedSpiders, setSelectedSpiders] = useState<Set<number>>(new Set());
+  const [selectedSiteTypes, setSelectedSiteTypes] = useState<number[]>([]);
+  const [selectedSpiderTypes, setSelectedSpiderTypes] = useState<SpiderType[]>([]);
+  const [parseTypeFilter, setParseTypeFilter] = useState("all");
+  const [openSites, setOpenSites] = useState(true);
+  const [openLives, setOpenLives] = useState(true);
+  const [openParses, setOpenParses] = useState(true);
+  const [openSpiders, setOpenSpiders] = useState(true);
+  const [openWarnings, setOpenWarnings] = useState(false);
+  const [previewPageSize, setPreviewPageSize] = useState(20);
+  const [pageSites, setPageSites] = useState(1);
+  const [pageLives, setPageLives] = useState(1);
+  const [pageParses, setPageParses] = useState(1);
+  const [pageSpiders, setPageSpiders] = useState(1);
+  const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
+  const [checkingAll, setCheckingAll] = useState(false);
+  const [checkingOne, setCheckingOne] = useState<number | null>(null);
+
+  /** 区块内的全选/反选按钮：只作用于本区块的可见条目 */
+  function sectionSelectOps(
+    visible: number[],
+    setter: React.Dispatch<React.SetStateAction<Set<number>>>,
+  ) {
+    if (!selectMode) return null;
+    const invert = (prev: Set<number>) => {
+      const next = new Set<number>();
+      for (const i of visible) if (!prev.has(i)) next.add(i);
+      return next;
+    };
+    return (
+      <>
+        <Button variant="secondary" size="sm" onClick={() => setter(new Set(visible))}>
+          全选
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setter(invert)}>
+          反选
+        </Button>
+      </>
+    );
+  }
+
+  const visibleIndexes = sites.map((_, i) => i).filter((i) => {
+    const entry = sites[i]!;
+    if (selectedSiteTypes.length && !selectedSiteTypes.includes(entry.type)) return false;
+    if (
+      entry.type === 3 &&
+      selectedSpiderTypes.length &&
+      (!entry.spiderType || !selectedSpiderTypes.includes(entry.spiderType))
+    )
+      return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return entry.name.toLowerCase().includes(q) || entry.api.toLowerCase().includes(q);
+  });
+
+  const visibleLiveIndexes = lives.map((_, i) => i).filter((i) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const entry = lives[i]!;
+    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+  });
+
+  const visibleParseIndexes = parses.map((_, i) => i).filter((i) => {
+    const entry = parses[i]!;
+    if (parseTypeFilter !== "all" && String(entry.type) !== parseTypeFilter) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+  });
+
+  const visibleSpiderIndexes = spiders.map((_, i) => i).filter((i) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    const entry = spiders[i]!;
+    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+  });
+
+  // 筛选条件变化时回到第一页（各区块独立分页）
+  useEffect(() => {
+    setPageSites(1);
+    setPageLives(1);
+    setPageParses(1);
+    setPageSpiders(1);
+  }, [search, selectedSiteTypes, selectedSpiderTypes, parseTypeFilter]);
+
+  const pagedSites = paginate(visibleIndexes, pageSites, previewPageSize);
+  const pagedLives = paginate(visibleLiveIndexes, pageLives, previewPageSize);
+  const pagedParses = paginate(visibleParseIndexes, pageParses, previewPageSize);
+  const pagedSpiders = paginate(visibleSpiderIndexes, pageSpiders, previewPageSize);
+
+  function changePreviewPageSize(size: number) {
+    setPreviewPageSize(size);
+    setPageSites(1);
+    setPageLives(1);
+    setPageParses(1);
+    setPageSpiders(1);
+  }
+
+  const totalSelected = selected.size + selectedLives.size + selectedParses.size + selectedSpiders.size;
+  const totalEntries = sites.length + lives.length + parses.length + spiders.length;
+
+  /** 站点级批量检测：给定的预览下标集合（不落库，仅展示） */
+  async function runChecks(indexes: number[], single?: number) {
+    if (indexes.length === 0) return;
+    if (single !== undefined) setCheckingOne(single);
+    else setCheckingAll(true);
+    try {
+      const res = await fetch("/api/site-checks/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          checks: indexes.map((i) => ({
+            type: sites[i]!.type,
+            api: sites[i]!.api,
+            spiderType: sites[i]!.spiderType ?? null,
+            host: sites[i]!.host ?? null,
+          })),
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        results?: BatchSiteCheckResultItem[];
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(body.error ?? "检测失败");
+        return;
+      }
+      setChecks((prev) => {
+        const next = { ...prev };
+        indexes.forEach((i, k) => {
+          next[i] = body.results![k]!;
+        });
+        return next;
+      });
+      if (single === undefined) {
+        const okCount = (body.results ?? []).filter((r) => r.ok).length;
+        toast.success(`检测完成：${okCount}/${body.results?.length ?? 0} 可用`);
+      }
+    } finally {
+      if (single !== undefined) setCheckingOne(null);
+      else setCheckingAll(false);
+    }
+  }
+
+  async function handleImport() {
+    const selection: ParsedSelection = {
+      sites: [...selected],
+      lives: [...selectedLives],
+      parses: [...selectedParses],
+      spiders: [...selectedSpiders],
+    };
+    if (totalSelected === 0) {
+      toast.warning("请至少选择一个要导入的条目");
+      return;
+    }
+    await onImport(selection);
+  }
+
+  return (
+    <>
+      {warnings.length > 0 && (
+        <Alert variant="warning">
+          <TriangleAlert />
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              aria-expanded={openWarnings}
+              onClick={() => setOpenWarnings((o) => !o)}
+              className="flex w-full cursor-pointer items-center gap-2 text-left"
+            >
+              <span className="font-medium">已跳过 {warnings.length} 条</span>
+              <ChevronDown
+                className={cn(
+                  "ml-auto size-4 shrink-0 transition-transform",
+                  !openWarnings && "-rotate-90",
+                )}
+              />
+            </button>
+            {openWarnings && (
+              <ul className="mt-1 max-h-60 list-disc overflow-auto pl-4">
+                {warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Alert>
+      )}
+      {totalEntries === 0 && (
+        <Alert variant="info">
+          <Info />
+          <AlertDescription>配置中没有可导入的条目</AlertDescription>
+        </Alert>
+      )}
+      {totalEntries > 0 && (
+        <>
+          {/* 全局工具行：搜索 + 批量导入开关 + 已选统计；类型筛选与各区块操作按钮放进对应模块 */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              placeholder="按名称或地址过滤"
+              className="w-56"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {selectMode ? (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => setSelectMode(false)}>
+                  取消勾选
+                </Button>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  已选 {totalSelected}/{totalEntries}
+                </span>
+                <Button
+                  size="sm"
+                  className="ml-auto"
+                  disabled={importing || totalSelected === 0}
+                  onClick={() => void handleImport()}
+                >
+                  导入所选（{totalSelected}）
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={() => setSelectMode(true)}>
+                批量导入
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-col gap-3">
+            {/* 站点区块（只读 + 可折叠） */}
+            {sites.length > 0 && (
+              <section className="rounded-base border border-border">
+                <SectionHeader
+                  label="站点"
+                  count={sites.length}
+                  selectedCount={selected.size}
+                  open={openSites}
+                  onToggle={() => setOpenSites((o) => !o)}
+                />
+                {openSites && (
+                  <div className="border-t border-border">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                      <TypeTreeFilter
+                        selectedTypes={selectedSiteTypes}
+                        selectedSpiderTypes={selectedSpiderTypes}
+                        onChange={(types, spiderTypes) => {
+                          setSelectedSiteTypes(types);
+                          setSelectedSpiderTypes(spiderTypes);
+                        }}
+                      />
+                      {sectionSelectOps(visibleIndexes, setSelected)}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={checkingAll || visibleIndexes.length === 0}
+                        onClick={() => void runChecks(visibleIndexes)}
+                      >
+                        <Zap />
+                        站点检测
+                      </Button>
+                    </div>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {selectMode && <TableHead className="w-10">选择</TableHead>}
+                          <TableHead>名称</TableHead>
+                          <TableHead>类型</TableHead>
+                          <TableHead>接口地址</TableHead>
+                          <TableHead>资源站 Host</TableHead>
+                          <TableHead>标记</TableHead>
+                          <TableHead className="w-16">操作</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pagedSites.items.map((index) => {
+                          const entry = sites[index]!;
+                          const check = checks[index];
+                          return (
+                            <TableRow key={index}>
+                              {selectMode && (
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selected.has(index)}
+                                    onCheckedChange={(checked) => toggleIn(setSelected, index, checked === true)}
+                                    aria-label={`选择 ${entry.name}`}
+                                  />
+                                </TableCell>
+                              )}
+                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
+                              <TableCell>
+                                <Badge variant="outline">
+                                  {entry.type} · {SITE_TYPE_LABELS[entry.type]}
+                                  {entry.type === 3 &&
+                                    ` / ${entry.spiderType ? SPIDER_TYPE_SHORT_LABELS[entry.spiderType] : "未分类"}`}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="max-w-80 font-mono text-xs text-muted-foreground">
+                                <div className="truncate">
+                                  {/^https?:\/\//i.test(entry.api) ? (
+                                    <ExternalLink href={entry.api} className="text-muted-foreground" />
+                                  ) : (
+                                    entry.api
+                                  )}
+                                </div>
+                                {entry.spiderType === "java" && (
+                                  <div className="truncate text-subtle">
+                                    {entry.jarUrl ? (
+                                      <>
+                                        JAR: <ExternalLink href={entry.jarUrl} className="text-subtle" />
+                                      </>
+                                    ) : (
+                                      "JAR: 未指定"
+                                    )}
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell
+                                className="max-w-40 truncate font-mono text-xs text-muted-foreground"
+                                title={entry.host ? "spider 实际抓取的资源站地址" : "jar 类型或未解析到资源站地址"}
+                              >
+                                {entry.host ? (
+                                  <ExternalLink href={`https://${entry.host}`} className="text-muted-foreground">
+                                    {entry.host}
+                                  </ExternalLink>
+                                ) : (
+                                  <span className="text-subtle">-</span>
+                                )}
+                                {entry.siteName && (
+                                  <div className="mt-0.5 text-xs text-muted-foreground">
+                                    将归入站点：{entry.siteName}
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {entry.existing && (
+                                    <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                  )}
+                                  {check &&
+                                    (check.ok ? (
+                                      <Badge variant="ok">可用 {check.latencyMs}ms</Badge>
+                                    ) : (
+                                      <Badge variant="danger" title={check.reason ?? undefined}>
+                                        失效：{check.reason}
+                                      </Badge>
+                                    ))}
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <Button
+                                  variant="link"
+                                  size="sm"
+                                  disabled={checkingOne === index}
+                                  onClick={() => void runChecks([index], index)}
+                                >
+                                  检测
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                    <TablePagination
+                      className="border-t border-border px-3 py-2"
+                      total={visibleIndexes.length}
+                      page={pageSites}
+                      pageSize={previewPageSize}
+                      onPageChange={setPageSites}
+                      onPageSizeChange={changePreviewPageSize}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+            {/* 直播区块（只读 + 可折叠）：一条 = 一个分组 + 一条频道（TXT 源地址） */}
+            {lives.length > 0 && (
+              <section className="rounded-base border border-border">
+                <SectionHeader
+                  label="直播"
+                  count={lives.length}
+                  selectedCount={selectedLives.size}
+                  open={openLives}
+                  onToggle={() => setOpenLives((o) => !o)}
+                />
+                {openLives && (
+                  <div className="border-t border-border">
+                    {selectMode && (
+                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                        {sectionSelectOps(visibleLiveIndexes, setSelectedLives)}
+                      </div>
+                    )}
+                    <p className="px-3 pt-2 text-xs text-subtle">
+                      每条落为一个分组 + 一条频道；频道展开用「直播源」页 TXT 导入
+                    </p>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {selectMode && <TableHead className="w-10">选择</TableHead>}
+                          <TableHead>分组名</TableHead>
+                          <TableHead>源地址</TableHead>
+                          <TableHead>标记</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pagedLives.items.map((index) => {
+                          const entry = lives[index]!;
+                          return (
+                            <TableRow key={index}>
+                              {selectMode && (
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selectedLives.has(index)}
+                                    onCheckedChange={(checked) => toggleIn(setSelectedLives, index, checked === true)}
+                                    aria-label={`选择直播 ${entry.name}`}
+                                  />
+                                </TableCell>
+                              )}
+                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
+                              <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
+                                <ExternalLink href={entry.url} className="text-muted-foreground" />
+                              </TableCell>
+                              <TableCell>
+                                {entry.groupExists && (
+                                  <Badge variant="warning">同名分组已存在 · 导入将并入该组</Badge>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                    <TablePagination
+                      className="border-t border-border px-3 py-2"
+                      total={visibleLiveIndexes.length}
+                      page={pageLives}
+                      pageSize={previewPageSize}
+                      onPageChange={setPageLives}
+                      onPageSizeChange={changePreviewPageSize}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+            {/* 解析器区块（只读 + 可折叠） */}
+            {parses.length > 0 && (
+              <section className="rounded-base border border-border">
+                <SectionHeader
+                  label="解析器"
+                  count={parses.length}
+                  selectedCount={selectedParses.size}
+                  open={openParses}
+                  onToggle={() => setOpenParses((o) => !o)}
+                />
+                {openParses && (
+                  <div className="border-t border-border">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                      <Select value={parseTypeFilter} onValueChange={setParseTypeFilter}>
+                        <SelectTrigger className="w-40" aria-label="解析器类型筛选">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">全部解析器类型</SelectItem>
+                          {PARSE_TYPE_OPTIONS.map((o) => (
+                            <SelectItem key={o.value} value={o.value}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {sectionSelectOps(visibleParseIndexes, setSelectedParses)}
+                    </div>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {selectMode && <TableHead className="w-10">选择</TableHead>}
+                          <TableHead>名称</TableHead>
+                          <TableHead>类型</TableHead>
+                          <TableHead>地址</TableHead>
+                          <TableHead>标记</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pagedParses.items.map((index) => {
+                          const entry = parses[index]!;
+                          return (
+                            <TableRow key={index}>
+                              {selectMode && (
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selectedParses.has(index)}
+                                    onCheckedChange={(checked) => toggleIn(setSelectedParses, index, checked === true)}
+                                    aria-label={`选择解析器 ${entry.name}`}
+                                  />
+                                </TableCell>
+                              )}
+                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
+                              <TableCell>
+                                <Badge variant="outline">
+                                  {entry.type} · {PARSE_TYPE_LABELS[entry.type]}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
+                                <ExternalLink href={entry.url} className="text-muted-foreground" />
+                              </TableCell>
+                              <TableCell>
+                                {entry.existing && (
+                                  <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                    <TablePagination
+                      className="border-t border-border px-3 py-2"
+                      total={visibleParseIndexes.length}
+                      page={pageParses}
+                      pageSize={previewPageSize}
+                      onPageChange={setPageParses}
+                      onPageSizeChange={changePreviewPageSize}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+            {/* spider jar 区块（只读 + 可折叠） */}
+            {spiders.length > 0 && (
+              <section className="rounded-base border border-border">
+                <SectionHeader
+                  label="Spider jar"
+                  count={spiders.length}
+                  selectedCount={selectedSpiders.size}
+                  open={openSpiders}
+                  onToggle={() => setOpenSpiders((o) => !o)}
+                />
+                {openSpiders && (
+                  <div className="border-t border-border">
+                    {selectMode && (
+                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                        {sectionSelectOps(visibleSpiderIndexes, setSelectedSpiders)}
+                      </div>
+                    )}
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {selectMode && <TableHead className="w-10">选择</TableHead>}
+                          <TableHead>名称</TableHead>
+                          <TableHead>来源</TableHead>
+                          <TableHead>地址</TableHead>
+                          <TableHead>标记</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pagedSpiders.items.map((index) => {
+                          const entry = spiders[index]!;
+                          return (
+                            <TableRow key={index}>
+                              {selectMode && (
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selectedSpiders.has(index)}
+                                    onCheckedChange={(checked) => toggleIn(setSelectedSpiders, index, checked === true)}
+                                    aria-label={`选择 spider ${entry.name}`}
+                                  />
+                                </TableCell>
+                              )}
+                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
+                              <TableCell>
+                                <Badge variant="outline">
+                                  {entry.source === "site"
+                                    ? `站点${entry.detail ? ` · ${entry.detail}` : ""}`
+                                    : entry.source === "live"
+                                      ? `直播${entry.detail ? ` · ${entry.detail}` : ""}`
+                                      : "顶层 spider"}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
+                                <ExternalLink href={entry.url} className="text-muted-foreground" />
+                              </TableCell>
+                              <TableCell>
+                                {entry.existing && (
+                                  <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                    <TablePagination
+                      className="border-t border-border px-3 py-2"
+                      total={visibleSpiderIndexes.length}
+                      page={pageSpiders}
+                      pageSize={previewPageSize}
+                      onPageChange={setPageSpiders}
+                      onPageSizeChange={changePreviewPageSize}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
