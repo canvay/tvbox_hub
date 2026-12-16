@@ -356,7 +356,11 @@ describe("导入端点", () => {
     expect(body.sites.map((s) => s.host)).toEqual(["res.example.com", null]);
   });
 
-  it("导入：创建站点并自动检测（type 3 保持未测）", async () => {
+  it("导入：创建接口并自动检测其关联站点（未关联的跳过）", async () => {
+    await req("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "import-ok.example.com", name: "导入目标站" }),
+    });
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -378,41 +382,41 @@ describe("导入端点", () => {
 
     const list = (await (await req("/api/sites")).json()) as { items: Site[] };
     const byName = Object.fromEntries(list.items.map((s) => [s.name, s]));
-    expect(byName["导入好站"]!.healthStatus).toBe("ok");
-    expect(byName["导入爬虫"]!.healthStatus).toBe("unknown");
+    expect(byName["导入好站"]!.siteName).toBe("导入目标站");
+    expect(byName["导入爬虫"]!.siteName).toBeNull();
     // 爬虫类型由服务端按 api 推断，普通站点为 null
     expect(byName["导入爬虫"]!.spiderType).toBe("java");
     expect(byName["导入好站"]!.spiderType).toBeNull();
+    const sites = (await (await req("/api/resource-sites")).json()) as {
+      items: Array<{ name: string; healthStatus: string }>;
+    };
+    expect(sites.items.find((s) => s.name === "导入目标站")!.healthStatus).toBe("ok");
   });
 
-  it("导入：外部源名称作为标签打到新站点，覆盖更新时追加而不冲掉原标签", async () => {
+  it("导入：创建接口；覆盖更新只改名/类型", async () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
-        tag: "e2e外部源",
-        sites: [{ name: "带源标签站", type: 1, api: "https://tagged.example.com/api.php" }],
+        sites: [{ name: "导入接口甲", type: 1, api: "https://tagged.example.com/api.php" }],
       }),
     });
     expect(res.status).toBe(200);
     let list = (await (await req("/api/sites")).json()) as { items: Site[] };
-    let site = list.items.find((s) => s.name === "带源标签站")!;
-    expect(site.tags).toEqual(["e2e外部源"]);
+    let site = list.items.find((s) => s.name === "导入接口甲")!;
+    expect(site).toBeTruthy();
 
-    // 同名地址再次导入并覆盖：原有外部源标签保留，不会重复追加
     const res2 = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
-        tag: "e2e外部源",
         sites: [
-          { name: "带源标签站新名", type: 1, api: "https://tagged.example.com/api.php", overwrite: true },
+          { name: "导入接口甲新名", type: 1, api: "https://tagged.example.com/api.php", overwrite: true },
         ],
       }),
     });
     expect(res2.status).toBe(200);
     list = (await (await req("/api/sites")).json()) as { items: Site[] };
     site = list.items.find((s) => s.id === site.id)!;
-    expect(site.name).toBe("带源标签站新名");
-    expect(site.tags).toEqual(["e2e外部源"]);
+    expect(site.name).toBe("导入接口甲新名");
   });
 
   it("导入执行以服务端推断为准，不信任预览 payload；覆盖更新保留爬虫类型", async () => {
@@ -461,10 +465,14 @@ describe("导入端点", () => {
     expect(body.skipped).toHaveLength(2);
   });
 
-  it("导入：检测失败时站点仍创建但标记 failed（不丢数据）", async () => {
-    const { req: req2 } = await makeApp(
-      async () => new Response("err", { status: 503 }),
-    );
+  it("导入：关联站点检测失败时仍创建接口，站点标记 failed（不丢数据）", async () => {
+    const { req: req2 } = await makeApp(async () => {
+      throw new Error("网络不可达");
+    });
+    await req2("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "bad.example.com", name: "坏目标站" }),
+    });
     const res = await req2("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -473,7 +481,11 @@ describe("导入端点", () => {
     });
     expect(res.status).toBe(200);
     const list = (await (await req2("/api/sites")).json()) as { items: Site[] };
-    expect(list.items.some((s) => s.name === "导入坏站" && s.healthStatus === "failed")).toBe(true);
+    expect(list.items.some((s) => s.name === "导入坏站")).toBe(true);
+    const sites = (await (await req2("/api/resource-sites")).json()) as {
+      items: Array<{ name: string; healthStatus: string }>;
+    };
+    expect(sites.items.find((s) => s.name === "坏目标站")!.healthStatus).toBe("failed");
   });
 
   it("GitHub raw 直连失败时自动回退镜像，via 标注来源", async () => {
@@ -683,5 +695,25 @@ describe("直播与解析器导入（票 21）", () => {
       body: JSON.stringify({ sites: [], lives: [], parses: [] }),
     });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("导入预览的站点归组", () => {
+  it("按 host 命中站点时预览带 siteId/siteName，未命中保持 null", async () => {
+    const { req: reqP } = await makeApp(async () => new Response(SAMPLE_CONFIG, { status: 200 }));
+    await reqP("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "good.example.com", name: "预览目标站" }),
+    });
+    const res = await reqP("/api/sites/import/preview", {
+      method: "POST",
+      body: JSON.stringify({ url: "https://remote.example.com/config.json" }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      sites: Array<{ name: string; siteId: number | null; siteName: string | null }>;
+    };
+    expect(body.sites.find((s) => s.name === "好站")!.siteName).toBe("预览目标站");
+    expect(body.sites.find((s) => s.name === "爬虫源")!.siteName).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { validateProfileSlug } from "@tvbox-hub/shared";
 import {
   resolveProfile,
@@ -9,7 +9,7 @@ import {
   setProfileFlagValues,
 } from "../profiles/membership.js";
 import type { AppDatabase } from "../db/index.js";
-import { flagItems, profiles, spiderJars, wallpapers } from "../db/schema.js";
+import { flagItems, profiles, resourceSites, sites, spiderJars, wallpapers } from "../db/schema.js";
 import type { ProfileMembers } from "@tvbox-hub/shared";
 
 /**
@@ -198,6 +198,35 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
     const parseIds = body?.parseIds ?? [];
     if (!isIdArray(siteIds) || !isIdArray(channelIds) || !isIdArray(parseIds)) {
       return c.json({ error: "成员集合必须是不重复的正整数 id 数组" }, 400);
+    }
+
+    // 一个真实站点只能以一个接口进入同一方案（未关联站点的接口不受此限）
+    if (siteIds.length) {
+      const rows = await db
+        .select({ id: sites.id, siteId: sites.siteId })
+        .from(sites)
+        .where(inArray(sites.id, siteIds));
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const missing = siteIds.filter((id) => !byId.has(id));
+      if (missing.length) {
+        return c.json({ error: `站点接口不存在：${missing.join("、")}` }, 400);
+      }
+      const seen = new Set<number>();
+      for (const id of siteIds) {
+        const siteId = byId.get(id)!.siteId;
+        if (siteId === null) continue;
+        if (seen.has(siteId)) {
+          const [resourceSite] = await db
+            .select({ name: resourceSites.name })
+            .from(resourceSites)
+            .where(eq(resourceSites.id, siteId));
+          return c.json(
+            { error: `同一站点「${resourceSite?.name ?? siteId}」只能选择一个接口` },
+            400,
+          );
+        }
+        seen.add(siteId);
+      }
     }
 
     // 展示/播放覆盖：仅可作用于成员站点，字段留空表示继承默认值

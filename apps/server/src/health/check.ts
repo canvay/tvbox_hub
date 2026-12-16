@@ -44,6 +44,41 @@ function hostUrl(host: string): string {
  * - type 4 (JSON 扩展)：2xx 且响应可解析为 JSON
  * 超时 8 秒；失败只返回结果，不抛异常。
  */
+/**
+ * 真实站点检测：只判断 host 连通性，不看状态码与响应内容。
+ * 与接口接入类型无关，站点没有接口 url 时也可用 host 检测。
+ */
+export async function checkHostConnectivity(
+  host: string | null | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<HealthCheckResult> {
+  const startedAt = Date.now();
+  const normalized = normalizeHost(host);
+  if (!normalized) {
+    return { ok: false, latencyMs: 0, reason: "站点未配置有效 host" };
+  }
+  try {
+    // 带显式端口的本地/自建服务多为 http；裸域名按 https 探测
+    const target = /:\d+$/.test(normalized) ? `http://${normalized}` : hostUrl(normalized);
+    await fetchFn(target, {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { "User-Agent": MOBILE_UA },
+      redirect: "follow",
+    });
+    return { ok: true, latencyMs: Date.now() - startedAt };
+  } catch (err) {
+    const name = (err as { name?: string }).name;
+    return {
+      ok: false,
+      latencyMs: Date.now() - startedAt,
+      reason:
+        name === "TimeoutError" || name === "AbortError"
+          ? `站点超时(${TIMEOUT_MS / 1000}s)`
+          : String((err as Error).message ?? err).slice(0, 100),
+    };
+  }
+}
+
 export async function performCheck(
   type: SiteType,
   url: string,

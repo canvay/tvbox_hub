@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import type { ExternalConfig, LiveGroup, Parse, PingResponse, Site } from "@tvbox-hub/shared";
+import type {
+  ExternalConfig,
+  LiveGroup,
+  Parse,
+  PingResponse,
+  ResourceSite,
+} from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +24,6 @@ interface SiteHealth {
 }
 
 interface ContentScale {
-  siteTags: number;
   liveGroups: number;
   liveChannels: number;
   parses: number;
@@ -73,9 +78,9 @@ export default function Overview() {
         setPing({ loading: false, error: err instanceof Error ? err.message : String(err) }),
     );
 
-    const [sitesR, livesR, parsesR, profilesR, versionsR, externalR] =
+    const [resourceSitesR, livesR, parsesR, profilesR, versionsR, externalR] =
       await Promise.allSettled([
-        getJson<{ items: Site[] }>("/api/sites"),
+        getJson<{ items: ResourceSite[] }>("/api/resource-sites"),
         getJson<{ items: LiveGroup[] }>("/api/lives"),
         getJson<{ items: Parse[] }>("/api/parses"),
         getJson<{ items: Array<{ id: number; name: string; slug: string }> }>("/api/profiles"),
@@ -92,20 +97,20 @@ export default function Overview() {
       return null;
     }
 
-    const sites = pick(sitesR, "站点");
+    const resourceSites = pick(resourceSitesR, "站点");
     const lives = pick(livesR, "直播源");
     const parses = pick(parsesR, "解析器");
     const profiles = pick(profilesR, "配置方案");
     const versions = pick(versionsR, "配置版本");
     const externalConfigs = pick(externalR, "外部配置源");
 
-    const siteHealth: SiteHealth | null = sites
+    const siteHealth: SiteHealth | null = resourceSites
       ? (() => {
           let ok = 0;
           let failedCount = 0;
           let unknown = 0;
           let latest = 0;
-          for (const s of sites.items) {
+          for (const s of resourceSites.items) {
             if (s.healthStatus === "ok") ok++;
             else if (s.healthStatus === "failed") failedCount++;
             else unknown++;
@@ -113,7 +118,7 @@ export default function Overview() {
             if (checked) latest = Math.max(latest, Date.parse(checked));
           }
           return {
-            total: sites.items.length,
+            total: resourceSites.items.length,
             ok,
             failed: failedCount,
             unknown,
@@ -123,10 +128,8 @@ export default function Overview() {
       : null;
 
     const content: ContentScale | null =
-      sites && lives && parses && externalConfigs
+      lives && parses && externalConfigs
         ? {
-            // 站点标签为自由文本，按去重后的标签数统计
-            siteTags: new Set(sites.items.flatMap((s) => s.tags)).size,
             liveGroups: lives.items.length,
             liveChannels: lives.items.reduce((sum, g) => sum + g.channels.length, 0),
             parses: parses.items.length,
@@ -243,7 +246,6 @@ export default function Overview() {
           <CardContent>
             {stats.content ? (
               <dl className="flex flex-col gap-1.5 text-sm">
-                <StatRow label="站点标签" value={stats.content.siteTags} />
                 <StatRow label="直播分组" value={stats.content.liveGroups} />
                 <StatRow label="直播频道" value={stats.content.liveChannels} />
                 <StatRow label="解析器" value={stats.content.parses} />

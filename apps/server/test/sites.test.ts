@@ -57,41 +57,18 @@ describe("站点 CRUD", () => {
     expect(site.name).toBe(validSite.name);
     expect(site.type).toBe(1);
     expect(site.url).toBe(validSite.url);
-    expect(site.tags).toEqual([]);
-    expect(site.healthStatus).toBe("unknown");
     expect(site.remark).toBeNull();
     expect(new Date(site.createdAt).toISOString()).toBeTruthy();
   });
 
-  it("创建带备注与多个文本标签的站点", async () => {
+  it("创建带备注的站点接口", async () => {
     const res = await req("/api/sites", {
       method: "POST",
-      body: JSON.stringify({
-        ...validSite,
-        name: "备用站",
-        remark: "备用源",
-        tags: ["常用源", "爬虫源"],
-      }),
+      body: JSON.stringify({ ...validSite, name: "备用站", remark: "备用源" }),
     });
     expect(res.status).toBe(201);
     const site = (await res.json()) as Site;
     expect(site.remark).toBe("备用源");
-    expect(site.tags).toEqual(["常用源", "爬虫源"]);
-  });
-
-  it("type 3 爬虫源可用多标签进一步分类；标签自动去空白与去重", async () => {
-    const res = await req("/api/sites", {
-      method: "POST",
-      body: JSON.stringify({
-        name: "爬虫甲",
-        type: 3,
-        url: "https://spider.example.com/csp_XXX",
-        tags: [" 爬虫 ", "影视", "爬虫", ""],
-      }),
-    });
-    expect(res.status).toBe(201);
-    const site = (await res.json()) as Site;
-    expect(site.tags).toEqual(["爬虫", "影视"]);
   });
 
   it("校验失败：非法 type / 空 URL / 错误 URL 前缀返回 400", async () => {
@@ -127,7 +104,7 @@ describe("站点 CRUD", () => {
   it("更新非法字段返回 400，不存在的 id 返回 404", async () => {
     const bad = await req("/api/sites/1", {
       method: "PUT",
-      body: JSON.stringify({ tags: "not-an-array" }),
+      body: JSON.stringify({ type: 2 }),
     });
     expect(bad.status).toBe(400);
 
@@ -178,33 +155,14 @@ describe("列表筛选与排序", () => {
     }
   });
 
-  it("按名称搜索、类型筛选、标签筛选、健康筛选", async () => {
-    const { r, appDb } = await seed();
-    // 老站XML 打两个标签，验证 tag 筛选精确匹配
-    const list1 = (await (await r("/api/sites?search=老站XML")).json()) as { items: Site[] };
-    await r(`/api/sites/${list1.items[0]!.id}`, {
-      method: "PUT",
-      body: JSON.stringify({ tags: ["XML", "备用"] }),
-    });
-
+  it("按名称搜索与类型筛选", async () => {
+    const { r } = await seed();
     const search = (await (await r("/api/sites?search=苹果CMS")).json()) as { items: Site[] };
     expect(search.items).toHaveLength(2);
 
     const byType = (await (await r("/api/sites?type=1")).json()) as { items: Site[] };
     expect(byType.items.every((s) => s.type === 1)).toBe(true);
     expect(byType.items).toHaveLength(2);
-
-    const byTag = (await (await r("/api/sites?tag=XML")).json()) as { items: Site[] };
-    expect(byTag.items).toHaveLength(1);
-    expect(byTag.items[0]!.name).toBe("老站XML");
-    const noTag = (await (await r("/api/sites?tag=不存在")).json()) as { items: Site[] };
-    expect(noTag.items).toHaveLength(0);
-
-    const unknown = (await (await r("/api/sites?health=unknown")).json()) as { items: Site[] };
-    expect(unknown.items).toHaveLength(4);
-    const ok = (await (await r("/api/sites?health=ok")).json()) as { items: Site[] };
-    expect(ok.items).toHaveLength(0);
-    void appDb;
   });
 
   it("组合筛选与按名称排序", async () => {
@@ -221,7 +179,6 @@ describe("列表筛选与排序", () => {
   it("筛选参数非法返回 400", async () => {
     const { r } = await seed();
     expect((await r("/api/sites?type=9")).status).toBe(400);
-    expect((await r("/api/sites?health=bogus")).status).toBe(400);
     expect((await r("/api/sites?sort=hacker")).status).toBe(400);
   });
 });
@@ -383,33 +340,6 @@ describe("爬虫类型分类（type=3）", () => {
 });
 
 describe("站点批量操作", () => {
-  it("批量检测：只探测指定 id 并写回健康状态，不存在的 id 计入 missing", async () => {
-    const okFetch: typeof fetch = async () =>
-      new Response(JSON.stringify({ code: 1, list: [] }), { status: 200 });
-    const { req: reqBatch, addSite: addBatch } = await makeApp(okFetch);
-    const a = await addBatch({ name: "批量甲", type: 1, url: "https://a.example.com/api.php" });
-    const b = await addBatch({ name: "批量乙", type: 1, url: "https://b.example.com/api.php" });
-
-    const res = await reqBatch("/api/sites/batch/check", {
-      method: "POST",
-      body: JSON.stringify({ ids: [a.id, 99999] }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      checked: number;
-      missing: number;
-      results: Array<{ siteId: number; ok: boolean }>;
-    };
-    expect(body.checked).toBe(1);
-    expect(body.missing).toBe(1);
-    expect(body.results.map((r) => r.siteId)).toEqual([a.id]);
-    expect(body.results[0]!.ok).toBe(true);
-
-    const list = (await (await reqBatch("/api/sites")).json()) as { items: Site[] };
-    expect(list.items.find((s) => s.id === a.id)!.healthStatus).toBe("ok");
-    expect(list.items.find((s) => s.id === b.id)!.healthStatus).toBe("unknown");
-  });
-
   it("批量删除：只删除指定站点，非法 ids 返回 400", async () => {
     const { req: reqDel, addSite: addDel } = await makeApp();
     const a = await addDel({ name: "删甲", type: 1, url: "https://a.example.com/api.php" });
@@ -432,38 +362,5 @@ describe("站点批量操作", () => {
         body: JSON.stringify({ ids: "bad" }),
       })).status,
     ).toBe(400);
-  });
-});
-
-describe("站点标签多选筛选", () => {
-  it("标签选项带引用数，列表按多个标签命中任一", async () => {
-    const { req: reqTag, addSite: addTag } = await makeApp();
-    await addTag({
-      name: "标签甲站",
-      type: 1,
-      url: "https://taga.example.com/api.php",
-      tags: ["常用", "影视"],
-    });
-    await addTag({
-      name: "标签乙站",
-      type: 1,
-      url: "https://tagb.example.com/api.php",
-      tags: ["影视"],
-    });
-
-    const options = (await (await reqTag("/api/sites/tags")).json()) as {
-      items: Array<{ name: string; count: number }>;
-    };
-    expect(options.items).toEqual([
-      { name: "影视", count: 2 },
-      { name: "常用", count: 1 },
-    ]);
-
-    const filtered = (await (await reqTag("/api/sites?tag=常用&tag=影视")).json()) as {
-      items: Site[];
-    };
-    expect(filtered.items.map((s) => s.name).sort()).toEqual(["标签乙站", "标签甲站"]);
-    const single = (await (await reqTag("/api/sites?tag=常用")).json()) as { items: Site[] };
-    expect(single.items.map((s) => s.name)).toEqual(["标签甲站"]);
   });
 });

@@ -21,6 +21,7 @@ import { requireAuth } from "./auth/middleware.js";
 import type { AppDatabase } from "./db/index.js";
 import { profiles } from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
+import { registerResourceSiteRoutes } from "./routes/resource-sites.js";
 import { registerConfigVersionRoutes } from "./routes/config-versions.js";
 import { buildTxtFromChannels, registerLiveRoutes } from "./routes/lives.js";
 import { registerParseRoutes } from "./routes/parses.js";
@@ -132,6 +133,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
   if (options.db) {
     // 业务路由：挂载在鉴权中间件之后，全部受登录保护
+    registerResourceSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerConfigVersionRoutes(app, options.db);
     registerLiveRoutes(app, options.db);

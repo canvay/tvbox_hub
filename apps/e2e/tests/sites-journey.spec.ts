@@ -10,8 +10,8 @@ async function gotoSitesPage(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("link", { name: "站点" }).click();
-  await expect(page.getByRole("button", { name: "添加站点" })).toBeVisible();
+  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await expect(page.getByRole("button", { name: "添加接口" })).toBeVisible();
 }
 
 const SITE_NAME = "e2e测试采集站";
@@ -20,7 +20,7 @@ test("站点旅程：添加站点→入默认方案→配置可见→删除→�
   await gotoSitesPage(page);
 
   // 添加站点（表单默认类型即 CMS JSON，无需点选；入池但不入任何方案）
-  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByRole("button", { name: "添加接口" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page.getByLabel("接口地址").fill("https://e2e.example.com/api.php/provide/vod");
   await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -65,7 +65,7 @@ test("站点旅程：添加站点→入默认方案→配置可见→删除→�
 test("爬虫源类型：表单自动识别、列表展示与按类型筛选", async ({ page }) => {
   await gotoSitesPage(page);
 
-  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByRole("button", { name: "添加接口" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名称").fill("e2e-JS爬虫");
   // 类型选 3 爬虫源 → 出现爬虫类型字段
@@ -83,7 +83,7 @@ test("爬虫源类型：表单自动识别、列表展示与按类型筛选", as
   await expect(row.getByText("3 · 爬虫源 / JS")).toBeVisible();
 
   // 再建一个 CMS JSON 站点，用于验证类型多选
-  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByRole("button", { name: "添加接口" }).click();
   const cmsDialog = page.getByRole("dialog");
   await cmsDialog.getByLabel("名称").fill("e2e-CMS筛选站");
   await cmsDialog.getByLabel("接口地址").fill("https://e2e-filter.example.com/api.php/provide/vod");
@@ -108,7 +108,7 @@ test("爬虫源类型：表单自动识别、列表展示与按类型筛选", as
 test("表单校验：URL 不合法时无法提交", async ({ page }) => {
   await gotoSitesPage(page);
 
-  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByRole("button", { name: "添加接口" }).click();
   await page.getByLabel("名称").fill("坏地址站");
   await page.getByLabel("接口地址").fill("不是URL");
   await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -123,7 +123,7 @@ test("批量操作：全选/反选与批量删除", async ({ page }) => {
 
   // 建两条站点用于批量操作
   for (const name of ["e2e批量甲", "e2e批量乙"]) {
-    await page.getByRole("button", { name: "添加站点" }).click();
+    await page.getByRole("button", { name: "添加接口" }).click();
     await page.getByLabel("名称").fill(name);
     await page.getByLabel("接口地址").fill(`https://e2e.example.com/${name}.php`);
     await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -158,37 +158,5 @@ test("批量操作：全选/反选与批量删除", async ({ page }) => {
   await expect(confirm.getByText(/已选的 1 个站点/)).toBeVisible();
   await confirm.getByRole("button", { name: "确定" }).click();
   await expect(rowA).toHaveCount(0);
-  await expect(rowB).toBeVisible();
-});
-
-test("标签多选筛选：命中任一已选标签", async ({ page }) => {
-  await gotoSitesPage(page);
-
-  for (const [name, tag] of [
-    ["e2e标签甲站", "e2e标签甲"],
-    ["e2e标签乙站", "e2e标签乙"],
-  ]) {
-    await page.getByRole("button", { name: "添加站点" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("名称").fill(name);
-    await dialog.getByPlaceholder("输入标签后回车，如：常用、爬虫").fill(tag);
-    await dialog.getByRole("button", { name: "添加标签" }).click();
-    await dialog.getByLabel("接口地址").fill(`https://e2e.example.com/${tag}.php`);
-    await dialog.getByRole("button", { name: /确\s*定/ }).click();
-  }
-  const rowA = page.getByRole("row", { name: /e2e标签甲站/ });
-  const rowB = page.getByRole("row", { name: /e2e标签乙站/ });
-  await expect(rowA).toBeVisible();
-  await expect(rowB).toBeVisible();
-
-  await page.getByRole("button", { name: "标签筛选" }).click();
-  await page.getByRole("checkbox", { name: `选择标签 e2e标签甲` }).click();
-  await expect(rowA).toBeVisible();
-  await expect(rowB).toHaveCount(0);
-  // 再选第二个标签 → 命中任一，两站都显示
-  await page.getByRole("checkbox", { name: `选择标签 e2e标签乙` }).click();
-  await expect(rowB).toBeVisible();
-  await page.getByRole("button", { name: "清除标签筛选" }).click();
-  await expect(rowA).toBeVisible();
   await expect(rowB).toBeVisible();
 });

@@ -77,7 +77,11 @@ const PARSE_TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
   label: `${t} · ${PARSE_TYPE_LABELS[t]}`,
 }));
 
-type PreviewEntry = ParsedSiteEntry & { existing: boolean };
+type PreviewEntry = ParsedSiteEntry & {
+  existing: boolean;
+  siteId?: number | null;
+  siteName?: string | null;
+};
 type PreviewLive = ParsedLiveEntry & { groupExists: boolean };
 type PreviewParse = ParsedParseEntry & { existing: boolean };
 type PreviewSpider = ParsedSpiderEntry & { existing: boolean };
@@ -407,9 +411,7 @@ function ImportView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // 外部源名称作为本次导入站点的统一标签
-          ...(sourceName.trim() ? { tag: sourceName.trim() } : {}),
-          // 已存在且被勾选 = 覆盖更新（更新名称/类型，标签仅追加外部源名称）
+          // 已存在且被勾选 = 覆盖更新（只更新名称/类型）
           ...(pickedSites.length
             ? { sites: pickedSites.map((i) => ({ ...preview![i]!, overwrite: preview![i]!.existing })) }
             : {}),
@@ -769,6 +771,11 @@ function ImportView({
                                     </ExternalLink>
                                   ) : (
                                     <span className="text-subtle">-</span>
+                                  )}
+                                  {entry.siteName && (
+                                    <div className="mt-0.5 text-xs text-muted-foreground">
+                                      将归入站点：{entry.siteName}
+                                    </div>
                                   )}
                                 </TableCell>
                                 <TableCell>

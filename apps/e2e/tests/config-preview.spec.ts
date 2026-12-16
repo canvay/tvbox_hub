@@ -23,8 +23,8 @@ test("方案页 JSON 查看：添加站点并加入默认方案后，JSON 中出
   await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 添加一个站点
-  await page.getByRole("link", { name: "站点" }).click();
-  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("button", { name: "添加接口" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page
     .getByLabel("接口地址")

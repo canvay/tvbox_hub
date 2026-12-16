@@ -213,81 +213,87 @@ describe("performCheck 探测逻辑", () => {
 
 describe("检测端点", () => {
   let req: (path: string, init?: RequestInit) => Promise<Response>;
-  let addSite: (body: Record<string, unknown>) => Promise<Site>;
 
   beforeAll(async () => {
-    ({ req, addSite } = await makeApp(okFetch));
+    ({ req } = await makeApp(okFetch));
   });
 
-  it("单站检测：ok 写记录并更新健康状态", async () => {
-    const site = await addSite({
-      name: "好站",
-      type: 1,
-      url: "https://good.example.com/api.php/provide/vod",
+  async function addResourceSite(
+    request: (path: string, init?: RequestInit) => Promise<Response>,
+    host: string,
+    name: string,
+  ): Promise<{ id: number }> {
+    const res = await request("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host, name }),
     });
-    const res = await req(`/api/sites/${site.id}/check`, { method: "POST" });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: number };
+  }
+
+  it("单站检测：只探 host，ok 写记录并更新健康状态", async () => {
+    const site = await addResourceSite(req, "good.example.com", "好站");
+    const res = await req(`/api/resource-sites/${site.id}/check`, { method: "POST" });
     expect(res.status).toBe(200);
     const body = (await res.json()) as CheckResult;
     expect(body.ok).toBe(true);
     expect(body.latencyMs).toBeGreaterThanOrEqual(0);
 
-    // 站点列表健康状态变为 ok，且带最近检测信息
-    const list = (await (await req("/api/sites?health=ok")).json()) as { items: Site[] };
+    const list = (await (await req("/api/resource-sites?health=ok")).json()) as {
+      items: Array<{ id: number; lastCheck: { ok: boolean; latencyMs: number; checkedAt: string } | null }>;
+    };
     const listed = list.items.find((s) => s.id === site.id);
     expect(listed).toBeTruthy();
-    expect(listed!.lastCheck).not.toBeNull();
     expect(listed!.lastCheck!.ok).toBe(true);
     expect(listed!.lastCheck!.latencyMs).toBeGreaterThanOrEqual(0);
     expect(new Date(listed!.lastCheck!.checkedAt).toISOString()).toBeTruthy();
 
-    // 记录可查询
-    const records = (await (await req(`/api/sites/${site.id}/health-records`)).json()) as {
+    const records = (await (await req(`/api/resource-sites/${site.id}/health-records`)).json()) as {
       items: Array<{ ok: boolean; latencyMs: number; checkedAt: string }>;
     };
     expect(records.items).toHaveLength(1);
     expect(records.items[0]!.ok).toBe(true);
-    expect(new Date(records.items[0]!.checkedAt).toISOString()).toBeTruthy();
   });
 
   it("失效站点检测后标记 failed，且不删除数据", async () => {
-    const { req: req2, addSite: add2 } = await makeApp(
-      async () => new Response("err", { status: 500 }),
-    );
-    const site = await add2({ name: "坏站", type: 1, url: "https://bad.example.com/api.php/provide/vod" });
-    const res = await req2(`/api/sites/${site.id}/check`, { method: "POST" });
+    const { req: req2 } = await makeApp(async () => {
+      throw new Error("网络不可达");
+    });
+    const site = await addResourceSite(req2, "bad.example.com", "坏站");
+    const res = await req2(`/api/resource-sites/${site.id}/check`, { method: "POST" });
     const body = (await res.json()) as CheckResult;
     expect(body.ok).toBe(false);
-    expect(body.reason).toBe("HTTP 500");
+    expect(body.reason).toContain("网络不可达");
 
-    const list = (await (await req2("/api/sites?health=failed")).json()) as { items: Site[] };
+    const list = (await (await req2("/api/resource-sites?health=failed")).json()) as {
+      items: Array<{ id: number }>;
+    };
     expect(list.items.some((s) => s.id === site.id)).toBe(true);
-    // 数据仍在
-    const all = (await (await req2("/api/sites")).json()) as { items: Site[] };
+    const all = (await (await req2("/api/resource-sites")).json()) as { items: Array<{ id: number }> };
     expect(all.items.some((s) => s.id === site.id)).toBe(true);
   });
 
   it("不存在的站点检测返回 404", async () => {
-    const res = await req("/api/sites/99999/check", { method: "POST" });
+    const res = await req("/api/resource-sites/99999/check", { method: "POST" });
     expect(res.status).toBe(404);
   });
 
   it("检测记录每站点滚动保留 10 条", async () => {
-    // 轮流返回可/败，保证 12 条记录内容可区分
     let flip = false;
-    const { req: req4, addSite: add4 } = await makeApp(async (input) => {
-      return flip ? okFetch(input) : new Response("err", { status: 500 });
+    const { req: req4 } = await makeApp(async (input) => {
+      if (flip) return okFetch(input);
+      throw new Error("失效");
     });
-    const site = await add4({ name: "高频站", type: 1, url: "https://flip.example.com/api.php/provide/vod" });
+    const site = await addResourceSite(req4, "flip.example.com", "高频站");
     for (let i = 0; i < 12; i++) {
       flip = i % 2 === 0;
-      const res = await req4(`/api/sites/${site.id}/check`, { method: "POST" });
+      const res = await req4(`/api/resource-sites/${site.id}/check`, { method: "POST" });
       expect(res.status).toBe(200);
     }
-    const records = (await (await req4(`/api/sites/${site.id}/health-records`)).json()) as {
-      items: Array<{ ok: boolean; checkedAt: string }>;
+    const records = (await (await req4(`/api/resource-sites/${site.id}/health-records`)).json()) as {
+      items: Array<{ ok: boolean }>;
     };
     expect(records.items).toHaveLength(10);
-    // 最新的在前（第 12 次 i=11 为奇数 → 失败），最早的 2 条被挤出
     expect(records.items[0]!.ok).toBe(false);
     expect(records.items[9]!.ok).toBe(true);
   });

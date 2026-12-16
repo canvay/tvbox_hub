@@ -434,3 +434,44 @@ describe("默认方案成员端点兼容（票 13 形状）", () => {
     expect(bad2.status).toBe(400);
   });
 });
+
+describe("方案站点唯一约束", () => {
+  it("同一真实站点只能有一个接口进入方案", async () => {
+    const { req } = await makeApp();
+    await req("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "profile.example.com", name: "方案唯一站" }),
+    });
+    const a = (
+      await (
+        await req("/api/sites", {
+          method: "POST",
+          body: JSON.stringify({ name: "接口甲", type: 1, url: "https://profile.example.com/a.php" }),
+        })
+      ).json()
+    ) as { id: number };
+    const b = (
+      await (
+        await req("/api/sites", {
+          method: "POST",
+          body: JSON.stringify({ name: "接口乙", type: 1, url: "https://profile.example.com/b.php" }),
+        })
+      ).json()
+    ) as { id: number };
+
+    const ok = await req("/api/profiles/default/members", {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: [a.id], channelIds: [], parseIds: [] }),
+    });
+    expect(ok.status).toBe(200);
+
+    const conflict = await req("/api/profiles/default/members", {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: [a.id, b.id], channelIds: [], parseIds: [] }),
+    });
+    expect(conflict.status).toBe(400);
+    expect((await conflict.json()) as { error: string }).toMatchObject({
+      error: expect.stringContaining("方案唯一站"),
+    });
+  });
+});

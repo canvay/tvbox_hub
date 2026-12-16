@@ -15,8 +15,8 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await login(page);
 
   // 新增站点
-  await page.getByRole("link", { name: "站点" }).click();
-  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("button", { name: "添加接口" }).click();
   const add = page.getByRole("dialog");
   await add.getByLabel("名称", { exact: true }).fill(NAME);
   await add.getByLabel("接口地址").fill("https://e2e-attrs.example.com/api.php/provide/vod");
@@ -82,4 +82,22 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
     playerType: 1,
     playerUrl: "https://e2e-attrs.example.com/parse",
   });
+
+  // 展示风格切到 list 时仍可设置 ratio，并写入输出
+  await page.getByTestId("edit-profile").click();
+  await page.getByLabel("站点筛选").fill(NAME);
+  await siteRow.getByRole("button", { name: /站点设置/ }).click();
+  const overrideList = page.getByRole("dialog");
+  await overrideList.getByLabel("展示风格（style）").click();
+  await page.getByRole("option", { name: /list/ }).click();
+  await overrideList.getByLabel("宽高比（ratio）").fill("2");
+  await overrideList.getByRole("button", { name: /确\s*定/ }).click();
+  await page.getByRole("button", { name: "保存方案" }).click();
+  await expect(page.getByText("方案已保存").last()).toBeVisible();
+
+  const cfgList = (await (
+    await page.request.get("/api/config/repo.json")
+  ).json()) as { sites: Array<Record<string, unknown>> };
+  const outList = cfgList.sites.find((s) => s.name === NAME)!;
+  expect(outList.style).toBe('{"type":"list","ratio":2}');
 });

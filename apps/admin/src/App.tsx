@@ -16,9 +16,11 @@ import {
   BookOpen,
   ChevronDown,
   Settings,
+  Globe,
 } from "lucide-react";
 import Login from "./pages/Login";
 import Overview from "./pages/Overview";
+import ResourceSites from "./pages/ResourceSites";
 import Sites from "./pages/Sites";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
@@ -33,7 +35,8 @@ import { Spinner } from "@/components/ui/spinner";
 /** 后台导航（票 24）：数据流向两组——内容源（内容从哪来）与配置管理（配置怎么出） */
 const NAV_ITEMS = [
   { key: "overview", label: "概览", icon: MonitorPlay },
-  { key: "sites", label: "站点", icon: Database },
+  { key: "resourceSites", label: "站点", icon: Globe },
+  { key: "sites", label: "站点接口", icon: Database },
   { key: "lives", label: "直播", icon: Tv },
   { key: "parses", label: "解析", icon: Puzzle },
   { key: "flags", label: "Flags", icon: Tag },
@@ -53,7 +56,7 @@ const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }
   {
     caption: "内容源",
     icon: Boxes,
-    keys: ["sites", "lives", "parses", "flags", "wallpapers", "spiderJars"],
+    keys: ["resourceSites", "sites", "lives", "parses", "flags", "wallpapers", "spiderJars"],
   },
   { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "external"] },
 ];
@@ -294,6 +297,7 @@ export default function App() {
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           {page === "overview" && <Overview />}
+          {page === "resourceSites" && <ResourceSites />}
           {page === "sites" && <Sites />}
           {page === "lives" && <Lives />}
           {page === "parses" && <Parses />}

@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 方案旅程：准备带标签站点 → 新建方案 → 按标签勾选成员 → 输出地址内容一致 →
+// 方案旅程：准备站点 → 新建方案 → 按名称筛选勾选成员 → 输出地址内容一致 →
 // flags 搭配 → 移出成员 → 预览页方案选择器 → 删除方案地址失效
-test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗、删除", async ({ page }) => {
+test("方案旅程：新建方案、按名称勾选、输出一致、JSON 弹窗、删除", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -11,14 +11,13 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  // 准备：两个站点打同一个标签（这里走 API 省步骤）
+  // 准备：两个站点接口（这里走 API 省步骤）
   const mkSite = async (name: string) => {
     const res = await page.request.post("/api/sites", {
       data: {
         name,
         type: 1,
         url: `https://${name}.example.com/api.php/provide/vod`,
-        tags: ["e2e方案标签"],
       },
     });
     expect(res.status()).toBe(201);
@@ -40,9 +39,8 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   await page.getByTestId("edit-profile").click();
   await expect(page.getByText("编辑方案：e2e方案")).toBeVisible();
 
-  // 扁平站点列表：按标签筛选结果全选 → 两站全选
-  await page.getByRole("button", { name: "标签筛选" }).click();
-  await page.getByRole("checkbox", { name: "选择标签 e2e方案标签" }).click();
+  // 站点接口列表：按名称筛选结果全选 → 两站全选
+  await page.getByLabel("站点筛选").fill("e2e方案站");
   await page.getByRole("button", { name: "全选筛选结果" }).click();
   await expect(page.getByRole("checkbox", { name: "选择 e2e方案站甲" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "选择 e2e方案站乙" })).toBeChecked();
@@ -70,6 +68,7 @@ test("方案旅程：新建方案、按标签勾选、输出一致、JSON 弹窗
   await page.getByTestId("edit-profile").click();
   const handle = page.getByLabel(`拖动排序 ${before[1]}`);
   const targetRow = page.getByRole("checkbox", { name: `选择 ${before[0]}` }).locator("xpath=../..");
+  await handle.scrollIntoViewIfNeeded();
   const from = await handle.boundingBox();
   const to = await targetRow.boundingBox();
   await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);

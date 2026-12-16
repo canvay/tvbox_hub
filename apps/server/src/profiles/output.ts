@@ -1,7 +1,7 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { buildRepoConfig, type SiteType, type TvboxRepoConfig } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
-import { parses, profiles, sites, spiderJars, wallpapers } from "../db/schema.js";
+import { parses, profiles, resourceSites, sites, spiderJars, wallpapers } from "../db/schema.js";
 import { getProfileFlagValues, getProfileMembers } from "./membership.js";
 import { buildTxtFromChannels } from "../routes/lives.js";
 
@@ -63,12 +63,25 @@ export async function renderRepoConfig(
     (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
   );
 
+  // 关联站点的接口以站点名对外展示；未关联的接口保留自身名称。
+  const linkedSiteIds = [...new Set(siteRows.map((r) => r.siteId).filter((id): id is number => id !== null))];
+  const siteNameById = linkedSiteIds.length
+    ? new Map(
+        (
+          await db
+            .select({ id: resourceSites.id, name: resourceSites.name })
+            .from(resourceSites)
+            .where(inArray(resourceSites.id, linkedSiteIds))
+        ).map((r) => [r.id, r.name] as const),
+      )
+    : new Map<number, string>();
+
   return buildRepoConfig({
     sites: siteRows.map((r) => {
       const o = overrideById.get(r.id);
       return {
         id: r.id,
-        name: r.name,
+        name: r.siteId ? (siteNameById.get(r.siteId) ?? r.name) : r.name,
         type: r.type as SiteType,
         url: r.url,
         ext: r.ext,

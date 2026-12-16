@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
-import type { Parse, Site, SpiderType, TvboxRepoConfig } from "@tvbox-hub/shared";
+import type { Parse, ResourceSite, Site, SpiderType, TvboxRepoConfig } from "@tvbox-hub/shared";
 import { validateProfileSlug } from "@tvbox-hub/shared";
 import {
   AlertDialog,
@@ -40,7 +40,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
-import { TagMultiFilter, type TagOption } from "@/components/tag-multi-filter";
 import { TablePagination, paginate } from "@/components/table-pagination";
 import {
   Select,
@@ -145,39 +144,35 @@ interface StyleDraft {
 const EMPTY_STYLE_DRAFT: StyleDraft = { type: STYLE_NONE, ratio: String(STYLE_RATIO_DEFAULT) };
 
 /** 把 style JSON 字符串解析成结构化值；不符合约束（含历史纯文本）时按未设置处理。
- * list 模式不需要 ratio，缺省按默认 0.75 处理。 */
+ * rect/list 都带 ratio；历史值缺失或非法时回退到默认值，以便仍能加载编辑。 */
 function parseStyle(raw: string): { type: StyleType; ratio: number } | null {
   if (!raw.trim()) return null;
   try {
     const v = JSON.parse(raw) as { type?: unknown; ratio?: unknown };
     if (!v || typeof v !== "object") return null;
-    if (v.type === "list") return { type: "list", ratio: STYLE_RATIO_DEFAULT };
-    if (
-      v.type === "rect" &&
-      typeof v.ratio === "number" &&
-      Number.isFinite(v.ratio) &&
-      v.ratio >= STYLE_RATIO_MIN
-    ) {
-      return { type: "rect", ratio: v.ratio };
-    }
+    if (v.type !== "rect" && v.type !== "list") return null;
+    const ratio =
+      typeof v.ratio === "number" && Number.isFinite(v.ratio) && v.ratio >= STYLE_RATIO_MIN
+        ? v.ratio
+        : STYLE_RATIO_DEFAULT;
+    return { type: v.type, ratio };
   } catch {
     /* 非 JSON（历史值）按未设置处理 */
   }
   return null;
 }
 
-/** 把编辑器草稿序列化为符合约定的 style JSON 字符串；list 不写入可见的 ratio 输入 */
-function serializeStyle(draft: StyleDraft): string {
-  if (draft.type === "list") return JSON.stringify({ type: "list", ratio: STYLE_RATIO_DEFAULT });
+/** 把编辑器草稿序列化为符合约定的 style JSON 字符串；rect/list 都写入 ratio */
+function serializeStyle(draft: { type: StyleType; ratio: string }): string {
   const n = Number(draft.ratio);
   const ratio = Number.isFinite(n) && n >= STYLE_RATIO_MIN ? n : STYLE_RATIO_DEFAULT;
-  return JSON.stringify({ type: "rect", ratio });
+  return JSON.stringify({ type: draft.type, ratio });
 }
 
 function formatStyle(raw: string): string {
   const parsed = parseStyle(raw);
   if (!parsed) return raw;
-  return parsed.type === "list" ? "list" : `rect ${parsed.ratio}`;
+  return `${parsed.type} ${parsed.ratio}`;
 }
 
 /** 进入编辑时的基线快照，用于「取消」回滚草稿 */
@@ -493,12 +488,12 @@ export default function Profiles() {
   const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [sites, setSites] = useState<Site[]>([]);
+  /** 真实站点：用于按站点分组与「加入默认接口」 */
+  const [resourceSites, setResourceSites] = useState<ResourceSite[]>([]);
   /* 编辑态站点候选：筛选 + 分页（筛选结果可全选/反选，跨页保留勾选） */
   const [siteSearch, setSiteSearch] = useState("");
   const [siteTypes, setSiteTypes] = useState<number[]>([]);
   const [siteSpiderTypes, setSiteSpiderTypes] = useState<SpiderType[]>([]);
-  const [siteTags, setSiteTags] = useState<string[]>([]);
-  const [tagOptions, setTagOptions] = useState<TagOption[]>([]);
   const [sitePage, setSitePage] = useState(1);
   const [sitePageSize, setSitePageSize] = useState(20);
   /** 指针拖动中的来源 / 目标站点 id（null = 未拖动） */
@@ -587,9 +582,9 @@ export default function Profiles() {
         void fetch("/api/sites")
           .then((r) => r.json() as Promise<{ items: Site[] }>)
           .then((b) => setSites(b.items)),
-        void fetch("/api/sites/tags")
-          .then((r) => r.json() as Promise<{ items: TagOption[] }>)
-          .then((b) => setTagOptions(b.items ?? [])),
+        void fetch("/api/resource-sites")
+          .then((r) => r.json() as Promise<{ items: ResourceSite[] }>)
+          .then((b) => setResourceSites(b.items)),
         void fetch("/api/lives")
           .then((r) => r.json() as Promise<{ items: LiveGroupLite[] }>)
           .then((b) => setLiveGroups(b.items)),
@@ -743,6 +738,44 @@ export default function Profiles() {
     [sites],
   );
 
+  /** 同一真实站点只能选一个接口：勾选时自动移除同站点的其他接口 */
+  function toggleSiteMember(id: number, checked: boolean) {
+    if (checked) {
+      const current = siteById.get(id);
+      if (current?.siteId) {
+        const conflict = [...members.siteIds].some(
+          (other) => other !== id && siteById.get(other)?.siteId === current.siteId,
+        );
+        if (conflict) toast.warning("同一站点只能选择一个接口，已自动替换");
+      }
+    }
+    setMembers((m) => {
+      const next = new Set(m.siteIds);
+      if (!checked) {
+        next.delete(id);
+        return { ...m, siteIds: next };
+      }
+      const current = siteById.get(id);
+      if (current?.siteId) {
+        for (const other of m.siteIds) {
+          if (other !== id && siteById.get(other)?.siteId === current.siteId) next.delete(other);
+        }
+      }
+      next.add(id);
+      return { ...m, siteIds: next };
+    });
+  }
+
+  /** 按站点加入其默认接口（未设置时取创建最早的接口） */
+  function addDefaultInterface(siteId: number) {
+    const resource = resourceSites.find((r) => r.id === siteId);
+    const candidates = sites.filter((s) => s.siteId === siteId);
+    const chosen =
+      candidates.find((s) => s.id === resource?.defaultInterfaceId) ?? candidates[0];
+    if (!chosen) return;
+    toggleSiteMember(chosen.id, true);
+  }
+
   /** 列表顺序：已选站点按方案顺序在前（可拖动重排），未选站点按池序在后 */
   const orderedSites = useMemo(() => {
     const selected = [...members.siteIds]
@@ -764,23 +797,56 @@ export default function Profiles() {
         (!s.spiderType || !siteSpiderTypes.includes(s.spiderType))
       )
         return false;
-      if (siteTags.length && !s.tags.some((t) => siteTags.includes(t))) return false;
       return true;
     });
-  }, [orderedSites, siteSearch, siteTypes, siteSpiderTypes, siteTags]);
+  }, [orderedSites, siteSearch, siteTypes, siteSpiderTypes]);
 
   useEffect(() => {
     setSitePage(1);
-  }, [siteSearch, siteTypes, siteSpiderTypes, siteTags]);
+  }, [siteSearch, siteTypes, siteSpiderTypes]);
 
   const pagedSites = paginate(filteredSites, sitePage, sitePageSize);
+
+  /** 按站点分组展示接口；未关联接口的每条自成一组，归入「未分组」 */
+  const groupedPagedSites = useMemo(() => {
+    const groups = new Map<string, { key: string; label: string; siteId: number | null; items: Site[] }>();
+    for (const s of pagedSites.items) {
+      const key = s.siteId ? `site-${s.siteId}` : "ungrouped";
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          label: s.siteId ? (s.siteName ?? `站点 #${s.siteId}`) : "未分组",
+          siteId: s.siteId ?? null,
+          items: [],
+        };
+        groups.set(key, group);
+      }
+      group.items.push(s);
+    }
+    return [...groups.values()];
+  }, [pagedSites.items]);
+
+  /** 同一站点只保留第一个被选中的接口；未关联接口各自独立 */
+  function dedupeSiteSet(input: Set<number>): Set<number> {
+    const seen = new Set<number>();
+    const result = new Set<number>();
+    for (const id of input) {
+      const siteId = siteById.get(id)?.siteId;
+      const key = siteId ?? -id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.add(id);
+    }
+    return result;
+  }
 
   /** 筛选结果整体全选 / 反选（含其他页的站点） */
   function selectAllFilteredSites() {
     setMembers((m) => {
       const next = new Set(m.siteIds);
       filteredSites.forEach((s) => next.add(s.id));
-      return { ...m, siteIds: next };
+      return { ...m, siteIds: dedupeSiteSet(next) };
     });
   }
 
@@ -792,7 +858,7 @@ export default function Profiles() {
         if (next.has(id)) next.delete(id);
         else next.add(id);
       }
-      return { ...m, siteIds: next };
+      return { ...m, siteIds: dedupeSiteSet(next) };
     });
   }
 
@@ -832,7 +898,10 @@ export default function Profiles() {
     if (overrideTarget === null) return;
     const committed: SiteOverrideDraft = {
       ...overrideDraft,
-      style: styleDraft.type === STYLE_NONE ? "" : serializeStyle(styleDraft),
+      style:
+        styleDraft.type === STYLE_NONE
+          ? ""
+          : serializeStyle({ type: styleDraft.type, ratio: styleDraft.ratio }),
     };
     const hasAny =
       committed.searchable !== "" ||
@@ -966,7 +1035,7 @@ export default function Profiles() {
     [pool.spiderJars],
   );
   const siteOptions: AddOption[] = useMemo(
-    () => sites.map((s) => ({ value: String(s.id), label: s.name, sub: s.url })),
+    () => sites.map((s) => ({ value: String(s.id), label: s.siteName ?? s.name, sub: s.url })),
     [sites],
   );
   const channelOptions: AddOption[] = useMemo(
@@ -1023,7 +1092,7 @@ export default function Profiles() {
     const override = overrideSummary(siteOverrides[id]);
     return {
       key: String(id),
-      label: s?.name ?? `站点 #${id}（已删除）`,
+      label: s?.siteName ?? s?.name ?? `站点 #${id}（已删除）`,
       sub: override ? `${s?.url ?? ""} · ${override}` : s?.url,
     };
   });
@@ -1529,7 +1598,6 @@ export default function Profiles() {
                         setSiteSpiderTypes(spiderTypes);
                       }}
                     />
-                    <TagMultiFilter selected={siteTags} options={tagOptions} onChange={setSiteTags} />
                     <Button variant="ghost" size="sm" onClick={selectAllFilteredSites}>
                       全选筛选结果
                     </Button>
@@ -1546,61 +1614,76 @@ export default function Profiles() {
                       <p className="text-xs text-muted-foreground">
                         已选站点排在前面，按住行尾手柄拖动即可调整顺序；新勾选的站点排在末尾。
                       </p>
-                      <div className="flex flex-col divide-y divide-border rounded-base border border-border">
-                        {pagedSites.items.map((s) => {
-                          const selected = members.siteIds.has(s.id);
-                          return (
-                            <div
-                              key={s.id}
-                              data-testid={`site-row-${s.id}`}
-                              className={cn(
-                                "flex items-center px-3 py-1.5",
-                                dragSiteId === s.id && "opacity-60 ring-1 ring-border",
-                                dropTargetId === s.id && "bg-muted/60 ring-1 ring-primary/50",
-                              )}
-                            >
-                              {/* 只有勾选框和名称可切换选中；地址与手柄区域不响应 */}
-                              <label className="flex cursor-pointer items-center gap-2.5">
-                                <Checkbox
-                                  checked={selected}
-                                  onCheckedChange={(checked) =>
-                                    setMembers((m) => ({
-                                      ...m,
-                                      siteIds: toggleItem(m.siteIds, s.id, checked === true),
-                                    }))
-                                  }
-                                  aria-label={`选择 ${s.name}`}
-                                />
-                                <span className="font-medium">{s.name}</span>
-                              </label>
-                              <span className="min-w-0 flex-1 truncate pl-2.5 font-mono text-xs text-subtle">
-                                {s.url}
-                              </span>
-                              {selected && (
+                      <div className="flex flex-col gap-2">
+                        {groupedPagedSites.map((group) => (
+                          <div key={group.key} className="rounded-base border border-border">
+                            <div className="flex items-center gap-2 border-b border-border bg-muted/50 px-3 py-1.5">
+                              <span className="text-sm font-medium">{group.label}</span>
+                              {group.siteId !== null && (
                                 <Button
                                   variant="link"
                                   size="sm"
-                                  className="shrink-0 px-2"
-                                  onClick={() => openOverride(s.id)}
+                                  className="ml-auto px-1"
+                                  onClick={() => addDefaultInterface(group.siteId!)}
                                 >
-                                  站点设置{siteOverrides[s.id] ? " · 已覆盖" : ""}
+                                  加入默认接口
                                 </Button>
                               )}
-                              {selected ? (
-                                <span
-                                  title="拖动调整顺序"
-                                  aria-label={`拖动排序 ${s.name}`}
-                                  className="cursor-grab text-subtle active:cursor-grabbing"
-                                  onPointerDown={(e) => startSiteDrag(e, s.id)}
-                                >
-                                  <GripVertical className="size-4" />
-                                </span>
-                              ) : (
-                                <span className="size-4 shrink-0" aria-hidden="true" />
-                              )}
                             </div>
-                          );
-                        })}
+                            <div className="divide-y divide-border">
+                              {group.items.map((s) => {
+                                const selected = members.siteIds.has(s.id);
+                                return (
+                                  <div
+                                    key={s.id}
+                                    data-testid={`site-row-${s.id}`}
+                                    className={cn(
+                                      "flex items-center px-3 py-1.5",
+                                      dragSiteId === s.id && "opacity-60 ring-1 ring-border",
+                                      dropTargetId === s.id && "bg-muted/60 ring-1 ring-primary/50",
+                                    )}
+                                  >
+                                    <label className="flex cursor-pointer items-center gap-2.5">
+                                      <Checkbox
+                                        checked={selected}
+                                        onCheckedChange={(checked) =>
+                                          toggleSiteMember(s.id, checked === true)
+                                        }
+                                        aria-label={`选择 ${s.name}`}
+                                      />
+                                      <span className="font-medium">{s.name}</span>
+                                    </label>
+                                    <span className="min-w-0 flex-1 truncate pl-2.5 font-mono text-xs text-subtle">
+                                      {s.url}
+                                    </span>
+                                    {selected && (
+                                      <Button
+                                        variant="link"
+                                        size="sm"
+                                        className="shrink-0 px-2"
+                                        onClick={() => openOverride(s.id)}
+                                      >
+                                        站点设置{siteOverrides[s.id] ? " · 已覆盖" : ""}
+                                      </Button>
+                                    )}
+                                    {selected ? (
+                                      <span
+                                        title="拖动调整顺序"
+                                        aria-label={`拖动排序 ${s.name}`}
+                                        className="cursor-grab text-subtle active:cursor-grabbing"
+                                        onPointerDown={(e) => startSiteDrag(e, s.id)}
+                                      >
+                                        <GripVertical className="size-4" />
+                                      </span>
+                                    ) : (
+                                      <span className="size-4 shrink-0" aria-hidden="true" />
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                       <TablePagination
                         total={filteredSites.length}
@@ -1836,7 +1919,7 @@ export default function Profiles() {
                     ))}
                   </SelectContent>
                 </Select>
-                {styleDraft.type === "rect" && (
+                {styleDraft.type !== STYLE_NONE && (
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="override-style-ratio">宽高比（ratio）</Label>
                     <Input
@@ -1850,7 +1933,7 @@ export default function Profiles() {
                       }
                     />
                     <p className="text-xs text-subtle">
-                      宽高比 = 宽度 / 高度，最小 {STYLE_RATIO_MIN}，默认 {STYLE_RATIO_DEFAULT}；决定封面尺寸与每行显示列数。
+                      宽高比 = 宽度 / 高度，最小 {STYLE_RATIO_MIN}，默认 {STYLE_RATIO_DEFAULT}；决定封面/缩略图尺寸（rect 还决定每行显示列数）。
                     </p>
                   </div>
                 )}

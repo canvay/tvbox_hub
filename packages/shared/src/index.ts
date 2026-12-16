@@ -85,17 +85,32 @@ export interface LastCheckInfo {
   checkedAt: string;
 }
 
-/** 站点实体（API 传输形态，时间为 ISO 字符串）。是否进某方案的配置由方案成员关系决定 */
+/** 真实站点（互联网影视资源站）：以 host 为身份，下挂多个站点接口 */
+export interface ResourceSite {
+  id: number;
+  /** 资源站身份：域名[:端口]（小写） */
+  host: string;
+  /** TVBox 站点列表展示名，全局唯一 */
+  name: string;
+  remark: string | null;
+  /** 代表该站点的默认接口 id；未设置时按创建最早的接口取用 */
+  defaultInterfaceId: number | null;
+  /** 已关联的接口条数 */
+  interfaceCount: number;
+  healthStatus: HealthStatus;
+  /** 最近一次检测结果（null 表示从未测过） */
+  lastCheck: LastCheckInfo | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 站点接口实体（API 传输形态，时间为 ISO 字符串）。是否进某方案的配置由方案成员关系决定 */
 export interface Site {
   id: number;
   name: string;
   type: SiteType;
   url: string;
-  /** 官网/门户地址（可选，null 表示未验证） */
-  portalUrl: string | null;
   remark: string | null;
-  /** 文本标签（可多个，通用自由分类；空数组表示无标签） */
-  tags: string[];
   /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
   ext: string | null;
   /** 站点级 jar 包地址（Java 爬虫源可带 ;md5;hash 后缀） */
@@ -104,9 +119,10 @@ export interface Site {
   spiderType: SpiderType | null;
   /** js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型 */
   host: string | null;
-  healthStatus: HealthStatus;
-  /** 最近一次检测结果（null 表示从未测过） */
-  lastCheck: LastCheckInfo | null;
+  /** 所属真实站点 id；null 表示未关联 */
+  siteId?: number | null;
+  /** 所属真实站点名称；null 表示未关联 */
+  siteName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -115,17 +131,15 @@ export interface CreateSiteInput {
   name: string;
   type: SiteType;
   url: string;
-  /** 官网/门户地址（可选） */
-  portalUrl?: string;
   remark?: string;
-  /** 文本标签（可选，多个） */
-  tags?: string[];
   /** 扩展参数（可选，透传给爬虫/解析接口） */
   ext?: string | null;
   /** 站点级 jar 包地址（可选，可带 ;md5;hash 后缀） */
   jar?: string | null;
   /** type=3 爬虫源的引擎分类；非爬虫源传 null 或省略 */
   spiderType?: SpiderType | null;
+  /** 所属真实站点；显式传 null 表示解除关联，省略则按 host 自动匹配 */
+  siteId?: number | null;
 }
 
 export type UpdateSiteInput = Partial<CreateSiteInput>;

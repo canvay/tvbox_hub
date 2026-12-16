@@ -3,10 +3,10 @@ import { E2E_ADMIN } from "../playwright.config";
 
 /**
  * 配置管理旅程（票 20）：
- * 站点页无导入入口 → 站点管理建站并打标签 → 外部源新增/检测 → 解析导入
- * （含重复站点覆盖更新、批量检测）→ 断言覆盖更新保标签与备注 → 从地址解析 + 保存外部源
+ * 接口页无导入入口 → 建站点接口并写备注 → 外部源新增/检测 → 解析导入
+ * （含重复接口覆盖更新、批量检测）→ 断言覆盖更新保备注 → 从地址解析 + 保存外部源
  */
-test("配置管理旅程：外部源检测、解析导入、覆盖更新保标签", async ({ page }) => {
+test("配置管理旅程：外部源检测、解析导入、覆盖更新保备注", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -15,16 +15,13 @@ test("配置管理旅程：外部源检测、解析导入、覆盖更新保标�
   await expect(page.getByText("服务端状态")).toBeVisible();
 
   /* 站点管理：导入入口已移除 */
-  await page.getByRole("link", { name: "站点" }).click();
+  await page.getByRole("link", { name: "站点接口", exact: true }).click();
   await expect(page.getByRole("button", { name: /导\s*入/ })).toHaveCount(0);
 
-  // 建站点「旧名甲」：与 stub 配置第一条同 api（预置为"已存在"），带标签 + 手动备注
-  await page.getByRole("button", { name: /添加站点/ }).click();
+  // 建接口「旧名甲」：与 stub 配置第一条同 api（预置为"已存在"），带手动备注
+  await page.getByRole("button", { name: /添加接口/ }).click();
   const siteModal = page.getByRole("dialog");
   await siteModal.getByPlaceholder("如：示例采集站").fill("旧名甲");
-  await siteModal.getByPlaceholder("输入标签后回车，如：常用、爬虫").fill("e2e导入标签");
-  await siteModal.getByRole("button", { name: "添加标签" }).click();
-  await expect(siteModal.getByText("e2e导入标签")).toBeVisible();
   await siteModal.getByPlaceholder("https://example.com/api.php/provide/vod").fill(
     "http://localhost:3198/import-a.php/provide/vod",
   );
@@ -181,17 +178,13 @@ test("配置管理旅程：外部源检测、解析导入、覆盖更新保标�
   await page.getByRole("link", { name: "Spider Jar" }).click();
   await expect(page.getByText("e2e导入爬虫.jar").first()).toBeVisible();
 
-  /* 断言覆盖更新：甲改名进方案但没有冲掉标签与备注；乙是新导入 */
-  await page.getByRole("link", { name: "站点" }).click();
+  /* 断言覆盖更新：甲改名进方案但没有冲掉备注；乙是新导入 */
+  await page.getByRole("link", { name: "站点接口", exact: true }).click();
   const rowA = page.getByRole("row", { name: /e2e导入站甲/ });
   await expect(rowA).toBeVisible();
-  await expect(rowA.getByText("e2e导入标签")).toBeVisible();
   await expect(rowA.getByText("手动备注")).toBeVisible();
-  // 外部源名称统一作为标签：覆盖更新的甲追加标签，新导入的乙也带上
-  await expect(rowA.getByText("e2e外部源")).toBeVisible();
   const rowB = page.getByRole("row", { name: /e2e导入站乙/ });
   await expect(rowB).toBeVisible();
-  await expect(rowB.getByText("e2e外部源")).toBeVisible();
 
   /* 从地址解析（不保存直接用）+ 顺手保存为外部源，返回列表断言落库 */
   await page.getByRole("link", { name: "外部源" }).click();

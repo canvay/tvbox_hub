@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 import { createDb, migrateDb } from "./db/index.js";
+import { checkAllResourceSites } from "./routes/resource-sites.js";
 
 // 加载仓库根目录的 .env（不存在时忽略，环境变量也可由部署方直接注入）
 try {
@@ -70,6 +71,18 @@ const app = createApp({
   staticDir,
   resetAdmin: RESET_ADMIN,
 });
+
+// 站点定时检测：只探 host 连通性。默认 6 小时，可用 HEALTH_CHECK_INTERVAL_HOURS 调整。
+const CHECK_INTERVAL_HOURS = Number(process.env.HEALTH_CHECK_INTERVAL_HOURS ?? 6);
+if (Number.isFinite(CHECK_INTERVAL_HOURS) && CHECK_INTERVAL_HOURS > 0) {
+  const timer = setInterval(() => {
+    void checkAllResourceSites(appDb).catch((err) => {
+      console.error("[health] 定时检测失败", err);
+    });
+  }, CHECK_INTERVAL_HOURS * 60 * 60 * 1000);
+  timer.unref();
+  console.log(`站点定时检测间隔: ${CHECK_INTERVAL_HOURS} 小时`);
+}
 
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`TVBox Hub 服务端已启动: http://localhost:${info.port}`);

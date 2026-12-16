@@ -1,8 +1,43 @@
-import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  type AnySQLiteColumn,
+} from "drizzle-orm/sqlite-core";
 
 /**
- * 影视源站点表（源池）：是否进入某个方案的配置由方案成员关系决定，
- * 站点自身不再有启用状态。
+ * 真实站点（互联网影视资源站）：以 host 为唯一身份、name 唯一（TVBox 站点列表展示）。
+ * 一个真实站点可下挂多个站点接口（sites 表）。
+ */
+export const resourceSites = sqliteTable("resource_sites", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  /** 资源站身份：域名[:端口]（小写） */
+  host: text("host").notNull().unique(),
+  /** TVBox 站点列表展示名，全局唯一 */
+  name: text("name").notNull().unique(),
+  /** 代表该站点的默认接口；未设置时取创建最早的接口，删除该接口时置空 */
+  defaultInterfaceId: integer("default_interface_id").references(
+    (): AnySQLiteColumn => sites.id,
+    { onDelete: "set null" },
+  ),
+  remark: text("remark"),
+  /** 站点健康状态：unknown | ok | failed（检测只探 host 连通性） */
+  healthStatus: text("health_status").notNull().default("unknown"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type ResourceSiteRow = typeof resourceSites.$inferSelect;
+export type NewResourceSiteRow = typeof resourceSites.$inferInsert;
+
+/**
+ * 站点接口表（源池）：一条具体接入。是否进入某个方案的配置由方案成员关系决定。
+ * 通过 siteId 关联到真实站点；host 仅作解析出的资源站地址，身份以所属站点为准。
  */
 export const sites = sqliteTable("sites", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -10,11 +45,11 @@ export const sites = sqliteTable("sites", {
   /** TVBox 站点接入类型 0/1/3/4（见 shared SITE_TYPES） */
   type: integer("type").notNull(),
   url: text("url").notNull(),
-  /** 官网/门户地址（可选，供核验来源；null 表示未验证） */
-  portalUrl: text("portal_url"),
+  /** 所属真实站点；null 表示未关联。删除站点时仅解除关联，不删除接口 */
+  siteId: integer("site_id").references((): AnySQLiteColumn => resourceSites.id, {
+    onDelete: "set null",
+  }),
   remark: text("remark"),
-  /** 文本标签（JSON 数组字符串，可多个；空数组 = 无标签） */
-  tags: text("tags").notNull().default("[]"),
   /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
   ext: text("ext"),
   /** 站点级 jar 包地址（Java 爬虫源可带 ;md5;hash 后缀） */
@@ -23,8 +58,6 @@ export const sites = sqliteTable("sites", {
   spiderType: text("spider_type"),
   /** js 爬虫源从规则脚本解析出的资源站地址（域名或 URL，null 表示未解析） */
   host: text("host"),
-  /** unknown | ok | failed（票 05 检测写入） */
-  healthStatus: text("health_status").notNull().default("unknown"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -44,7 +77,7 @@ export const healthChecks = sqliteTable("health_checks", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   siteId: integer("site_id")
     .notNull()
-    .references(() => sites.id, { onDelete: "cascade" }),
+    .references(() => resourceSites.id, { onDelete: "cascade" }),
   ok: integer("ok", { mode: "boolean" }).notNull(),
   latencyMs: integer("latency_ms"),
   /** 失败原因（ok=false 时记录；如"超时(8s)"、"JSON 结构不符合 maccms"） */

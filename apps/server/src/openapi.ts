@@ -9,7 +9,6 @@
  */
 import {
   EXTERNAL_CHECK_STATUSES,
-  HEALTH_STATUSES,
   PARSE_TYPES,
   PROFILE_SLUG_PATTERN,
   SITE_TYPES,
@@ -110,14 +109,10 @@ export const openapiSpec: OpenApiDocument = {
           "name",
           "type",
           "url",
-          "portalUrl",
           "remark",
-          "tags",
           "ext",
           "jar",
           "spiderType",
-          "healthStatus",
-          "lastCheck",
           "createdAt",
           "updatedAt",
         ],
@@ -130,14 +125,7 @@ export const openapiSpec: OpenApiDocument = {
             format: "uri",
             description: "采集接口地址（http(s):// 开头；type=3 爬虫源允许 csp_ 类名或 .js/.py 路径）",
           },
-          portalUrl: { type: ["string", "null"], format: "uri", description: "官网地址；null 表示未填写" },
           remark: { type: ["string", "null"], maxLength: 500, description: "备注" },
-          tags: {
-            type: "array",
-            items: { type: "string", maxLength: 30 },
-            maxItems: 20,
-            description: "文本标签（可多个，通用自由分类；空数组表示无标签）",
-          },
           ext: { type: ["string", "null"], maxLength: 2000, description: "扩展参数：透传给爬虫/解析接口的 JSON 字符串或地址" },
           jar: { type: ["string", "null"], maxLength: 500, description: "站点级 jar 包地址（Java 爬虫源，可带 ;md5;hash 后缀）" },
           spiderType: {
@@ -146,11 +134,6 @@ export const openapiSpec: OpenApiDocument = {
             description: "type=3 爬虫源引擎：js(.js) / python(.py) / java(csp_) / http(/spider/) / unknown；非爬虫源为 null",
           },
           host: { type: ["string", "null"], maxLength: 500, description: "js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型" },
-          healthStatus: { type: "string", enum: [...HEALTH_STATUSES], description: "健康状态：unknown / ok / failed" },
-          lastCheck: {
-            description: "最近一次检测结果；从未测过为 null",
-            oneOf: [{ $ref: "#/components/schemas/LastCheckInfo" }, { type: "null" }],
-          },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
@@ -508,14 +491,7 @@ export const openapiSpec: OpenApiDocument = {
             format: "uri",
             description: "采集接口地址（http(s):// 开头；type=3 爬虫源允许 csp_ 类名或 .js/.py 路径）",
           },
-          portalUrl: { type: ["string", "null"], format: "uri", description: "官网地址；可省略或传 null" },
           remark: { type: ["string", "null"], maxLength: 500, description: "备注；可省略或传 null" },
-          tags: {
-            type: "array",
-            items: { type: "string", maxLength: 30 },
-            maxItems: 20,
-            description: "文本标签（可多个，自动去空白与去重）",
-          },
           ext: { type: ["string", "null"], maxLength: 2000, description: "扩展参数" },
           jar: { type: ["string", "null"], maxLength: 500, description: "站点级 jar 包地址" },
           spiderType: {
@@ -528,9 +504,7 @@ export const openapiSpec: OpenApiDocument = {
           name: "示例站点",
           type: 1,
           url: "https://example.com/api.php/provide/vod/",
-          portalUrl: "https://example.com",
           remark: "自建 CMS",
-          tags: ["常用", "爬虫"],
           ext: "{\"flag\":\"ad\"}",
           spiderType: null,
         },
@@ -542,9 +516,7 @@ export const openapiSpec: OpenApiDocument = {
           name: { type: "string", minLength: 1, maxLength: 100 },
           type: { type: "integer", enum: [...SITE_TYPES] },
           url: { type: "string", format: "uri" },
-          portalUrl: { type: ["string", "null"], format: "uri" },
           remark: { type: ["string", "null"], maxLength: 500 },
-          tags: { type: "array", items: { type: "string", maxLength: 30 }, maxItems: 20 },
           ext: { type: ["string", "null"], maxLength: 2000 },
           jar: { type: ["string", "null"], maxLength: 500 },
           spiderType: {
@@ -553,7 +525,7 @@ export const openapiSpec: OpenApiDocument = {
             description: "手动覆盖爬虫类型；URL 变化后按新地址重新推断",
           },
         },
-        example: { name: "改名后的站点", tags: ["常用"] },
+        example: { name: "改名后的站点", remark: "新备注" },
       },
       SiteImportPreviewRequest: {
         type: "object",
@@ -1060,19 +1032,96 @@ export const openapiSpec: OpenApiDocument = {
       },
     },
 
-    /* ============================== 站点 ============================== */
-    "/api/sites/tags": {
+    /* ============================== 真实站点 ============================== */
+    "/api/resource-sites": {
       get: {
         tags: ["站点"],
-        operationId: "listSiteTags",
-        summary: "站点标签选项",
-        description: "返回全量站点中出现过的标签及各自引用数，供列表页多选筛选使用。",
+        operationId: "listResourceSites",
+        summary: "真实站点列表",
+        description: "返回真实站点（互联网影视资源站）及其关联接口条数，host 与 name 均唯一。",
+        parameters: [
+          { name: "search", in: "query", required: false, schema: { type: "string" }, description: "按站点名称模糊搜索" },
+        ],
         responses: {
-          "200": { description: "标签列表（name、count）" },
+          "200": { description: "真实站点列表" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["站点"],
+        operationId: "createResourceSite",
+        summary: "新建真实站点",
+        description: "host（域名[:端口]，统一小写）与 name（TVBox 列表展示名，全局唯一）均不可重复。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["host", "name"],
+                properties: {
+                  host: { type: "string", description: "资源站身份，域名[:端口]" },
+                  name: { type: "string", maxLength: 100, description: "唯一展示名" },
+                  remark: { type: "string", maxLength: 500, description: "备注" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "参数非法", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "host 或站点名称已存在", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
+    "/api/resource-sites/check-all": {
+      post: {
+        tags: ["站点"],
+        operationId: "checkAllResourceSites",
+        summary: "检测全部真实站点",
+        description: "对所有真实站点并行探测 host 连通性并写入检测记录；手动「检测全部」与服务端定时器共用此逻辑。",
+        responses: {
+          "200": { description: "检测完成，返回 checked 与逐条结果" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/resource-sites/{id}": {
+      put: {
+        tags: ["站点"],
+        operationId: "updateResourceSite",
+        summary: "编辑真实站点",
+        description: "可修改 host、name、备注；host 与 name 仍须全局唯一。",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", properties: { host: { type: "string" }, name: { type: "string" }, remark: { type: ["string", "null"] } } } } },
+        },
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "参数非法", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "host 或站点名称已存在", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["站点"],
+        operationId: "deleteResourceSite",
+        summary: "删除真实站点",
+        description: "删除站点只解除其接口的所属关系（siteId 置空），不删除接口。",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          "200": { description: "删除成功" },
+          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 站点接口 ============================== */
     "/api/sites": {
       get: {
         tags: ["站点"],
@@ -1091,15 +1140,6 @@ export const openapiSpec: OpenApiDocument = {
             description: "按站点接入类型筛选，可多选（重复参数或逗号分隔）：0 XML / 1 CMS JSON / 3 爬虫 / 4 JSON 扩展",
           },
           {
-            name: "tag",
-            in: "query",
-            required: false,
-            schema: { type: "array", items: { type: "string", maxLength: 30 } },
-            style: "form",
-            explode: true,
-            description: "按文本标签筛选，可多选（重复参数或逗号分隔，命中任一标签）",
-          },
-          {
             name: "spiderType",
             in: "query",
             required: false,
@@ -1109,17 +1149,10 @@ export const openapiSpec: OpenApiDocument = {
             description: "按爬虫类型筛选 type=3 站点，可多选（重复参数或逗号分隔）：js / python / java / http / unknown",
           },
           {
-            name: "health",
-            in: "query",
-            required: false,
-            schema: { type: "string", enum: [...HEALTH_STATUSES] },
-            description: "按健康状态筛选：unknown / ok / failed",
-          },
-          {
             name: "sort",
             in: "query",
             required: false,
-            schema: { type: "string", enum: ["name", "type", "healthStatus", "createdAt", "updatedAt"], default: "createdAt" },
+            schema: { type: "string", enum: ["name", "type", "createdAt", "updatedAt"], default: "createdAt" },
             description: "排序字段，默认 createdAt",
           },
           {
@@ -1216,12 +1249,12 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
-    "/api/sites/{id}/check": {
+    "/api/resource-sites/{id}/check": {
       post: {
         tags: ["站点"],
-        operationId: "checkSite",
-        summary: "单站点检测",
-        description: "立即探测指定站点，写入检测记录并更新健康状态。js/python 脚本爬虫会抓取规则脚本解析资源站后探测；jar/其他爬虫跳过并返回原因。",
+        operationId: "checkResourceSite",
+        summary: "检测单个真实站点",
+        description: "只探测站点 host 的连通性（不看状态码与响应内容），写入检测记录并更新健康状态；接口不参与检测。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
         ],
@@ -1233,12 +1266,12 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
-    "/api/sites/batch/check": {
+    "/api/resource-sites/batch/check": {
       post: {
         tags: ["站点"],
-        operationId: "batchCheckSites",
-        summary: "批量检测指定站点",
-        description: "只对 ids 指定的站点并行探测并写入检测记录，单次最多 100 条；不存在的 id 计入 missing。",
+        operationId: "batchCheckResourceSites",
+        summary: "批量检测指定真实站点",
+        description: "只对 ids 指定的真实站点并行探测 host 连通性并写入检测记录，单次最多 100 条；不存在的 id 计入 missing。",
         requestBody: {
           required: true,
           content: {
@@ -1287,12 +1320,12 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
-    "/api/sites/{id}/health-records": {
+    "/api/resource-sites/{id}/health-records": {
       get: {
         tags: ["站点"],
-        operationId: "listSiteHealthRecords",
-        summary: "站点检测历史",
-        description: "按探测时间倒序返回指定站点最近 50 条检测记录。",
+        operationId: "listResourceSiteHealthRecords",
+        summary: "真实站点检测历史",
+        description: "按探测时间倒序返回指定真实站点最近 50 条检测记录。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "站点 id" },
         ],

@@ -141,6 +141,27 @@
       "when": 1797427058213,
       "tag": "0019_profile-categories-style",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797431827950,
+      "tag": "0020_resource-sites",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797432257499,
+      "tag": "0021-site-health-and-default-interface",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797433825126,
+      "tag": "0022_drop-interface-legacy-fields",
+      "breakpoints": true
     }
   ]
 }

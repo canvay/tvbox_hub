@@ -294,10 +294,10 @@ describe("站点级批量检测（不落库）", () => {
 });
 
 describe("导入 upsert（已存在覆盖更新）", () => {
-  it("overwrite 勾选时更新 name/type，标签/备注/检测历史保留；未勾选维持跳过", async () => {
+  it("overwrite 勾选时更新 name/type，备注与站点检测历史保留；未勾选维持跳过", async () => {
     const { req, appDb } = await makeApp(okFetch);
 
-    // 预置：一个已打标签、有检测记录的站点
+    // 预置：一个带备注、所属站点有检测记录的接口
     const created = (await (
       await req("/api/sites", {
         method: "POST",
@@ -306,16 +306,27 @@ describe("导入 upsert（已存在覆盖更新）", () => {
           type: 4,
           url: "https://good.example.com/api.php/provide/vod",
           remark: "手动备注",
-          tags: ["常用"],
         }),
       })
     ).json()) as Site;
+    const resourceSite = (
+      await (
+        await req("/api/resource-sites", {
+          method: "POST",
+          body: JSON.stringify({ host: "good.example.com", name: "归组站点" }),
+        })
+      ).json()
+    ) as { id: number };
+    await req(`/api/sites/${created.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ siteId: resourceSite.id, remark: "手动备注" }),
+    });
     appDb.sqlite
       .prepare(
         "INSERT INTO health_checks (site_id, ok, latency_ms, reason, checked_at) VALUES (?, 1, 42, NULL, ?)",
       )
-      .run(created.id, Date.now());
-    appDb.sqlite.prepare("UPDATE sites SET health_status = 'ok' WHERE id = ?").run(created.id);
+      .run(resourceSite.id, Date.now());
+    appDb.sqlite.prepare("UPDATE resource_sites SET health_status = 'ok' WHERE id = ?").run(resourceSite.id);
 
     // 1) 不带 overwrite：跳过
     const skipRes = await req("/api/sites/import", {
@@ -351,12 +362,15 @@ describe("导入 upsert（已存在覆盖更新）", () => {
     expect(updated.name).toBe("新名");
     expect(updated.type).toBe(1);
     expect(updated.remark).toBe("手动备注");
-    // 标签与检测历史保留，健康状态沿用更新前的 ok
-    expect(updated.tags).toEqual(["常用"]);
-    expect(updated.healthStatus).toBe("ok");
+    // 所属站点保留；健康状态归站点所有
+    expect(updated.siteName).toBe("归组站点");
+    const siteList = (await (await req("/api/resource-sites")).json()) as {
+      items: Array<{ id: number; healthStatus: string }>;
+    };
+    expect(siteList.items.find((s) => s.id === resourceSite.id)!.healthStatus).toBe("ok");
     const history = appDb.sqlite
       .prepare("SELECT COUNT(*) AS n FROM health_checks WHERE site_id = ?")
-      .get(created.id) as { n: number };
+      .get(resourceSite.id) as { n: number };
     expect(history.n).toBe(1);
 
     // 3) 批内重复且已存在：只处理一次

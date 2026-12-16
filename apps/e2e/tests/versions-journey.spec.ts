@@ -23,8 +23,8 @@ test("版本旅程：入方案成员→生成版本→移出成员→回滚→�
   await login(page);
 
   // 添加站点并加入默认方案
-  await page.getByRole("link", { name: "站点" }).click();
-  await page.getByRole("button", { name: "添加站点" }).click();
+  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("button", { name: "添加接口" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page
     .getByLabel("接口地址")
