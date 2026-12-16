@@ -39,6 +39,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
+import { ExternalLink } from "@/components/external-link";
 
 interface HealthRecord {
   id: number;
@@ -278,7 +279,6 @@ export default function ResourceSites() {
                 <TableHead>名称</TableHead>
                 <TableHead>Host</TableHead>
                 <TableHead>接口数</TableHead>
-                <TableHead>默认接口</TableHead>
                 <TableHead>健康（最近延迟）</TableHead>
                 <TableHead>备注</TableHead>
                 <TableHead>操作</TableHead>
@@ -290,9 +290,12 @@ export default function ResourceSites() {
                 return (
                   <TableRow key={site.id}>
                     <TableCell className="font-medium">{site.name}</TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">{site.host}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      <ExternalLink href={`https://${site.host}`} className="text-muted-foreground">
+                        {site.host}
+                      </ExternalLink>
+                    </TableCell>
                     <TableCell className="tabular-nums">{site.interfaceCount}</TableCell>
-                    <TableCell className="tabular-nums">{site.defaultInterfaceId ?? "-"}</TableCell>
                     <TableCell>
                       <button
                         type="button"
