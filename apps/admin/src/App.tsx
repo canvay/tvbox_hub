@@ -35,6 +35,7 @@ import ExternalConfigs from "./pages/ExternalConfigs";
 import SettingsPage from "./pages/Settings";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
+import { Breadcrumb, type BreadcrumbItem } from "@/components/ui/breadcrumb";
 
 /** 后台导航（票 24）：数据流向两组——资源管理（资源从哪来）与配置管理（配置怎么出） */
 const NAV_ITEMS = [
@@ -89,9 +90,29 @@ const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }
   { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "liveSubscriptions", "external", "externalLiveSources"] },
 ];
 
+/** 由当前路由生成面包屑：首页 › 分组 › 页面 › 实体名/子页 */
+function buildCrumbs(route: RouteInfo, activeLabel: string, detailLabel: string | null): BreadcrumbItem[] {
+  const crumbs: BreadcrumbItem[] = [{ label: "首页", href: "#/overview" }];
+  const group = NAV_GROUPS.find((g) => g.keys.includes(route.page));
+  if (group) crumbs.push({ label: group.caption }); // 分组无独立路由，仅作纯文本上下文
+
+  const isExternalDetail = route.page === "external" && /^\d+$/.test(route.param ?? "");
+  const isLiveDetail = route.page === "externalLiveSources" && !!route.param;
+  const isParse = route.page === "external" && route.param === "parse";
+  if (isExternalDetail || isLiveDetail || isParse) {
+    crumbs.push({ label: activeLabel, href: routePath(route.page) });
+    crumbs.push(isParse ? { label: "从地址解析" } : { label: detailLabel ?? "详情" });
+  } else {
+    crumbs.push({ label: activeLabel });
+  }
+  return crumbs;
+}
+
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [route, setRoute] = useState<RouteInfo>(() => parseHash());
+  /** 详情页回传的实体名；路由变化时清空，避免残留上一个实体的名称 */
+  const [detailLabel, setDetailLabel] = useState<string | null>(null);
   /** 改账密后跳回登录页的提示 */
   const [loginNotice, setLoginNotice] = useState("");
   // 各组折叠态：默认展开，避免初始时隐藏分组内页面
@@ -125,6 +146,7 @@ export default function App() {
   // hash 路由：URL 驱动页面；未知 hash 回退概览
   useEffect(() => {
     function sync() {
+      setDetailLabel(null);
       if (window.location.hash === "#/lives") {
         window.history.replaceState(null, "", "#/liveGroups");
       }
@@ -180,6 +202,7 @@ export default function App() {
   }
 
   const active = NAV_ITEMS.find((m) => m.key === route.page)!;
+  const crumbs = buildCrumbs(route, active.label, detailLabel);
 
   return (
     <div className="flex h-dvh overflow-hidden">
@@ -327,7 +350,8 @@ export default function App() {
 
       {/* 主区：页头固定，仅内容区滚动 */}
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-6 py-3">
+        <header className="flex shrink-0 flex-col items-start gap-1 border-b border-border bg-surface px-6 py-3">
+          <Breadcrumb items={crumbs} />
           <h1 className="text-base font-bold tracking-tight">{active.label}</h1>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -342,10 +366,12 @@ export default function App() {
           {route.page === "wallpapers" && <PoolPage kind="wallpapers" />}
           {route.page === "spiderJars" && <PoolPage kind="spider-jars" />}
           {route.page === "profiles" && <Profiles />}
-          {route.page === "external" && <ExternalConfigs routeParam={route.param} />}
+          {route.page === "external" && (
+            <ExternalConfigs routeParam={route.param} onTitleChange={setDetailLabel} />
+          )}
           {route.page === "externalLiveSources" &&
             (route.param ? (
-              <ExternalLiveSourceDetail id={route.param} />
+              <ExternalLiveSourceDetail id={route.param} onTitleChange={setDetailLabel} />
             ) : (
               <ExternalLiveSources />
             ))}

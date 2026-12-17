@@ -31,7 +31,13 @@ interface ParsedResult {
 }
 
 /** 外部直播源详情：只读快照 + 显式抓取 + 解析预览 + 勾选导入 */
-export default function ExternalLiveSourceDetail({ id }: { id: string }) {
+export default function ExternalLiveSourceDetail({
+  id,
+  onTitleChange,
+}: {
+  id: string;
+  onTitleChange: (title: string | null) => void;
+}) {
   const [source, setSource] = useState<ExternalLiveSource | null>(null);
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [snapshot, setSnapshot] = useState<string | null>(null);
@@ -52,13 +58,15 @@ export default function ExternalLiveSourceDetail({ id }: { id: string }) {
       ]);
       if (!sourceRes.ok) throw new Error("外部直播源不存在");
       const list = ((await sourceRes.json()) as { items: ExternalLiveSource[] }).items;
-      setSource(list.find((s) => String(s.id) === id) ?? null);
+      const found = list.find((s) => String(s.id) === id) ?? null;
+      setSource(found);
+      onTitleChange(found?.name ?? null);
       if (groupRes.ok) setGroups(((await groupRes.json()) as { items: LiveGroup[] }).items);
       if (rawRes.ok) setSnapshot(((await rawRes.json()) as { text: string | null }).text);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "加载失败");
     }
-  }, [id]);
+  }, [id, onTitleChange]);
 
   useEffect(() => {
     void load();

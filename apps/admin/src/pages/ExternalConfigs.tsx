@@ -424,7 +424,13 @@ interface ImportViewState {
   sourceName?: string;
 }
 
-export default function ExternalConfigs({ routeParam }: { routeParam?: string }) {
+export default function ExternalConfigs({
+  routeParam,
+  onTitleChange,
+}: {
+  routeParam?: string;
+  onTitleChange: (title: string | null) => void;
+}) {
   const [items, setItems] = useState<ExternalConfig[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -562,6 +568,7 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
     return (
       <ExternalConfigDetail
         id={Number(routeParam)}
+        onTitleChange={onTitleChange}
         onBack={() => {
           window.location.hash = "#/external";
         }}

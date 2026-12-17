@@ -43,9 +43,11 @@ interface ParsedResponse extends ParsedSets {
 export default function ExternalConfigDetail({
   id,
   onBack,
+  onTitleChange,
 }: {
   id: number;
   onBack: () => void;
+  onTitleChange: (title: string | null) => void;
 }) {
   const [record, setRecord] = useState<ExternalConfig | null>(null);
   const [jsonText, setJsonText] = useState<string | null>(null);
@@ -101,6 +103,7 @@ export default function ExternalConfigDetail({
           return;
         }
         setRecord(found);
+        onTitleChange(found.name);
         const raw = (await rawRes.json().catch(() => ({}))) as {
           text?: string | null;
           via?: string | null;
@@ -125,7 +128,7 @@ export default function ExternalConfigDetail({
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, onTitleChange]);
 
   async function refresh() {
     setRefreshing(true);
