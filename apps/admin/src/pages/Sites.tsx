@@ -115,6 +115,9 @@ export default function Sites() {
   const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
   const [detailSiteId, setDetailSiteId] = useState<number | null>(null);
 
+  /** Jar 包只对 Java 站点接口（type=3 且 spiderType=java）有意义 */
+  const isJavaSite = form.type === "3" && form.spiderType === "java";
+
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
     if (search) p.set("search", search);
@@ -243,7 +246,7 @@ export default function Sites() {
           url: form.url.trim(),
           remark: form.remark.trim() || undefined,
           ext: form.ext.trim() || null,
-          jarId: form.jarId === "none" ? null : Number(form.jarId),
+          jarId: isJavaSite && form.jarId !== "none" ? Number(form.jarId) : null,
           spiderType: form.type === "3" ? form.spiderType : null,
           ...(form.siteId === "auto"
             ? {}
@@ -619,25 +622,27 @@ export default function Sites() {
                 onChange={(e) => setForm({ ...form, ext: e.target.value })}
               />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-jar">绑定的 Jar 包（Java 爬虫源）</Label>
-              <Select
-                value={form.jarId}
-                onValueChange={(v) => setForm({ ...form, jarId: v })}
-              >
-                <SelectTrigger id="site-jar">
-                  <SelectValue placeholder="不绑定" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">不绑定</SelectItem>
-                  {jarOptions.map((jar) => (
-                    <SelectItem key={jar.id} value={String(jar.id)}>
-                      {jar.name} · {jar.url}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {isJavaSite && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="site-jar">绑定的 Jar 包（Java 爬虫源）</Label>
+                <Select
+                  value={form.jarId}
+                  onValueChange={(v) => setForm({ ...form, jarId: v })}
+                >
+                  <SelectTrigger id="site-jar">
+                    <SelectValue placeholder="不绑定" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">不绑定</SelectItem>
+                    {jarOptions.map((jar) => (
+                      <SelectItem key={jar.id} value={String(jar.id)}>
+                        {jar.name} · {jar.url}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
                 取消

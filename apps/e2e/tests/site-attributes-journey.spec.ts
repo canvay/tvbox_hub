@@ -21,12 +21,15 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   expect(jarRes.status()).toBe(201);
   const jar = (await jarRes.json()) as { id: number };
 
-  // 新增站点
+  // 新增站点：Jar 包选项只对 Java 站点接口显示，故建一条 type=3 / spiderType=java 的接口
   await page.getByRole("link", { name: "站点接口", exact: true }).click();
   await page.getByRole("button", { name: "添加接口" }).click();
   const add = page.getByRole("dialog");
   await add.getByLabel("名称", { exact: true }).fill(NAME);
-  await add.getByLabel("接口地址").fill("https://e2e-attrs.example.com/api.php/provide/vod");
+  await add.locator("#site-type").click();
+  await page.getByRole("option", { name: /3 · 爬虫源/ }).click();
+  await add.getByLabel("接口地址").fill("csp_e2e_attrs");
+  await expect(add.locator("#site-spider-type")).toContainText("Java JAR");
   await add.getByRole("button", { name: /确\s*定/ }).click();
 
   const row = page.getByRole("row", { name: new RegExp(NAME) });

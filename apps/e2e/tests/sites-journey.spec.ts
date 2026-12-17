@@ -82,6 +82,11 @@ test("爬虫源类型：表单自动识别、列表展示与按类型筛选", as
   await expect(row).toBeVisible();
   await expect(row.getByText("3 · 爬虫源 / JS")).toBeVisible();
 
+  // Jar 包选项只对 java 类型显示：type=3 但非 java 的接口不应出现该字段
+  await row.getByRole("button", { name: "编辑" }).click();
+  await expect(page.locator("#site-jar")).toHaveCount(0);
+  await page.getByRole("button", { name: /取\s*消/ }).click();
+
   // 再建一个 CMS JSON 站点，用于验证类型多选
   await page.getByRole("button", { name: "添加接口" }).click();
   const cmsDialog = page.getByRole("dialog");
