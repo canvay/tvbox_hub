@@ -138,7 +138,7 @@ export function createApp(options: CreateAppOptions = {}) {
     registerResourceSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerConfigVersionRoutes(app, options.db);
-    registerLiveRoutes(app, options.db);
+    registerLiveRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerLiveSubscriptionRoutes(app, options.db);
     registerExternalLiveSourceRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerParseRoutes(app, options.db);

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 外部直播源旅程：添加（自动抓取一次）→ 健康状态（检测、落库、筛选）→ 显式重新拉取 → 只读解析 → 勾选导入频道
+// 外部直播源旅程：添加（自动抓取一次）→ 健康状态（检测、落库、筛选）→ 显式重新拉取 → 自动解析 → 编辑态改名 → 级联勾选导入与去重
 test("外部直播源：抓取快照、解析预览并勾选导入频道", async ({ page }) => {
   await page.goto("/");
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -35,25 +35,66 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await row.getByRole("button", { name: "查看详情" }).click();
   await expect(page.getByText("外部直播源：e2e外部直播")).toBeVisible();
 
-  // 首次添加已自动抓取并识别为 TXT；查看与解析只读该快照、不联网
-  await expect(page.getByRole("button", { name: "解析频道" })).toBeEnabled();
+  // 首次添加已自动抓取并识别为 TXT；进入详情即自动解析该快照、不联网
+  await expect(page.getByRole("button", { name: "切换频道组 e2e直播组" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "开始导入" })).toBeEnabled();
   await expect(page.getByText(/分类：TXT/)).toBeVisible();
+  // 所有分块默认收起，展开「快照原文」查看已存内容
+  await page.getByRole("button", { name: "快照原文" }).click();
   await expect(page.locator("textarea[readonly]")).toContainText("e2e直播组");
   // 连通性检测：即时 GET 订阅地址，2xx 显示连通，同时写入健康状态
   await page.getByRole("button", { name: "测试连通性" }).click();
   await expect(page.getByText(/连通 · \d+ms/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "解析频道" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "切换频道组 e2e直播组" })).toBeVisible();
 
   await page.getByRole("button", { name: "重新拉取" }).click();
-  await expect(page.getByRole("button", { name: "解析频道" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "切换频道组 e2e直播组" })).toBeVisible();
+  await page.getByRole("button", { name: "快照原文" }).click();
   await expect(page.locator("textarea[readonly]")).toContainText("e2e直播组");
   await expect(page.getByText(/分类：TXT/)).toBeVisible();
 
-  await page.getByRole("button", { name: "解析频道" }).click();
-  await expect(page.getByRole("checkbox", { name: "选择频道 e2e外部频道" })).toBeVisible();
-  await page.getByRole("checkbox", { name: "选择频道 e2e外部频道" }).check();
+  // 分块默认收起；展开频道组后频道以表格展示
+  await page.getByRole("button", { name: "切换频道组 e2e直播组" }).click();
+  await expect(page.getByRole("columnheader", { name: "频道名" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "操作" })).toBeVisible();
+
+  // 操作列检测按钮：逐条探测线路，汇总与弹窗内均显示连通结果
+  await page.getByRole("button", { name: "检测 e2e外部频道 线路" }).click();
+  await expect(page.getByText(/1\/1 通/)).toBeVisible();
+  await page.getByRole("button", { name: "查看 e2e外部频道 的线路" }).click();
+  await expect(page.getByRole("dialog")).toContainText("http://localhost:3198/stream.m3u8");
+  await expect(page.getByRole("dialog")).toContainText("连通");
+  await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
+
+  // 编辑态改名，退出导入应丢弃改动、回到原始只读快照
+  await page.getByRole("button", { name: "开始导入" }).click();
+  await expect(page.getByRole("button", { name: "退出导入" })).toBeVisible();
+  await page.getByRole("textbox", { name: "频道组名 1" }).fill("e2e改名直播组");
+  await page.getByRole("textbox", { name: "频道名 1-1" }).fill("e2e改名频道");
+  await expect(page.getByRole("checkbox", { name: "选择分组 e2e改名直播组 全部频道" })).toBeVisible();
+  await page.getByRole("button", { name: "退出导入" }).click();
+  await expect(page.getByRole("button", { name: "开始导入" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "切换频道组 e2e直播组" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "查看 e2e外部频道 的线路" })).toBeVisible();
+
+  // 再次进入编辑态改名，用组勾选框级联全选后批量导入
+  await page.getByRole("button", { name: "开始导入" }).click();
+  await page.getByRole("textbox", { name: "频道组名 1" }).fill("e2e改名直播组");
+  await page.getByRole("textbox", { name: "频道名 1-1" }).fill("e2e改名频道");
+  await page.getByRole("checkbox", { name: "选择分组 e2e改名直播组 全部频道" }).check();
+  await expect(page.getByRole("checkbox", { name: "选择频道 e2e改名频道" })).toBeChecked();
   await page.getByRole("button", { name: /导入勾选频道/ }).click();
-  await expect(page.getByText(/导入完成/)).toBeVisible();
+  await expect(page.getByText("导入完成：新建 1 组、1 频道，合并 0 路")).toBeVisible();
+  await expect(page.getByRole("button", { name: "开始导入" })).toBeVisible();
+
+  // 再导入一次同名频道：线路按「地址$线路名」去重，不产生重复线路
+  await page.getByRole("button", { name: "开始导入" }).click();
+  await page.getByRole("button", { name: "切换频道组 e2e直播组" }).click();
+  await page.getByRole("textbox", { name: "频道组名 1" }).fill("e2e改名直播组");
+  await page.getByRole("textbox", { name: "频道名 1-1" }).fill("e2e改名频道");
+  await page.getByRole("checkbox", { name: "选择频道 e2e改名频道" }).check();
+  await page.getByRole("button", { name: /导入勾选频道/ }).click();
+  await expect(page.getByText("导入完成：新建 0 组、0 频道，合并 0 路")).toBeVisible();
 
   // 回到列表：详情检测与列表状态同源；刷新后健康状态仍在
   await page.getByRole("button", { name: "返回" }).click();
@@ -140,9 +181,15 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await page.getByRole("button", { name: "取消勾选" }).click();
 
   const lives = (await (await page.request.get("/api/lives")).json()) as {
-    items: Array<{ name: string; channels: Array<{ name: string }> }>;
+    items: Array<{
+      name: string;
+      channels: Array<{ name: string; urls: Array<{ url: string; name?: string }> }>;
+    }>;
   };
-  expect(lives.items.find((g) => g.name === "e2e直播组")?.channels.map((ch) => ch.name)).toEqual([
-    "e2e外部频道",
+  const importedGroup = lives.items.find((g) => g.name === "e2e改名直播组");
+  expect(importedGroup?.channels.map((ch) => ch.name)).toEqual(["e2e改名频道"]);
+  // 两次导入同名频道只保留一条线路，未被重复合并
+  expect(importedGroup?.channels[0].urls).toEqual([
+    { url: "http://localhost:3198/stream.m3u8", name: "高清" },
   ]);
 });

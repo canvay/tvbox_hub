@@ -2,11 +2,13 @@ import { Hono } from "hono";
 import { asc, eq, inArray } from "drizzle-orm";
 import {
   normalizeLiveLines,
+  parseLiveLine,
   parseLiveTxt,
   serializeLiveLine,
   serializeLiveTxt,
   type LiveChannel,
   type LiveGroup,
+  type LiveLineCheckResult,
   type ParsedLiveGroup,
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
@@ -140,6 +142,56 @@ export async function importParsedGroups(
   return { groupsCreated, channelsCreated, urlsMerged };
 }
 
+const LINE_CHECK_TIMEOUT_MS = 8000;
+const LINE_CHECK_MAX = 100;
+const LINE_CHECK_UA = "Mozilla/5.0 (TVBox Hub line check)";
+
+/** 单条播放线路探测；纯探测、不落库 */
+async function probeLine(
+  url: string,
+  fetchFn: typeof fetch,
+): Promise<Omit<LiveLineCheckResult, "name">> {
+  const started = Date.now();
+  try {
+    const res = await fetchFn(url, {
+      method: "GET",
+      signal: AbortSignal.timeout(LINE_CHECK_TIMEOUT_MS),
+      headers: { "User-Agent": LINE_CHECK_UA },
+      redirect: "follow",
+    });
+    // 2xx / 3xx 视为连通；3xx 已由 redirect:follow 跟到最终地址
+    const ok = res.ok || (res.status >= 300 && res.status < 400);
+    return {
+      url,
+      ok,
+      latencyMs: Date.now() - started,
+      reason: ok ? null : `HTTP ${res.status}`,
+    };
+  } catch (err) {
+    const name = (err as { name?: string }).name;
+    const reason =
+      name === "TimeoutError" || name === "AbortError"
+        ? `超时(${LINE_CHECK_TIMEOUT_MS / 1000}s)`
+        : String((err as Error).message ?? err).slice(0, 100);
+    return { url, ok: false, latencyMs: Date.now() - started, reason };
+  }
+}
+
+/** 探测入参：兼容字符串（含 `$线路名`）与结构化线路；非法项保留以便回报原因 */
+function toCheckInput(raw: unknown): { url: string; name?: string } | null {
+  if (typeof raw === "string") {
+    return parseLiveLine(raw) ?? { url: raw.trim() };
+  }
+  if (raw && typeof raw === "object") {
+    const r = raw as { url?: unknown; name?: unknown };
+    if (typeof r.url !== "string") return null;
+    const line: { url: string; name?: string } = { url: r.url.trim() };
+    if (typeof r.name === "string" && r.name.trim()) line.name = r.name.trim();
+    return line;
+  }
+  return null;
+}
+
 /** 校验正整数 id 且不重复 */
 const isIdArray = (a: unknown): a is number[] =>
   Array.isArray(a) &&
@@ -150,8 +202,41 @@ const isIdArray = (a: unknown): a is number[] =>
  * 直播源管理路由（/api/lives/*，受登录保护）：
  * 分组 CRUD、频道 CRUD（多组归属）、txt 导入导出。
  */
-export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
+export function registerLiveRoutes(
+  app: Hono,
+  { db }: AppDatabase,
+  { fetchFn = fetch }: { fetchFn?: typeof fetch } = {},
+) {
   const router = new Hono();
+
+  // 播放线路连通性探测（纯探测、不落库）：须注册在 /:id/* 动态路由之前
+  router.post("/check-lines", async (c) => {
+    const body = await c.req.json<{ urls?: unknown }>().catch(() => null);
+    if (!body || !Array.isArray(body.urls)) {
+      return c.json({ error: "请提供 urls 数组" }, 400);
+    }
+    if (body.urls.length === 0) return c.json({ results: [] });
+    if (body.urls.length > LINE_CHECK_MAX) {
+      return c.json({ error: `单次最多 ${LINE_CHECK_MAX} 条` }, 400);
+    }
+    // 结果顺序与入参一致，便于前端对位回填
+    const results: LiveLineCheckResult[] = await Promise.all(
+      body.urls.map(async (raw, i) => {
+        const line = toCheckInput(raw);
+        if (!line || !/^https?:\/\//i.test(line.url)) {
+          return {
+            url: typeof raw === "string" ? raw : String(line?.url ?? ""),
+            ok: false,
+            latencyMs: 0,
+            reason: "非法地址",
+          };
+        }
+        const result = await probeLine(line.url, fetchFn);
+        return { ...result, ...(line.name ? { name: line.name } : {}) };
+      }),
+    );
+    return c.json({ results });
+  });
 
   router.get("/", async (c) => {
     return c.json({ items: await loadGroups(db) });

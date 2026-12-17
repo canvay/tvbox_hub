@@ -1863,6 +1863,76 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/lives/check-lines": {
+      post: {
+        tags: ["直播源"],
+        summary: "检测频道播放线路连通性",
+        description:
+          "逐条 GET 探测播放线路（2xx/3xx 连通、8s 超时），纯探测不落库、不写健康记录；结果顺序与入参一致。单次最多 100 条。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["urls"],
+                properties: {
+                  urls: {
+                    type: "array",
+                    maxItems: 100,
+                    description: "线路数组，兼容字符串（含 `$线路名`）与 {url,name} 对象",
+                    items: {
+                      oneOf: [
+                        { type: "string" },
+                        {
+                          type: "object",
+                          required: ["url"],
+                          properties: {
+                            url: { type: "string", format: "uri" },
+                            name: { type: "string" },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+              example: { urls: [{ url: "https://example.com/cctv1.m3u8", name: "高清" }] },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "逐条结果，含 ok / latencyMs / reason",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["results"],
+                  properties: {
+                    results: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["url", "ok", "latencyMs", "reason"],
+                        properties: {
+                          url: { type: "string" },
+                          name: { type: "string" },
+                          ok: { type: "boolean" },
+                          latencyMs: { type: "integer" },
+                          reason: { type: ["string", "null"] },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": { $ref: "#/components/schemas/Error" },
+        },
+      },
+    },
     "/api/lives/import-txt": {
       post: {
         tags: ["直播源"],

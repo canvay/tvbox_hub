@@ -970,6 +970,15 @@ export interface LiveLine {
   name?: string;
 }
 
+/** 单条播放线路的即时连通性探测结果（不落库） */
+export interface LiveLineCheckResult {
+  url: string;
+  name?: string;
+  ok: boolean;
+  latencyMs: number;
+  reason: string | null;
+}
+
 /** 直播频道。是否进入某方案由方案成员经直播订阅决定 */
 export interface LiveChannel {
   id: number;
