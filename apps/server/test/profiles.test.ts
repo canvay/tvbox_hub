@@ -3,7 +3,7 @@ import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
-import { flagItems, liveChannels, liveGroups, spiderJars, wallpapers } from "../src/db/schema.js";
+import { flagItems, liveChannelGroups, liveChannels, liveGroups, spiderJars, wallpapers } from "../src/db/schema.js";
 
 const authConfig = {
   username: "admin",
@@ -261,9 +261,13 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
       .insert(liveGroups)
       .values({ name: "测试分组" })
       .returning();
-    await appDb.db
+    const [channel] = await appDb.db
       .insert(liveChannels)
-      .values({ groupId: group!.id, name: "频道甲", urls: JSON.stringify([{ url: "http://a.com/1.m3u8" }]) });
+      .values({ name: "频道甲", urls: JSON.stringify([{ url: "http://a.com/1.m3u8" }]) })
+      .returning();
+    await appDb.db
+      .insert(liveChannelGroups)
+      .values({ channelId: channel!.id, groupId: group!.id });
 
     await req("/api/profiles", {
       method: "POST",

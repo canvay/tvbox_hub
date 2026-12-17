@@ -150,8 +150,12 @@ export function registerLiveSubscriptionRoutes(app: Hono, { db }: AppDatabase) {
   router.delete("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的订阅 id" }, 400);
-    const [row] = await db.delete(liveSubscriptions).where(eq(liveSubscriptions.id, id)).returning();
-    if (!row) return c.json({ error: "订阅不存在" }, 404);
+    const [current] = await db.select().from(liveSubscriptions).where(eq(liveSubscriptions.id, id));
+    if (!current) return c.json({ error: "订阅不存在" }, 404);
+    if (current.slug === "default") {
+      return c.json({ error: "默认订阅不可删除" }, 400);
+    }
+    await db.delete(liveSubscriptions).where(eq(liveSubscriptions.id, id));
     return c.json({ ok: true });
   });
 

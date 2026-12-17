@@ -40,7 +40,17 @@ export const defaultMigrationsFolder = fileURLToPath(
   new URL("../../drizzle", import.meta.url),
 );
 
-/** 执行 drizzle 迁移（幂等，已应用的迁移自动跳过） */
-export function migrateDb({ db }: AppDatabase, folder = defaultMigrationsFolder) {
-  drizzleMigrate(db, { migrationsFolder: folder });
+/**
+ * 执行 drizzle 迁移（幂等，已应用的迁移自动跳过）。
+ * 涉及表重建（如删除带外键的列）时需在事务内 DROP 原表，SQLite 在 foreign_keys=ON 下
+ * 会级联清空子表；迁移期间临时关闭外键，结束后恢复，子表数据与外键定义均保留。
+ */
+export function migrateDb({ sqlite, db }: AppDatabase, folder = defaultMigrationsFolder) {
+  const fk = sqlite.pragma("foreign_keys", { simple: true }) as number;
+  sqlite.pragma("foreign_keys = OFF");
+  try {
+    drizzleMigrate(db, { migrationsFolder: folder });
+  } finally {
+    if (fk) sqlite.pragma("foreign_keys = ON");
+  }
 }

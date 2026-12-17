@@ -742,9 +742,9 @@ export const openapiSpec: OpenApiDocument = {
       },
       LiveChannelUpdateInput: {
         type: "object",
-        description: "部分更新：可只改名称或只改线路",
+        description: "部分更新：可只改名称或只改线路；频道归属用 /channels/{id}/groups 单独维护",
         properties: {
-          name: { type: "string", minLength: 1, maxLength: 50 },
+          name: { type: "string", minLength: 1, maxLength: 50, description: "频道名全局唯一，重名会被拒绝" },
           urls: {
             type: "array",
             minItems: 1,
@@ -757,6 +757,19 @@ export const openapiSpec: OpenApiDocument = {
           },
         },
         example: { urls: [{ url: "https://example.com/cctv1-hd.m3u8", name: "高清" }] },
+      },
+      LiveChannelGroupsRequest: {
+        type: "object",
+        required: ["groupIds"],
+        properties: {
+          groupIds: {
+            type: "array",
+            description: "要归属的频道组 id 列表（不重复正整数）；空数组表示零组频道；整体替换",
+            items: { type: "integer", minimum: 1 },
+            uniqueItems: true,
+          },
+        },
+        example: { groupIds: [1, 2] },
       },
       LiveTxtImportRequest: {
         type: "object",
@@ -1665,7 +1678,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["直播源"],
         operationId: "deleteLiveGroup",
         summary: "删除直播分组",
-        description: "删除分组，组内频道随外键级联删除。",
+        description: "删除分组，仅解除其下频道的归属关联，不删除频道本身。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
         ],
@@ -1682,7 +1695,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["直播源"],
         operationId: "createLiveChannel",
         summary: "新建直播频道",
-        description: "在指定分组下新建频道；至少需要一个合法的 http(s) 播放地址。",
+        description: "在指定分组下新建频道并归属该组；至少需要一个合法的 http(s) 播放地址。频道名全局唯一，重名返回 409。归属其他组可用 /channels/{id}/groups 增删。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "分组 id" },
         ],
@@ -1700,6 +1713,47 @@ export const openapiSpec: OpenApiDocument = {
           "400": { description: "名称或地址非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "分组不存在", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "频道名已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/channels/{id}/groups": {
+      get: {
+        tags: ["直播源"],
+        operationId: "getLiveChannelGroups",
+        summary: "读取频道归属的频道组",
+        description: "返回频道当前归属的频道组 id（按组 id 升序）。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "频道 id" },
+        ],
+        responses: {
+          "200": { description: "groupIds 数组" },
+          "400": { description: "频道 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "频道不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      put: {
+        tags: ["直播源"],
+        operationId: "replaceLiveChannelGroups",
+        summary: "整体替换频道归属的频道组",
+        description: "一个频道可归属多个频道组；整体替换，空数组表示零组频道。删频道组不会删除频道。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "频道 id" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveChannelGroupsRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "groupIds 数组" },
+          "400": { description: "groupIds 非法或组不存在", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "频道不存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
@@ -1708,7 +1762,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["直播源"],
         operationId: "updateLiveChannel",
         summary: "更新直播频道",
-        description: "部分更新频道名称或播放地址；提供 urls 时至少保留一个合法地址。",
+        description: "部分更新频道名称或播放地址；提供 urls 时至少保留一个合法地址。频道名全局唯一，重名返回 409；归属组请用 /channels/{id}/groups。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "频道 id" },
         ],
@@ -1726,13 +1780,14 @@ export const openapiSpec: OpenApiDocument = {
           "400": { description: "id、名称或地址非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "频道不存在", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "频道名已存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
       delete: {
         tags: ["直播源"],
         operationId: "deleteLiveChannel",
         summary: "删除直播频道",
-        description: "删除指定频道。",
+        description: "硬删指定频道；其所有频道组归属与方案成员随之移除。",
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "频道 id" },
         ],
@@ -1749,7 +1804,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["直播源"],
         operationId: "importLiveTxt",
         summary: "导入直播源 TXT",
-        description: "解析 TXT 并入库：同名分组归并，同频道地址合并去重，返回各类统计与解析告警。",
+        description: "解析 TXT 并入库：同名分组归并，同频道（按频道名全局识别）跨组归属、线路合并去重，返回各类统计与解析告警。",
         requestBody: {
           required: true,
           content: {

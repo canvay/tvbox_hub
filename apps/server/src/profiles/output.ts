@@ -78,12 +78,16 @@ async function buildLivesFromSubscriptions(
   for (const subId of subscriptionIds) {
     const sub = subById.get(subId);
     if (!sub) continue;
+    // 空订阅不输出 lives 项：避免全新安装的默认订阅产生一条空地址
+    if (!links.some((l) => l.subscriptionId === subId)) continue;
     const form = members.subscriptionForms?.[subId] ?? "external";
     if (form === "external") {
       result.push({
         name: sub.name,
         type: 0,
-        url: new URL(`/api/live/s/${sub.slug}.txt`, baseUrl).href,
+        // 默认订阅对外地址固定为方案自己的 live.txt（电视端零感知）
+        url:
+          sub.slug === "default" ? baseUrl : new URL(`/api/live/s/${sub.slug}.txt`, baseUrl).href,
         ...(sub.epg ? { epg: sub.epg } : {}),
         ...(sub.playerType != null ? { playerType: sub.playerType } : {}),
       });

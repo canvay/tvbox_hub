@@ -87,14 +87,14 @@ describe("直播源端点", () => {
     ({ req, appDb } = await makeApp());
   });
 
-  async function createGroupAndChannel(name = "央视频道") {
+  async function createGroupAndChannel(name = "央视频道", channelName = "CCTV-1") {
     const g = (await (
       await req("/api/lives", { method: "POST", body: JSON.stringify({ name }) })
     ).json()) as { id: number };
     const ch = (await (
       await req(`/api/lives/${g.id}/channels`, {
         method: "POST",
-        body: JSON.stringify({ name: "CCTV-1", urls: ["http://a.example.com/cctv1.m3u8"] }),
+        body: JSON.stringify({ name: channelName, urls: ["http://a.example.com/cctv1.m3u8"] }),
       })
     ).json()) as { id: number };
     return { groupId: g.id, channelId: ch.id };
@@ -158,8 +158,8 @@ describe("直播源端点", () => {
   });
 
   it("成员关系生效：订阅成员的频道出现在 live.txt，非成员不出现", async () => {
-    const { groupId } = await createGroupAndChannel("成员输出组");
-    await createGroupAndChannel("非成员组");
+    const { groupId } = await createGroupAndChannel("成员输出组", "成员频道");
+    await createGroupAndChannel("非成员组", "非成员频道");
 
     const created = await req("/api/live-subscriptions", {
       method: "POST",
@@ -181,7 +181,7 @@ describe("直播源端点", () => {
     const txt1 = await req("/api/config/live.txt");
     expect(txt1.status).toBe(200);
     const text1 = await txt1.text();
-    expect(text1).toContain("CCTV-1");
+    expect(text1).toContain("成员频道");
     expect(text1).not.toContain("非成员组");
 
     await setDefaultMembers(appDb.db, {

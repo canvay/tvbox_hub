@@ -111,7 +111,7 @@ export const configVersions = sqliteTable("config_versions", {
 export type ConfigVersionRow = typeof configVersions.$inferSelect;
 export type NewConfigVersionRow = typeof configVersions.$inferInsert;
 
-/** 直播频道分组（直播源的展示容器，输出由频道级成员关系派生） */
+/** 直播频道分组（直播源的展示容器，频道以多对多方式加入组） */
 export const liveGroups = sqliteTable("live_groups", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -127,13 +127,10 @@ export const liveGroups = sqliteTable("live_groups", {
 export type LiveGroupRow = typeof liveGroups.$inferSelect;
 export type NewLiveGroupRow = typeof liveGroups.$inferInsert;
 
-/** 直播频道：urls 存 JSON 数组（带可选名称的播放线路） */
+/** 直播频道：urls 存 JSON 数组（带可选名称的播放线路）；频道名全局唯一 */
 export const liveChannels = sqliteTable("live_channels", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  groupId: integer("group_id")
-    .notNull()
-    .references(() => liveGroups.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
+  name: text("name").notNull().unique(),
   urls: text("urls").notNull(), // JSON 数组字符串
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -145,6 +142,20 @@ export const liveChannels = sqliteTable("live_channels", {
 
 export type LiveChannelRow = typeof liveChannels.$inferSelect;
 export type NewLiveChannelRow = typeof liveChannels.$inferInsert;
+
+/** 频道↔频道组：多对多归属关联（删组只删关联、不删频道） */
+export const liveChannelGroups = sqliteTable(
+  "live_channel_groups",
+  {
+    channelId: integer("channel_id")
+      .notNull()
+      .references(() => liveChannels.id, { onDelete: "cascade" }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => liveGroups.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.groupId] })],
+);
 
 /** 直播订阅：若干频道组的有序集合，slug 对外提供 TXT 订阅地址 */
 export const liveSubscriptions = sqliteTable("live_subscriptions", {
