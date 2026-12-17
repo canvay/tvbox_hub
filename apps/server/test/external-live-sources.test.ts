@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
+import { upsertExternalLiveSource } from "../src/routes/external-live-sources.js";
 import type { ExternalLiveSource, LiveGroup, ParsedLiveGroup } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -57,6 +58,45 @@ describe("外部直播源鉴权与 CRUD", () => {
       body: JSON.stringify({ name: "重复", url: source.url }),
     });
     expect(dupe.status).toBe(409);
+  });
+});
+
+describe("外部直播源 type 固定为 0", () => {
+  it("添加时不填 type 固定写入 0；请求体显式带 type 也被忽略", async () => {
+    const { req } = await makeApp();
+    const source = await addSource(req);
+    expect(source.type).toBe("0");
+    const listed = ((await (await req("/api/external-live-sources")).json()) as {
+      items: ExternalLiveSource[];
+    }).items;
+    expect(listed.find((s) => s.id === source.id)?.type).toBe("0");
+
+    const forced = await req("/api/external-live-sources", {
+      method: "POST",
+      body: JSON.stringify({ name: "强制类型", url: "https://force.example.com/tv.txt", type: "9" }),
+    });
+    expect(forced.status).toBe(201);
+    expect(((await forced.json()) as ExternalLiveSource).type).toBe("0");
+  });
+
+  it("导入源保留其 type，编辑不传 type 不改写既有类型", async () => {
+    const { req, appDb } = await makeApp();
+    await upsertExternalLiveSource(appDb.db, {
+      name: "导入源",
+      url: "https://import.example.com/tv.txt",
+      type: "5",
+    });
+    const imported = ((await (await req("/api/external-live-sources")).json()) as {
+      items: ExternalLiveSource[];
+    }).items.find((s) => s.name === "导入源")!;
+    expect(imported.type).toBe("5");
+
+    const edited = await req(`/api/external-live-sources/${imported.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name: "导入源改名" }),
+    });
+    expect(edited.status).toBe(200);
+    expect(((await edited.json()) as ExternalLiveSource).type).toBe("5");
   });
 });
 

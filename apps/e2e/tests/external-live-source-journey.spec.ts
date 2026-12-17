@@ -13,9 +13,17 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await page.getByRole("button", { name: "添加外部直播源" }).click();
   await page.getByLabel("名称").fill("e2e外部直播");
   await page.getByLabel("订阅地址").fill("http://localhost:3198/e2e-source.txt");
+  // type 固定为 0：添加表单不再出现 type 输入框
+  await expect(page.getByLabel("type", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const row = page.locator("tbody tr", { hasText: "e2e外部直播" });
   await expect(row).toBeVisible();
+
+  // 编辑表单同样不再出现 type 输入框
+  await row.getByRole("button", { name: "编辑 e2e外部直播" }).click();
+  await expect(page.getByRole("dialog").getByLabel("type", { exact: true })).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+
   const healthCell = row.locator("td").nth(3);
 
   // 健康列：新源默认「未测」；列表「检测」后落库为「可用」并展示最近延迟

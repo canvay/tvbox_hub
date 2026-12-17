@@ -51,12 +51,11 @@ const HEALTH_LABELS: Record<HealthStatus, { label: string; variant: "default" | 
 interface FormState {
   name: string;
   url: string;
-  type: string;
   epg: string;
   playerType: string;
 }
 
-const EMPTY: FormState = { name: "", url: "", type: "", epg: "", playerType: "" };
+const EMPTY: FormState = { name: "", url: "", epg: "", playerType: "" };
 
 /** 外部直播源列表：外部订阅条目落成的一等实体，详情里显式抓取并解析导入 */
 export default function ExternalLiveSources() {
@@ -98,7 +97,6 @@ export default function ExternalLiveSources() {
     setForm({
       name: item?.name ?? "",
       url: item?.url ?? "",
-      type: item?.type ?? "",
       epg: item?.epg ?? "",
       playerType: item?.playerType != null ? String(item.playerType) : "",
     });
@@ -118,7 +116,6 @@ export default function ExternalLiveSources() {
         body: JSON.stringify({
           name: form.name.trim(),
           ...(!editing ? { url: form.url.trim() } : {}),
-          type: form.type.trim(),
           epg: form.epg.trim(),
           playerType: playerType ? Number(playerType) : null,
         }),
@@ -477,11 +474,7 @@ export default function ExternalLiveSources() {
                 onChange={(e) => setForm({ ...form, url: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="els-type">type</Label>
-                <Input id="els-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} />
-              </div>
+            <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="els-epg">epg</Label>
                 <Input id="els-epg" value={form.epg} onChange={(e) => setForm({ ...form, epg: e.target.value })} />

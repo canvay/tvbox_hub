@@ -194,7 +194,7 @@ export function registerExternalLiveSourceRoutes(
 
   router.post("/", async (c) => {
     const body = await c.req
-      .json<{ name?: string; url?: string; type?: string; epg?: string; playerType?: number }>()
+      .json<{ name?: string; url?: string; epg?: string; playerType?: number }>()
       .catch(() => null);
     const name = body?.name?.trim();
     const url = body?.url?.trim();
@@ -207,7 +207,7 @@ export function registerExternalLiveSourceRoutes(
       .values({
         name,
         url,
-        type: body?.type?.trim() || null,
+        type: "0",
         epg: body?.epg?.trim() || null,
         playerType: body?.playerType ?? null,
       })
