@@ -1,11 +1,12 @@
 import { Hono } from "hono";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import {
   detectExternalLiveCategory,
   normalizeLiveLines,
   parseLiveFile,
   type ExternalLiveCategory,
   type ExternalLiveSource,
+  type HealthStatus,
   type ParsedLiveEntry,
   type ParsedLiveGroup,
 } from "@tvbox-hub/shared";
@@ -16,8 +17,9 @@ import { importParsedGroups } from "./lives.js";
 
 const CHECK_TIMEOUT_MS = 8000;
 const CHECK_UA = "Mozilla/5.0 (TVBox Hub connectivity check)";
+const BATCH_MAX = 100;
 
-/** 纯连通性探测：GET 订阅地址，2xx 即连通；不解析内容、不改写快照、不落库 */
+/** 连通性探测：GET 订阅地址，2xx 即连通；不解析内容、不改写快照（结果由路由层写入健康状态） */
 async function probeConnectivity(
   url: string,
   fetchFn: typeof fetch,
@@ -43,6 +45,35 @@ async function probeConnectivity(
   }
 }
 
+/** 批量端点入参：正整数 id 数组，去重、单次上限 BATCH_MAX */
+function parseBatchIds(body: unknown): number[] | null {
+  const raw = (body as { ids?: unknown } | null)?.ids;
+  if (!Array.isArray(raw) || raw.length > BATCH_MAX) return null;
+  const ids = raw.map(Number);
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return null;
+  return [...new Set(ids)];
+}
+
+/** 探测并把结果写入健康状态；单条检测与批量检测共用，保证行为一致 */
+async function checkAndPersist(
+  db: AppDatabase["db"],
+  id: number,
+  url: string,
+  fetchFn: typeof fetch,
+): Promise<{ ok: boolean; latencyMs: number; reason: string | null }> {
+  const result = await probeConnectivity(url, fetchFn);
+  await db
+    .update(externalLiveSources)
+    .set({
+      healthStatus: result.ok ? "ok" : "failed",
+      lastCheckLatencyMs: result.latencyMs,
+      lastCheckReason: result.reason,
+      lastCheckedAt: new Date(),
+    })
+    .where(eq(externalLiveSources.id, id));
+  return result;
+}
+
 function toDto(row: typeof externalLiveSources.$inferSelect): ExternalLiveSource {
   return {
     id: row.id,
@@ -55,6 +86,15 @@ function toDto(row: typeof externalLiveSources.$inferSelect): ExternalLiveSource
     hasSnapshot: row.lastContent !== null,
     ...(row.lastFetchVia ? { via: row.lastFetchVia } : {}),
     ...(row.lastFetchedAt ? { fetchedAt: row.lastFetchedAt.toISOString() } : {}),
+    healthStatus: row.healthStatus as HealthStatus,
+    lastCheck: row.lastCheckedAt
+      ? {
+          ok: row.healthStatus === "ok",
+          latencyMs: row.lastCheckLatencyMs,
+          reason: row.lastCheckReason,
+          checkedAt: row.lastCheckedAt.toISOString(),
+        }
+      : null,
   };
 }
 
@@ -110,7 +150,7 @@ export async function upsertExternalLiveSource(
 
 /**
  * 外部直播源路由（/api/external-live-sources/*，受登录保护）：
- * CRUD + 显式「重新拉取」+ 只读快照解析 + 勾选导入频道。
+ * CRUD + 批量检测/删除 + 显式「重新拉取」+ 只读快照解析 + 勾选导入频道。
  * 查看与解析只读 lastContent、不联网；抓取仅发生在首次添加（POST /）与显式重新拉取（POST /:id/raw）。
  */
 export function registerExternalLiveSourceRoutes(
@@ -123,6 +163,33 @@ export function registerExternalLiveSourceRoutes(
   router.get("/", async (c) => {
     const rows = await db.select().from(externalLiveSources).orderBy(asc(externalLiveSources.id));
     return c.json({ items: rows.map(toDto) });
+  });
+
+  // 批量端点须注册在 /:id/* 之前，否则 POST /batch/check 会被 /:id/check 抢先匹配
+  router.post("/batch/delete", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    if (!ids.length) return c.json({ deleted: 0, missing: 0 });
+    const rows = await db
+      .delete(externalLiveSources)
+      .where(inArray(externalLiveSources.id, ids))
+      .returning({ id: externalLiveSources.id });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
+  });
+
+  router.post("/batch/check", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    if (!ids.length) return c.json({ checked: 0, missing: 0, results: [] });
+    const rows = await db.select().from(externalLiveSources).where(inArray(externalLiveSources.id, ids));
+    const results = await Promise.all(
+      rows.map((row) => checkAndPersist(db, row.id, row.url, fetchFn)),
+    );
+    return c.json({
+      checked: results.length,
+      missing: ids.length - rows.length,
+      results,
+    });
   });
 
   router.post("/", async (c) => {
@@ -214,13 +281,13 @@ export function registerExternalLiveSourceRoutes(
     }
   });
 
-  // 连通性探测：纯 GET 订阅地址判 2xx，不落库、不改写快照；抓取仍只由 POST /:id/raw 触发
+  // 连通性探测：GET 订阅地址判 2xx，即时返回并写入健康状态；不解析内容、不改写快照
   router.post("/:id/check", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
     const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
     if (!record) return c.json({ error: "外部直播源不存在" }, 404);
-    return c.json(await probeConnectivity(record.url, fetchFn));
+    return c.json(await checkAndPersist(db, id, record.url, fetchFn));
   });
 
   // 只读快照解析（TXT / M3U 自动识别），不联网

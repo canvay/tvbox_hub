@@ -1308,9 +1308,13 @@ export interface ExternalLiveSource {
   hasSnapshot: boolean;
   via?: string;
   fetchedAt?: string;
+  /** 显式连通性检测写入的健康状态 */
+  healthStatus: HealthStatus;
+  /** 最近一次连通性检测结果；从未检测时为 null */
+  lastCheck: LastCheckInfo | null;
 }
 
-/** 外部直播源连通性探测结果：纯即时探测，不落库、不改写快照 */
+/** 外部直播源连通性探测结果：即时返回，同时写入健康状态；不解析内容、不改写快照 */
 export interface ExternalLiveSourceCheckResult {
   ok: boolean;
   latencyMs: number;

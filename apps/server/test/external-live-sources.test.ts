@@ -115,14 +115,29 @@ describe("外部直播源抓取、只读解析与导入", () => {
     expect(((await m3uRefresh.json()) as { category: string }).category).toBe("m3u");
   });
 
-  it("连通性检测：2xx 为连通、非 2xx 为不通，均即时返回不落库", async () => {
+  it("连通性检测：即时返回并落库健康状态，不改写快照", async () => {
     const { req } = await makeApp(async () => new Response("ok", { status: 200 }));
     const source = await addSource(req);
+
+    // 未检测：默认未测、lastCheck 为空
+    const before = ((await (await req("/api/external-live-sources")).json()) as {
+      items: ExternalLiveSource[];
+    }).items.find((s) => s.id === source.id)!;
+    expect(before.healthStatus).toBe("unknown");
+    expect(before.lastCheck).toBeNull();
+
     const okRes = await req(`/api/external-live-sources/${source.id}/check`, { method: "POST" });
     expect(okRes.status).toBe(200);
     const okBody = (await okRes.json()) as { ok: boolean; latencyMs: number; reason: string | null };
     expect(okBody).toMatchObject({ ok: true, reason: null });
     expect(typeof okBody.latencyMs).toBe("number");
+
+    const afterOk = ((await (await req("/api/external-live-sources")).json()) as {
+      items: ExternalLiveSource[];
+    }).items.find((s) => s.id === source.id)!;
+    expect(afterOk.healthStatus).toBe("ok");
+    expect(afterOk.lastCheck).toMatchObject({ ok: true, reason: null });
+    expect(typeof afterOk.lastCheck!.checkedAt).toBe("string");
 
     const { req: failReq } = await makeApp(async () => new Response("nope", { status: 503 }));
     const failSource = await addSource(failReq);
@@ -130,13 +145,30 @@ describe("外部直播源抓取、只读解析与导入", () => {
       method: "POST",
     });
     expect(await failCheck.json()).toMatchObject({ ok: false, reason: "HTTP 503" });
+    const afterFail = ((await (await failReq("/api/external-live-sources")).json()) as {
+      items: ExternalLiveSource[];
+    }).items.find((s) => s.id === failSource.id)!;
+    expect(afterFail.healthStatus).toBe("failed");
+    expect(afterFail.lastCheck).toMatchObject({ ok: false, reason: "HTTP 503" });
 
     // 检测不改写快照：添加时抓取的快照与分类保持不变
+    expect(afterOk.hasSnapshot).toBe(true);
+    expect(afterOk.category).toBe("txt");
+  });
+
+  it("首次添加与重新拉取只刷快照、不写健康状态", async () => {
+    const { req } = await makeApp();
+    const source = await addSource(req);
+    expect(source.healthStatus).toBe("unknown");
+    expect(source.lastCheck).toBeNull();
+
+    const refreshed = await req(`/api/external-live-sources/${source.id}/raw`, { method: "POST" });
+    expect(refreshed.status).toBe(200);
     const listed = ((await (await req("/api/external-live-sources")).json()) as {
       items: ExternalLiveSource[];
-    }).items;
-    expect(listed.find((s) => s.id === source.id)?.hasSnapshot).toBe(true);
-    expect(listed.find((s) => s.id === source.id)?.category).toBe("txt");
+    }).items.find((s) => s.id === source.id)!;
+    expect(listed.healthStatus).toBe("unknown");
+    expect(listed.lastCheck).toBeNull();
   });
 
   it("勾选导入频道：建组/频道，重复导入合并线路", async () => {
@@ -173,5 +205,101 @@ describe("外部直播源抓取、只读解析与导入", () => {
     const lives = (await (await req("/api/lives")).json()) as { items: LiveGroup[] };
     const group = lives.items.find((g) => g.name === "央视频道")!;
     expect(group.channels[0]!.urls).toHaveLength(3);
+  });
+});
+
+describe("外部直播源批量端点", () => {
+  it("鉴权与参数校验：未登录 401，非法 id/超上限 400，空数组返回零统计", async () => {
+    const { req, rawApp } = await makeApp();
+    const unauth = await rawApp("/api/external-live-sources/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [1] }),
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(unauth.status).toBe(401);
+
+    const invalid = [[0], [-1], ["x"], Array.from({ length: 101 }, (_, i) => i + 1)];
+    for (const ids of invalid) {
+      const res = await req("/api/external-live-sources/batch/check", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(
+      await (
+        await req("/api/external-live-sources/batch/delete", {
+          method: "POST",
+          body: JSON.stringify({ ids: [] }),
+        })
+      ).json(),
+    ).toEqual({ deleted: 0, missing: 0 });
+    expect(
+      await (
+        await req("/api/external-live-sources/batch/check", {
+          method: "POST",
+          body: JSON.stringify({ ids: [] }),
+        })
+      ).json(),
+    ).toEqual({ checked: 0, missing: 0, results: [] });
+  });
+
+  it("批量删除：只删指定、去重、不存在计 missing", async () => {
+    const { req } = await makeApp();
+    const a = await addSource(req);
+    const bRes = await req("/api/external-live-sources", {
+      method: "POST",
+      body: JSON.stringify({ name: "第二个", url: "https://live2.example.com/tv.txt" }),
+    });
+    expect(bRes.status).toBe(201);
+    const b = (await bRes.json()) as ExternalLiveSource;
+
+    const res = await req("/api/external-live-sources/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [a.id, a.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: 1, missing: 1 });
+
+    const listed = ((await (await req("/api/external-live-sources")).json()) as {
+      items: ExternalLiveSource[];
+    }).items;
+    expect(listed.map((s) => s.id)).toEqual([b.id]);
+  });
+
+  it("批量检测：并发探测并落库健康，反馈统计，成功/失败结果均正确", async () => {
+    const { req } = await makeApp(async (url) =>
+      url.includes("fail")
+        ? new Response("nope", { status: 503 })
+        : new Response(TXT, { status: 200 }),
+    );
+    const okSource = await addSource(req);
+    const failRes = await req("/api/external-live-sources", {
+      method: "POST",
+      body: JSON.stringify({ name: "失效源", url: "https://fail.example.com/tv.txt" }),
+    });
+    expect(failRes.status).toBe(201);
+    const failSource = (await failRes.json()) as ExternalLiveSource;
+
+    const res = await req("/api/external-live-sources/batch/check", {
+      method: "POST",
+      body: JSON.stringify({ ids: [okSource.id, failSource.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      checked: number;
+      missing: number;
+      results: Array<{ ok: boolean; latencyMs: number; reason: string | null }>;
+    };
+    expect(body.checked).toBe(2);
+    expect(body.missing).toBe(1);
+    expect(body.results.map((r) => r.ok)).toEqual([true, false]);
+
+    const listed = ((await (await req("/api/external-live-sources")).json()) as {
+      items: ExternalLiveSource[];
+    }).items;
+    expect(listed.find((s) => s.id === okSource.id)?.healthStatus).toBe("ok");
+    expect(listed.find((s) => s.id === failSource.id)?.healthStatus).toBe("failed");
+    expect(listed.find((s) => s.id === failSource.id)?.lastCheck?.reason).toBe("HTTP 503");
   });
 });

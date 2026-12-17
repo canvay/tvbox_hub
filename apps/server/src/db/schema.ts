@@ -192,6 +192,12 @@ export const externalLiveSources = sqliteTable("external_live_sources", {
   lastContent: text("last_content"),
   lastFetchVia: text("last_fetch_via"),
   lastFetchedAt: integer("last_fetched_at", { mode: "timestamp_ms" }),
+  /** 外部直播源健康状态：unknown | ok | failed，显式连通性检测写入 */
+  healthStatus: text("health_status").notNull().default("unknown"),
+  /** 最近一次连通性检测：延迟、失败原因、检测时间；未检测时均为 null */
+  lastCheckLatencyMs: integer("last_check_latency_ms"),
+  lastCheckReason: text("last_check_reason"),
+  lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

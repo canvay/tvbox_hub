@@ -2598,6 +2598,60 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/external-live-sources/batch/delete": {
+      post: {
+        tags: ["外部直播源"],
+        operationId: "batchDeleteExternalLiveSources",
+        summary: "批量删除外部直播源",
+        description: "按 ids 批量删除外部直播源，单次最多 100 条；不存在的 id 计入 missing。已导入频道不受影响。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "删除完成，返回 deleted / missing" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-live-sources/batch/check": {
+      post: {
+        tags: ["外部直播源"],
+        operationId: "batchCheckExternalLiveSources",
+        summary: "批量检测外部直播源连通性",
+        description: "对 ids 指定的外部直播源并发探测订阅地址，2xx 即连通并写入健康状态，单次最多 100 条；不存在的 id 计入 missing。不解析内容、不改写快照。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "检测完成，返回 checked / missing / results" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
     "/api/external-live-sources/{id}": {
       put: {
         tags: ["外部直播源"],
@@ -2650,7 +2704,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["外部直播源"],
         operationId: "checkExternalLiveSource",
         summary: "测试订阅地址连通性",
-        description: "GET 订阅地址，2xx 即连通并返回耗时；纯即时探测，不解析内容、不改写快照、不落库。",
+        description: "GET 订阅地址，2xx 即连通并返回耗时；即时返回并写入外部直播源健康状态，不解析内容、不改写快照。",
         responses: {
           "200": { description: "探测结果 ok / latencyMs / reason" },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },

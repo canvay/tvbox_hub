@@ -87,6 +87,12 @@ createServer((req, res) => {
     res.end("e2e直播组,#genre#\ne2e外部频道,http://localhost:3198/stream.m3u8$高清\n");
     return;
   }
+  if (path === "/fail.txt") {
+    // 外部直播源健康状态：失败路径（HTTP 503），用于验证失效徽标与失败原因提示
+    res.statusCode = 503;
+    res.end("unavailable");
+    return;
+  }
   if (path === "/config.json") {
     res.end(CONFIG_JSON);
     return;

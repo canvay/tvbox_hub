@@ -275,7 +275,7 @@ export default function ResourceSites() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">全部健康</SelectItem>
+              <SelectItem value="all">全部状态</SelectItem>
               {Object.entries(HEALTH_LABELS).map(([key, value]) => (
                 <SelectItem key={key} value={key}>
                   {value.label}
@@ -297,7 +297,7 @@ export default function ResourceSites() {
                 <TableHead>名称</TableHead>
                 <TableHead>网址</TableHead>
                 <TableHead>接口</TableHead>
-                <TableHead>健康（最近延迟）</TableHead>
+                <TableHead>状态（延迟）</TableHead>
                 <TableHead>备注</TableHead>
                 <TableHead>操作</TableHead>
               </TableRow>

@@ -232,6 +232,13 @@
       "when": 1797500009000,
       "tag": "0032_external-live-source-category",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797500010000,
+      "tag": "0033_external-live-source-health",
+      "breakpoints": true
     }
   ]
 }
