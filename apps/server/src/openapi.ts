@@ -613,7 +613,7 @@ export const openapiSpec: OpenApiDocument = {
       },
       SiteImportRequest: {
         type: "object",
-        description: "至少选择一条站点/直播/解析器/spider jar 条目；各数组内条目可带 overwrite 覆盖同名地址。tag 为外部源名称时，会作为标签打到本次导入的站点上（覆盖更新时追加，不冲掉原有标签）。",
+        description: "至少选择一条站点/直播/解析器/spider jar 条目。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，host 不存在则以该 host 为身份与展示名新建。解析器/spider jar 条目可带 overwrite 覆盖同名地址。tag 为外部源名称时，会作为标签打到本次导入的站点上。",
         properties: {
           tag: { type: "string", maxLength: 30, description: "统一附加到本次导入站点的标签（如外部源名称）" },
           sites: {
@@ -627,7 +627,7 @@ export const openapiSpec: OpenApiDocument = {
                 api: { type: "string", description: "接口地址（匹配键）" },
                 ext: { type: "string" },
                 jar: { type: "string", description: "站点自有 jar 地址" },
-                overwrite: { type: "boolean", description: "地址已存在时是否覆盖更新名称与类型" },
+                host: { type: ["string", "null"], description: "目标资源站 host（不存在时自动建站）" },
               },
             },
           },
@@ -679,7 +679,7 @@ export const openapiSpec: OpenApiDocument = {
               name: "示例站点",
               type: 1,
               api: "https://example.com/api.php/provide/vod/",
-              overwrite: false,
+              host: "example.com",
             },
           ],
           lives: [{ name: "直播", url: "https://example.com/live.txt" }],
@@ -892,6 +892,8 @@ export const openapiSpec: OpenApiDocument = {
               properties: {
                 type: { type: "integer", enum: [...SITE_TYPES] },
                 api: { type: "string", minLength: 1, maxLength: 500, description: "接口地址（单条最多 500 字）" },
+                host: { type: ["string", "null"], description: "已知首选资源站 host（作为首选候选优先探测）" },
+                spiderType: { type: ["string", "null"], description: "type=3 爬虫引擎分类；省略时服务端按 api 推断" },
               },
             },
             description: "单次最多 100 条",
@@ -906,13 +908,26 @@ export const openapiSpec: OpenApiDocument = {
       },
       BatchSiteCheckResponseItem: {
         type: "object",
-        required: ["type", "api", "ok", "latencyMs", "reason"],
+        required: ["type", "api", "ok", "latencyMs", "reason", "targetHosts"],
         properties: {
           type: { type: "integer", enum: [...SITE_TYPES] },
           api: { type: "string" },
           ok: { type: "boolean" },
           latencyMs: { type: "integer", minimum: 0 },
           reason: { type: ["string", "null"] },
+          targetHosts: {
+            type: "array",
+            description: "目标资源站候选及其可达性；脚本型爬虫为全部疑似目标站，其它类型为接口 host",
+            items: {
+              type: "object",
+              required: ["host", "ok", "latencyMs"],
+              properties: {
+                host: { type: "string" },
+                ok: { type: "boolean" },
+                latencyMs: { type: "integer", minimum: 0 },
+              },
+            },
+          },
         },
       },
       BatchSiteCheckResponse: {
@@ -1433,7 +1448,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "importSiteEntries",
         summary: "执行配置导入",
         description:
-          "按选中条目创建站点/直播频道/解析器/spider jar。站点地址已存在时需显式 overwrite 才覆盖更新；直播按组名复用分组；spider jar 按地址匹配池（overwrite 覆盖更新名称）；导入的站点会自动检测（type 3 保持 unknown）。返回各类导入统计与被跳过的条目。",
+          "按选中条目创建站点/直播频道/解析器/spider jar。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，不存在则以该 host 为身份与展示名新建；直播按组名复用分组；解析器/spider jar 按地址匹配池（overwrite 覆盖更新名称）。关联站点自动检测一次（type 3 无法探测则保持 unknown）。返回各类导入统计与被跳过的条目。",
         requestBody: {
           required: true,
           content: {

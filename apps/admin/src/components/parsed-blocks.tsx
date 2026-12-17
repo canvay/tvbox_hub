@@ -20,6 +20,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -55,6 +62,8 @@ export interface ParsedSelection {
   lives: number[];
   parses: number[];
   spiders: number[];
+  /** 用户在检测后选定、需覆盖解析结果的目标资源站 host（按下标索引） */
+  hostOverrides?: Record<number, string>;
 }
 
 export interface ParsedSets {
@@ -77,7 +86,7 @@ export async function submitParsedImport(
         ? {
             sites: selection.sites.map((i) => ({
               ...sets.sites[i]!,
-              overwrite: sets.sites[i]!.existing,
+              ...(selection.hostOverrides?.[i] ? { host: selection.hostOverrides[i] } : {}),
             })),
           }
         : {}),
@@ -192,6 +201,8 @@ export function ParsedBlocks({
   const [pageParses, setPageParses] = useState(1);
   const [pageSpiders, setPageSpiders] = useState(1);
   const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
+  const [hostOverrides, setHostOverrides] = useState<Record<number, string>>({});
+  const [hostPickerFor, setHostPickerFor] = useState<number | null>(null);
   const [checkingAll, setCheckingAll] = useState(false);
   const [checkingOne, setCheckingOne] = useState<number | null>(null);
 
@@ -327,7 +338,7 @@ export function ParsedBlocks({
             type: sites[i]!.type,
             api: sites[i]!.api,
             spiderType: sites[i]!.spiderType ?? null,
-            host: sites[i]!.host ?? null,
+            host: hostOverrides[i] ?? sites[i]!.host ?? null,
           })),
         }),
       });
@@ -362,6 +373,7 @@ export function ParsedBlocks({
       lives: [...selectedLives],
       parses: [...selectedParses],
       spiders: [...selectedSpiders],
+      hostOverrides,
     };
     if (totalSelected === 0) {
       toast.warning("请至少选择一个要导入的条目");
@@ -537,27 +549,76 @@ export function ParsedBlocks({
                                   )}
                                 </div>
                               </TableCell>
-                              <TableCell
-                                className="max-w-40 truncate font-mono text-xs text-muted-foreground"
-                                title={entry.host ? "spider 实际抓取的资源站地址" : "jar 类型或未解析到资源站地址"}
-                              >
-                                {entry.host ? (
-                                  <ExternalLink href={`https://${entry.host}`} className="text-muted-foreground">
-                                    {entry.host}
-                                  </ExternalLink>
-                                ) : (
-                                  <span className="text-subtle">-</span>
-                                )}
-                                {entry.siteName && (
-                                  <div className="mt-0.5 text-xs text-muted-foreground">
-                                    将归入站点：{entry.siteName}
-                                  </div>
-                                )}
+                              <TableCell className="max-w-40 font-mono text-xs text-muted-foreground">
+                                {(() => {
+                                  const targets = check?.targetHosts ?? [];
+                                  const current = hostOverrides[index] ?? entry.host ?? null;
+                                  const options = targets.map((t) => t.host);
+                                  const display =
+                                    current && options.includes(current)
+                                      ? current
+                                      : (targets.find((t) => t.ok)?.host ?? options[0] ?? current);
+                                  return (
+                                    <div className="flex items-center gap-1">
+                                      {display ? (
+                                        <ExternalLink href={`https://${display}`} className="truncate text-muted-foreground">
+                                          {display}
+                                        </ExternalLink>
+                                      ) : (
+                                        <span className="text-subtle">-</span>
+                                      )}
+                                      {targets.length > 1 && (
+                                        <Dialog
+                                          open={hostPickerFor === index}
+                                          onOpenChange={(open) => setHostPickerFor(open ? index : null)}
+                                        >
+                                          <DialogTrigger asChild>
+                                            <Button
+                                              variant="ghost"
+                                              size="icon"
+                                              className="size-6 shrink-0"
+                                              aria-label={`查看 ${entry.name} 的全部目标资源站（${targets.length} 个）`}
+                                              title={`查看全部 ${targets.length} 个目标资源站`}
+                                            >
+                                              <ChevronDown />
+                                            </Button>
+                                          </DialogTrigger>
+                                          <DialogContent>
+                                            <DialogHeader>
+                                              <DialogTitle>目标资源站 · {entry.name}</DialogTitle>
+                                            </DialogHeader>
+                                            <div className="max-h-96 space-y-1 overflow-y-auto">
+                                              {targets.map((t) => (
+                                                <button
+                                                  key={t.host}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setHostOverrides((prev) => ({ ...prev, [index]: t.host }));
+                                                    setHostPickerFor(null);
+                                                  }}
+                                                  className={cn(
+                                                    "flex w-full items-center justify-between gap-2 rounded-base px-3 py-2 text-left text-sm hover:bg-muted",
+                                                    display === t.host && "bg-muted font-medium",
+                                                  )}
+                                                >
+                                                  <span className="truncate font-mono">{t.host}</span>
+                                                  <span className="shrink-0 text-xs text-muted-foreground">
+                                                    {t.ok ? `可用 ${t.latencyMs}ms` : "失效"}
+                                                  </span>
+                                                </button>
+                                              ))}
+                                            </div>
+                                          </DialogContent>
+                                        </Dialog>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </TableCell>
                               <TableCell>
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {entry.existing && (
-                                    <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                    <Badge variant="warning">已存在 · 将跳过</Badge>
                                   )}
                                   {entry.spiderType === "java" && !entry.jarBinding && (
                                     <Badge variant="danger">无效：缺少 Jar 包</Badge>

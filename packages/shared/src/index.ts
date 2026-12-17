@@ -440,11 +440,22 @@ export interface ExternalConfigCheckResult {
 export interface BatchSiteCheckItem {
   type: SiteType;
   api: string;
+  /** 已知首选资源站 host（有值时作为首选候选优先探测） */
+  host?: string | null;
+  /** type=3 爬虫引擎分类；省略时服务端按 api 推断 */
+  spiderType?: string | null;
 }
 
 export interface BatchSiteCheckRequest {
   /** 单次最多 100 条，防止一次请求拖垮上游 */
   checks: BatchSiteCheckItem[];
+}
+
+/** 目标资源站候选及其可达性 */
+export interface TargetHostResult {
+  host: string;
+  ok: boolean;
+  latencyMs: number;
 }
 
 /** 逐条回显探测结果（与请求顺序一致；不写 sites / health_checks 表） */
@@ -454,8 +465,8 @@ export interface BatchSiteCheckResultItem {
   ok: boolean;
   latencyMs: number;
   reason: string | null;
-  /** js 爬虫源从规则解析出的资源站地址（供预览回填） */
-  host?: string | null;
+  /** 目标资源站：脚本型爬虫为解析出的全部疑似目标站，其它类型为接口 host */
+  targetHosts: TargetHostResult[];
 }
 
 /** JSON 合法转义字符；其余反斜杠按 JSON5 的 NonEscapeCharacter 处理（见 loosenJson） */

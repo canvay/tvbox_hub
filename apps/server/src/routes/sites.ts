@@ -232,7 +232,7 @@ export function registerSiteRoutes(
     return extractHost(url);
   }
 
-  /** 按 host 查找所属真实站点；未命中返回 null（不自动建站） */
+  /** 按 host 查找所属真实站点；未命中返回 null（导入时的建站由导入流程负责） */
   async function findSiteIdByHost(host: string | null): Promise<number | null> {
     if (!host) return null;
     const [row] = await db
@@ -494,7 +494,7 @@ export function registerSiteRoutes(
     const groupNames = new Set(existingGroupNames.map((r) => r.name));
     const spiderUrls = new Set(existingSpiderUrls.map((r) => r.url));
 
-    // 按解析出的 host 命中真实站点：未命中保持未关联，不自动建站
+    // 按解析出的 host 命中真实站点：未命中保持未关联（预览只读，建站发生在导入执行时）
     const resourceSiteRows = await db
       .select({ id: resourceSites.id, name: resourceSites.name, host: resourceSites.host })
       .from(resourceSites);
@@ -519,9 +519,10 @@ export function registerSiteRoutes(
     });
   });
 
-  // 执行导入：创建选中条目（站点自动检测，type 3 无法探测则保持未知）
-  // 站点/解析器条目可带 overwrite: true —— 地址命中库内时改为覆盖更新
-  // （更新 name/type；地址是匹配键不变；站点标签、备注、检测历史全部保留；爬虫类型随类型变化重推）
+  // 执行导入：创建选中条目（关联站点自动检测一次，type 3 无法探测则保持未知）
+  // 站点接口按地址判重：地址一致直接跳过，不覆盖
+  // 站点接口按目标站 host 关联资源站点，host 不存在则以 host 为身份与展示名新建
+  // 解析器/Jar 包可带 overwrite: true —— 地址命中库内时覆盖更新
   // 直播条目（票 21）：按组名复用已有分组（无则新建），组内建一条频道（urls=[地址]）
   router.post("/import", async (c) => {
     const body = await c.req
@@ -546,23 +547,9 @@ export function registerSiteRoutes(
     const skipped: string[] = [];
 
     /* ---------------- 站点接口 ---------------- */
-    const existingRows = await db
-      .select({
-        id: sites.id,
-        url: sites.url,
-        type: sites.type,
-        spiderType: sites.spiderType,
-      })
-      .from(sites);
-    const existingByUrl = new Map(existingRows.map((r) => [r.url, r]));
-    const existingById = new Map(existingRows.map((r) => [r.id, r]));
+    const existingUrls = await db.select({ url: sites.url }).from(sites);
+    const existingByUrl = new Set(existingUrls.map((r) => r.url));
     const toImport: ParsedSiteEntry[] = [];
-    const toUpdate: Array<{
-      id: number;
-      name: string;
-      type: SiteType;
-      api: string;
-    }> = [];
     const seenBatch = new Set<string>(); // 批内去重：同一 api 只处理一次
     // Java 接口的绑定信息由预览带出；服务端重新推断 spiderType，只复核绑定 url 合法性
     function bindingFromRaw(
@@ -601,14 +588,9 @@ export function registerSiteRoutes(
         skipped.push(`${name}：Java 接口未绑定 Jar 包，已跳过`);
         continue;
       }
-      const existing = existingByUrl.get(api);
-      if (existing !== undefined) {
-        // 已存在：显式标记覆盖才更新，否则维持跳过（导入不冲掉手动整理的成果）
-        if (raw.overwrite === true) {
-          toUpdate.push({ id: existing.id, name, type, api });
-        } else {
-          skipped.push(`${name}：接口地址已存在`);
-        }
+      // 接口以地址为身份：地址一致直接跳过，不覆盖手动整理成果
+      if (existingByUrl.has(api)) {
+        skipped.push(`${name}：接口地址已存在`);
         continue;
       }
       toImport.push({
@@ -692,13 +674,27 @@ export function registerSiteRoutes(
       return created!.id;
     }
     for (const entry of toImport) {
+      // 按目标站 host 关联资源站点：库中无则新建（host 即身份与展示名），同批同 host 只建一次
+      let siteId: number | null = null;
+      if (entry.host) {
+        const key = entry.host.toLowerCase();
+        siteId = siteIdByHost.get(key) ?? null;
+        if (siteId === null) {
+          const [created] = await db
+            .insert(resourceSites)
+            .values({ host: key, name: key })
+            .returning();
+          siteId = created!.id;
+          siteIdByHost.set(key, siteId);
+        }
+      }
       const [row] = await db
         .insert(sites)
         .values({
           name: entry.name,
           type: entry.type,
           url: entry.api,
-          siteId: entry.host ? (siteIdByHost.get(entry.host.toLowerCase()) ?? null) : null,
+          siteId,
           remark: "导入",
           // 导入执行以服务端推断为准，不信任预览 payload
           spiderType: entry.type === 3 ? inferSpiderType(entry.api) : null,
@@ -708,27 +704,6 @@ export function registerSiteRoutes(
         })
         .returning();
       inserted.push(row!);
-    }
-
-    // 覆盖更新：只动 name/type/spiderType，不动备注，也不再自动检测
-    // 爬虫类型仅当类型变化时才重推，否则保留原值（可能是手选覆盖）
-    for (const entry of toUpdate) {
-      const existing = existingById.get(entry.id)!;
-      const spiderType =
-        entry.type === 3
-          ? existing.type === 3 && existing.spiderType
-            ? (existing.spiderType as SpiderType)
-            : inferSpiderType(entry.api)
-          : null;
-      await db
-        .update(sites)
-        .set({
-          name: entry.name,
-          type: entry.type,
-          spiderType,
-          updatedAt: new Date(),
-        })
-        .where(eq(sites.id, entry.id));
     }
 
     /* ---------------- 直播（一组一频道，组名复用） ---------------- */
@@ -848,7 +823,7 @@ export function registerSiteRoutes(
 
     return c.json({
       imported: inserted.length,
-      updated: toUpdate.length,
+      updated: 0,
       livesImported,
       parsesImported,
       parsesUpdated,

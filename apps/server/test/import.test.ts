@@ -439,7 +439,7 @@ describe("导入端点", () => {
     expect(sites.items.find((s) => s.name === "导入目标站")!.healthStatus).toBe("ok");
   });
 
-  it("导入：创建接口；覆盖更新只改名/类型", async () => {
+  it("导入：地址一致直接跳过，不覆盖名称/类型", async () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -448,7 +448,7 @@ describe("导入端点", () => {
     });
     expect(res.status).toBe(200);
     let list = (await (await req("/api/sites")).json()) as { items: Site[] };
-    let site = list.items.find((s) => s.name === "导入接口甲")!;
+    const site = list.items.find((s) => s.name === "导入接口甲")!;
     expect(site).toBeTruthy();
 
     const res2 = await req("/api/sites/import", {
@@ -460,12 +460,14 @@ describe("导入端点", () => {
       }),
     });
     expect(res2.status).toBe(200);
+    const body2 = (await res2.json()) as { imported: number; skipped: string[] };
+    expect(body2.imported).toBe(0);
+    expect(body2.skipped.some((s) => s.includes("接口地址已存在"))).toBe(true);
     list = (await (await req("/api/sites")).json()) as { items: Site[] };
-    site = list.items.find((s) => s.id === site.id)!;
-    expect(site.name).toBe("导入接口甲新名");
+    expect(list.items.find((s) => s.id === site.id)!.name).toBe("导入接口甲");
   });
 
-  it("导入执行以服务端推断为准，不信任预览 payload；覆盖更新保留爬虫类型", async () => {
+  it("导入执行以服务端推断为准，不信任预览 payload；地址一致跳过不改动", async () => {
     const newApi = "./fresh.js";
     const res = await req("/api/sites/import", {
       method: "POST",
@@ -479,20 +481,61 @@ describe("导入端点", () => {
     const created = list.items.find((s) => s.url === newApi)!;
     expect(created.spiderType).toBe("js");
 
-    // 手动覆盖为 python 后，覆盖更新（仅改 name/type）应保留
+    // 手动覆盖为 python 后，地址一致再次导入应跳过、不改动
     await req(`/api/sites/${created.id}`, {
       method: "PUT",
       body: JSON.stringify({ spiderType: "python" }),
     });
-    const overwrite = await req("/api/sites/import", {
+    const again = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({ sites: [{ name: "改名爬虫", type: 3, api: newApi, overwrite: true }] }),
     });
-    expect(overwrite.status).toBe(200);
+    expect(again.status).toBe(200);
     list = (await (await req("/api/sites")).json()) as { items: Site[] };
-    const updated = list.items.find((s) => s.url === newApi)!;
-    expect(updated.name).toBe("改名爬虫");
-    expect(updated.spiderType).toBe("python");
+    const unchanged = list.items.find((s) => s.url === newApi)!;
+    expect(unchanged.name).toBe("新爬虫");
+    expect(unchanged.spiderType).toBe("python");
+  });
+
+  it("导入：按目标站 host 自动建站，host 冲突复用，同批同 host 只建一次且自动检测", async () => {
+    const { req: req3 } = await makeApp(okFetch);
+    // 预置一个已有 host 的真实站点，用于验证 host 冲突时复用而非新建
+    await req3("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "existing.example.com", name: "已有站" }),
+    });
+    const res = await req3("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        sites: [
+          { name: "站甲", type: 1, api: "https://auto1.example.com/api.php", host: "auto1.example.com" },
+          { name: "站乙", type: 1, api: "https://auto1.example.com/detail.php", host: "auto1.example.com" },
+          { name: "站丙", type: 1, api: "https://existing.example.com/api.php", host: "existing.example.com" },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      imported: number;
+      checkResults: Array<{ name: string; ok: boolean | null }>;
+    };
+    expect(body.imported).toBe(3);
+    expect(body.checkResults.every((r) => r.ok === true)).toBe(true);
+
+    const siteList = (await (await req3("/api/resource-sites")).json()) as {
+      items: Array<{ host: string; name: string; healthStatus: string }>;
+    };
+    const auto = siteList.items.filter((s) => s.host === "auto1.example.com");
+    expect(auto).toHaveLength(1); // 同批同 host 只建一次
+    expect(auto[0]!.name).toBe("auto1.example.com"); // name 由 host 生成
+    expect(auto[0]!.healthStatus).toBe("ok"); // 新建站点参与导入后检测
+    expect(siteList.items.filter((s) => s.host === "existing.example.com")).toHaveLength(1);
+    expect(siteList.items.find((s) => s.host === "existing.example.com")!.name).toBe("已有站");
+
+    const interfaces = (await (await req3("/api/sites")).json()) as { items: Site[] };
+    expect(interfaces.items.find((s) => s.name === "站甲")!.siteName).toBe("auto1.example.com");
+    expect(interfaces.items.find((s) => s.name === "站乙")!.siteName).toBe("auto1.example.com");
+    expect(interfaces.items.find((s) => s.name === "站丙")!.siteName).toBe("已有站");
   });
 
   it("导入：库内重复与批内重复都跳过", async () => {

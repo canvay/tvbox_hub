@@ -190,6 +190,72 @@ export function extractHostFromScript(
   return best;
 }
 
+/**
+ * 从脚本内容提取全部疑似目标资源站 host：
+ * 显式的 host 声明（JS: host: 'x' / let host = 'x' / host = ['a','b']；
+ * Python: host = / base_url = 等）按出现顺序优先，其余按 http(s) URL 出现频次降序；
+ * 排除脚本自身与代码托管/CDN；大小写不敏感去重，最多 limit 个。纯函数，不抛异常。
+ */
+export function extractTargetHostsFromScript(
+  text: string,
+  scriptUrl: string,
+  kind: ScriptKind = "js",
+  limit = 10,
+): string[] {
+  const clean = kind === "python" ? stripPythonComments(text) : stripJsComments(text);
+  const scriptHost = extractHost(scriptUrl);
+  const result: string[] = [];
+  const seen = new Set<string>();
+
+  /** 归一化显式声明值并加入结果（与 extractHostFromScript 的接受规则一致） */
+  function addDeclared(raw: string): void {
+    const value = raw.trim();
+    const host = /^https?:\/\//i.test(value)
+      ? extractHost(value)
+      : /^[a-z0-9.-]+(:\d{1,5})?$/i.test(value)
+        ? value
+        : null;
+    if (!host || host === scriptHost || IGNORED_HOSTS.has(host.toLowerCase())) return;
+    const key = host.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(host);
+  }
+
+  // 1) 显式声明：先标量，再数组（host = ['a','b']）
+  const scalarPattern =
+    kind === "python"
+      ? /\b(?:host|HOST|base_url|BASE_URL|site_url|SITE_URL|api_url|API_URL)\s*=\s*['"]([^'"\s]+)['"]/g
+      : /\b(?:var\s+|let\s+|const\s+)?host\s*[:=]\s*['"]([^'"\s$,]+)['"]/g;
+  for (const m of clean.matchAll(scalarPattern)) addDeclared(m[1]!);
+  if (kind === "js") {
+    const arrayPattern = /\b(?:var\s+|let\s+|const\s+)?host\s*[:=]\s*\[([^\]]{0,500})\]/gi;
+    for (const m of clean.matchAll(arrayPattern)) {
+      for (const q of m[1]!.matchAll(/['"]([^'"\s,]+)['"]/g)) addDeclared(q[1]!);
+    }
+  }
+
+  // 2) 其余按 URL 出现频次降序
+  const counts = new Map<string, { host: string; count: number }>();
+  for (const match of clean.match(/https?:\/\/[^\s'"`<>),;]+/gi) ?? []) {
+    const host = extractHost(match);
+    if (!host || host === scriptHost || IGNORED_HOSTS.has(host.toLowerCase())) continue;
+    const key = host.toLowerCase();
+    const prev = counts.get(key);
+    if (prev) prev.count++;
+    else counts.set(key, { host, count: 1 });
+  }
+  for (const { host } of [...counts.values()].sort((a, b) => b.count - a.count)) {
+    if (result.length >= limit) break;
+    const key = host.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(host);
+  }
+
+  return result.slice(0, limit);
+}
+
 /** 从规则源码解析标题、风格与 drpy 结构标记 */
 export function parseRuleMeta(text: string, scriptUrl = "", kind: ScriptKind = "js"): RuleMeta {
   const clean = kind === "python" ? stripPythonComments(text) : stripJsComments(text);

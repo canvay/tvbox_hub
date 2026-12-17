@@ -1,5 +1,10 @@
-import { extractHost, inferSpiderType, type SiteType } from "@tvbox-hub/shared";
-import { loadRuleText } from "../spider-host.js";
+import {
+  extractHost,
+  inferSpiderType,
+  type SiteType,
+  type TargetHostResult,
+} from "@tvbox-hub/shared";
+import { extractTargetHostsFromScript, loadRuleText } from "../spider-host.js";
 
 export interface HealthCheckResult {
   ok: boolean;
@@ -13,6 +18,8 @@ export interface HealthCheckResult {
   siteName?: string | null;
   /** 检测时从上游页面抓取到的站点图标绝对地址（供调用方落库） */
   iconUrl?: string | null;
+  /** 目标资源站候选及其可达性（仅接口级探测返回；真实站点检测为空） */
+  targetHosts?: TargetHostResult[];
 }
 
 /** 从上游页面文本提取站点名称：优先 HTML <title>，其次 JSON 的 name/sitename/title 字段 */
@@ -157,6 +164,12 @@ export async function checkHostConnectivity(
   }
 }
 
+/**
+ * 接口级探测：按接入类型判断接口有效性，并给出目标资源站候选。
+ * type 0/1/4 校验响应格式，targetHosts 取接口 host；
+ * type 3 抓脚本解析出全部疑似目标站并逐项探测，任一可达即有效；
+ * java/http/unknown 无法直接探测。
+ */
 export async function performCheck(
   type: SiteType,
   url: string,
@@ -174,58 +187,89 @@ export async function performCheck(
         latencyMs: 0,
         reason: "爬虫源接口无法直接探测，暂不支持该类型检测",
         host: null,
+        targetHosts: [],
       };
     }
 
-    let host = normalizeHost(ctx.host);
-    if (!host) {
-      try {
-        const { meta } = await loadRuleText(url, fetchFn, spiderType);
-        host = normalizeHost(meta.host);
-      } catch (err) {
-        return {
-          ok: false,
-          latencyMs: elapsed(),
-          reason: `规则脚本抓取失败：${String((err as Error).message ?? err).slice(0, 80)}`,
-          host: null,
-        };
-      }
+    // 抓脚本解析全部疑似目标站（loadRuleText 带缓存，重复检测不会重复下载）
+    let candidates: string[];
+    try {
+      const { text } = await loadRuleText(url, fetchFn, spiderType);
+      candidates = extractTargetHostsFromScript(text, url, spiderType);
+    } catch (err) {
+      return {
+        ok: false,
+        latencyMs: elapsed(),
+        reason: `规则脚本抓取失败：${String((err as Error).message ?? err).slice(0, 80)}`,
+        host: null,
+        targetHosts: [],
+      };
     }
-    if (!host) {
+
+    // 已知首选 host 提到最前，仍保留脚本解析出的全部候选
+    const preferred = normalizeHost(ctx.host);
+    if (preferred) {
+      const key = preferred.toLowerCase();
+      candidates = [preferred, ...candidates.filter((h) => h.toLowerCase() !== key)];
+    }
+    if (candidates.length === 0) {
       return {
         ok: false,
         latencyMs: elapsed(),
         reason: "未能从规则脚本解析出资源站地址",
         host: null,
+        targetHosts: [],
       };
     }
 
-    try {
-      // 资源站 host 能建立请求（fetch 未抛错）即视为可达；不要求 2xx，也不校验响应内容。
-      // 超时 / 网络错误仍由下方 catch 判定为失败并给出原因。
-      await fetchFn(hostUrl(host), {
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { "User-Agent": MOBILE_UA },
-        redirect: "follow",
-      });
-      return {
-        ok: true,
-        latencyMs: elapsed(),
-        host,
-      };
-    } catch (err) {
-      const name = (err as { name?: string }).name;
-      return {
-        ok: false,
-        latencyMs: elapsed(),
-        reason:
-          name === "TimeoutError" || name === "AbortError"
-            ? `资源站超时(${TIMEOUT_MS / 1000}s)`
-            : String((err as Error).message ?? err).slice(0, 100),
-        host,
-      };
-    }
+    // 逐项探测：fetch 未抛错即可达，不要求 2xx、不校验响应内容
+    const probed: Array<TargetHostResult & { reason?: string }> = await Promise.all(
+      candidates.map(async (host) => {
+        const t0 = Date.now();
+        try {
+          await fetchFn(hostUrl(host), {
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+            headers: { "User-Agent": MOBILE_UA },
+            redirect: "follow",
+          });
+          return { host, ok: true, latencyMs: Date.now() - t0 };
+        } catch (err) {
+          const name = (err as { name?: string }).name;
+          return {
+            host,
+            ok: false,
+            latencyMs: Date.now() - t0,
+            reason:
+              name === "TimeoutError" || name === "AbortError"
+                ? `资源站超时(${TIMEOUT_MS / 1000}s)`
+                : String((err as Error).message ?? err).slice(0, 100),
+          };
+        }
+      }),
+    );
+
+    const targetHosts: TargetHostResult[] = probed.map(({ host, ok, latencyMs }) => ({
+      host,
+      ok,
+      latencyMs,
+    }));
+    const firstOk = probed.find((t) => t.ok);
+    return {
+      ok: Boolean(firstOk),
+      latencyMs: elapsed(),
+      reason: firstOk ? undefined : (probed.find((t) => !t.ok)?.reason ?? "目标资源站均不可达"),
+      host: firstOk?.host ?? candidates[0] ?? null,
+      targetHosts,
+    };
   }
+
+  const targetHost = extractHost(url);
+  const withTargets = (result: HealthCheckResult): HealthCheckResult => ({
+    ...result,
+    targetHosts: targetHost
+      ? [{ host: targetHost, ok: result.ok, latencyMs: result.latencyMs }]
+      : [],
+  });
 
   const target = type === 0 || type === 1 ? withAcList(url) : url;
   try {
@@ -236,15 +280,17 @@ export async function performCheck(
     const latencyMs = elapsed();
 
     if (!res.ok) {
-      return { ok: false, latencyMs, reason: `HTTP ${res.status}` };
+      return withTargets({ ok: false, latencyMs, reason: `HTTP ${res.status}` });
     }
 
     if (type === 0) {
       const text = await res.text();
       const looksLikeXml = /^\s*(<\?xml|<rss|<video)/i.test(text);
-      return looksLikeXml
-        ? { ok: true, latencyMs }
-        : { ok: false, latencyMs, reason: "响应不是 XML 采集格式" };
+      return withTargets(
+        looksLikeXml
+          ? { ok: true, latencyMs }
+          : { ok: false, latencyMs, reason: "响应不是 XML 采集格式" },
+      );
     }
 
     // type 1 与 4 都按 JSON 校验，type 1 额外要求 maccms 结构
@@ -253,26 +299,28 @@ export async function performCheck(
     try {
       json = JSON.parse(text);
     } catch {
-      return { ok: false, latencyMs, reason: "响应不是合法 JSON" };
+      return withTargets({ ok: false, latencyMs, reason: "响应不是合法 JSON" });
     }
     if (type === 1) {
       const j = json as { code?: unknown; list?: unknown; class?: unknown };
       const looksLikeMaccms = j.code === 1 || Array.isArray(j.list) || Array.isArray(j.class);
-      return looksLikeMaccms
-        ? { ok: true, latencyMs }
-        : { ok: false, latencyMs, reason: "JSON 结构不符合 maccms" };
+      return withTargets(
+        looksLikeMaccms
+          ? { ok: true, latencyMs }
+          : { ok: false, latencyMs, reason: "JSON 结构不符合 maccms" },
+      );
     }
-    return { ok: true, latencyMs };
+    return withTargets({ ok: true, latencyMs });
   } catch (err) {
     const latencyMs = elapsed();
     const name = (err as { name?: string }).name;
-    return {
+    return withTargets({
       ok: false,
       latencyMs,
       reason:
         name === "TimeoutError" || name === "AbortError"
           ? `超时(${TIMEOUT_MS / 1000}s)`
           : String((err as Error).message ?? err).slice(0, 100),
-    };
+    });
   }
 }

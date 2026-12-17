@@ -59,6 +59,8 @@ describe("performCheck 探测逻辑", () => {
     expect(r.ok).toBe(true);
     expect(r.latencyMs).toBeGreaterThanOrEqual(0);
     expect(requested).toContain("ac=list");
+    expect(r.targetHosts?.map((t) => t.host)).toEqual(["a.com"]);
+    expect(r.targetHosts?.[0]!.ok).toBe(true);
   });
 
   it("type 1：已有 ac 参数的 URL 不重复追加", async () => {
@@ -104,7 +106,9 @@ describe("performCheck 探测逻辑", () => {
   it("type 0：XML 格式 → ok；JSON 响应判失效", async () => {
     const xml: typeof fetch = async () =>
       new Response('<?xml version="1.0"?><rss><video></video></rss>', { status: 200 });
-    expect((await performCheck(0, "https://a.com/api.php/provide/vod/at/xml", xml)).ok).toBe(true);
+    const ok = await performCheck(0, "https://a.com/api.php/provide/vod/at/xml", xml);
+    expect(ok.ok).toBe(true);
+    expect(ok.targetHosts?.map((t) => t.host)).toEqual(["a.com"]);
     expect(
       (await performCheck(0, "https://a.com/api.php/provide/vod/at/xml", okFetch)).ok,
     ).toBe(false);
@@ -114,6 +118,7 @@ describe("performCheck 探测逻辑", () => {
     const r = await performCheck(3, "csp_XXX", okFetch);
     expect(r.ok).toBe(false);
     expect(r.reason).toContain("无法直接探测");
+    expect(r.targetHosts).toEqual([]);
   });
 
   it("type 3 js 爬虫：抓脚本解析 host → 探测资源站（可达即正常，不要求 2xx/内容）", async () => {
@@ -131,6 +136,35 @@ describe("performCheck 探测逻辑", () => {
     expect(r.ok).toBe(true);
     expect(r.reason).toBeUndefined();
     expect(r.host).toBe("res.example.com");
+    expect(r.targetHosts?.map((t) => t.host)).toEqual(["res.example.com"]);
+    expect(r.targetHosts?.[0]!.ok).toBe(true);
+  });
+
+  it("type 3 脚本解析出多个疑似目标站时全部回传并逐项探测", async () => {
+    const code = [
+      "var host='https://declared.example.com';",
+      "var api1='https://frequent.example.com/a';",
+      "var api2='https://frequent.example.com/b';",
+      "var api3='https://other.example.com/c';",
+      "// https://comment.example.com/not-a-target",
+    ].join("\n");
+    const stub: typeof fetch = async (input) => {
+      const u = typeof input === "string" ? input : (input as Request).url;
+      if (u.includes("multi-script.example.com")) return new Response(code, { status: 200 });
+      if (u.includes("declared.example.com")) return new Response("", { status: 500 });
+      return new Response("", { status: 200 });
+    };
+    const r = await performCheck(3, "https://multi-script.example.com/spider.js", stub, {
+      spiderType: "js",
+    });
+    expect(r.ok).toBe(true);
+    expect(r.targetHosts?.map((t) => t.host)).toEqual([
+      "declared.example.com",
+      "frequent.example.com",
+      "other.example.com",
+    ]);
+    // 声明 host 可达性单独记录：这里 500 仍视为可达（fetch 未抛错）
+    expect(r.targetHosts?.[0]!.ok).toBe(true);
   });
 
   it("type 3 python 爬虫：抓 py 脚本解析 host → 探测资源站", async () => {
@@ -148,18 +182,20 @@ describe("performCheck 探测逻辑", () => {
     expect(r.host).toBe("pyres.example.com");
   });
 
-  it("type 3 js 爬虫：已落库 host 时直接探测，不再抓脚本", async () => {
+  it("type 3 js 爬虫：已落库 host 作为首选候选优先探测", async () => {
+    const code = "var host='https://other.example.com';";
     const stub: typeof fetch = async (input) => {
       const u = typeof input === "string" ? input : (input as Request).url;
-      expect(u).not.toContain("script.example.com");
+      if (u.includes("script-pref.example.com")) return new Response(code, { status: 200 });
       return new Response("ok", { status: 200 });
     };
-    const r = await performCheck(3, "https://script.example.com/spider.js", stub, {
+    const r = await performCheck(3, "https://script-pref.example.com/spider.js", stub, {
       spiderType: "js",
       host: "res.example.com",
     });
     expect(r.ok).toBe(true);
     expect(r.host).toBe("res.example.com");
+    expect(r.targetHosts?.map((t) => t.host)).toEqual(["res.example.com", "other.example.com"]);
   });
 
   it("type 3：资源站 host 可达但响应为空/非 JSON/非 2xx 仍判检测正常", async () => {
@@ -208,6 +244,7 @@ describe("performCheck 探测逻辑", () => {
   it("type 4：2xx JSON → ok", async () => {
     const r = await performCheck(4, "https://a.com/api/ping", okFetch);
     expect(r.ok).toBe(true);
+    expect(r.targetHosts?.map((t) => t.host)).toEqual(["a.com"]);
   });
 });
 

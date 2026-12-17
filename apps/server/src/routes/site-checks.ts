@@ -71,7 +71,7 @@ export function registerSiteCheckRoutes(
           ok: result.ok,
           latencyMs: result.latencyMs,
           reason: result.reason ?? null,
-          host: result.host ?? null,
+          targetHosts: result.targetHosts ?? [],
         };
       }),
     );

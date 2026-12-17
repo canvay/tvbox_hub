@@ -4,9 +4,9 @@ import { E2E_ADMIN } from "../playwright.config";
 /**
  * 配置管理旅程（票 20）：
  * 接口页无导入入口 → 建站点接口并写备注 → 外部源新增/检测 → 解析导入
- * （含重复接口覆盖更新、批量检测）→ 断言覆盖更新保备注 → 从地址解析 + 保存外部源
+ * （含地址一致跳过、批量检测）→ 断言跳过不改备注 → 从地址解析 + 保存外部源
  */
-test("配置管理旅程：外部源检测、解析导入、覆盖更新保备注", async ({ page }) => {
+test("配置管理旅程：外部源检测、解析导入、地址重复跳过", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -169,11 +169,13 @@ test("配置管理旅程：外部源检测、解析导入、覆盖更新保备�
   await expect(checkParse).toBeChecked();
   await expect(checkSpider).toBeChecked();
 
-  // 站点级批量检测：两条都是 stub maccms 上游 → 可用
+  // 站点级批量检测：两条都是 stub maccms 上游 → 可用；单候选时 Host 列只显示一个 host、无更多图标
   await siteSection.getByRole("button", { name: "站点检测" }).click();
   await expect(page.getByText(/可用 \d+ms/).first()).toBeVisible();
+  await expect(siteSection.getByRole("combobox")).toHaveCount(0);
+  await expect(siteSection.getByText("localhost:3198").first()).toBeVisible();
 
-  // 甲（已存在）= 覆盖更新，连同乙 + 直播 + 解析器 + spider 一起导入；成功后留在解析页并刷新结果
+  // 甲（地址已存在）= 跳过，连同乙 + 直播 + 解析器 + spider 一起导入；成功后留在解析页并刷新结果
   await page.getByRole("button", { name: /导入所选/ }).click();
   await expect(page.getByText("从配置导入")).toBeVisible();
   await expect(page.getByRole("button", { name: "批量导入" })).toBeVisible();
@@ -187,11 +189,12 @@ test("配置管理旅程：外部源检测、解析导入、覆盖更新保备�
   await page.getByRole("link", { name: "Spider Jar" }).click();
   await expect(page.getByText("e2e导入爬虫.jar").first()).toBeVisible();
 
-  /* 断言覆盖更新：甲改名进方案但没有冲掉备注；乙是新导入 */
+  /* 断言地址一致跳过：甲保持旧名与备注；乙是新导入 */
   await page.getByRole("link", { name: "站点接口", exact: true }).click();
-  const rowA = page.getByRole("row", { name: /e2e导入站甲/ });
-  await expect(rowA).toBeVisible();
-  await expect(rowA.getByText("手动备注")).toBeVisible();
+  const rowOldA = page.getByRole("row", { name: /旧名甲/ });
+  await expect(rowOldA).toBeVisible();
+  await expect(rowOldA.getByText("手动备注")).toBeVisible();
+  await expect(page.getByRole("row", { name: /e2e导入站甲/ })).toHaveCount(0);
   const rowB = page.getByRole("row", { name: /e2e导入站乙/ });
   await expect(rowB).toBeVisible();
 

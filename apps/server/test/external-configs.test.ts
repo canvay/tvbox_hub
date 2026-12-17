@@ -374,14 +374,23 @@ describe("站点级批量检测（不落库）", () => {
       }),
     });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { results: Array<{ api: string; ok: boolean; reason: string | null }> };
+    const body = (await res.json()) as {
+      results: Array<{
+        api: string;
+        ok: boolean;
+        reason: string | null;
+        targetHosts: Array<{ host: string; ok: boolean; latencyMs: number }>;
+      }>;
+    };
     expect(body.results.map((r) => r.api)).toEqual([
       "https://alive.example.com/api.php/provide/vod",
       "https://dead.example.com/api.php/provide/vod",
     ]);
     expect(body.results[0]!.ok).toBe(true);
+    expect(body.results[0]!.targetHosts.map((t) => t.host)).toEqual(["alive.example.com"]);
     expect(body.results[1]!.ok).toBe(false);
     expect(body.results[1]!.reason).toContain("no route to host");
+    expect(body.results[1]!.targetHosts[0]!.ok).toBe(false);
 
     // 纯探测：不产生任何库内数据
     const siteCount = appDb.sqlite.prepare("SELECT COUNT(*) AS n FROM sites").get() as { n: number };
@@ -419,8 +428,8 @@ describe("站点级批量检测（不落库）", () => {
   });
 });
 
-describe("导入 upsert（已存在覆盖更新）", () => {
-  it("overwrite 勾选时更新 name/type，备注与站点检测历史保留；未勾选维持跳过", async () => {
+describe("导入地址判重（地址一致跳过）", () => {
+  it("地址一致直接跳过，备注/站点关联/检测历史不受影响；overwrite 也不覆盖", async () => {
     const { req, appDb } = await makeApp(okFetch);
 
     // 预置：一个带备注、所属站点有检测记录的接口
@@ -466,8 +475,8 @@ describe("导入 upsert（已存在覆盖更新）", () => {
     expect(skipBody.updated).toBe(0);
     expect(skipBody.skipped.some((s) => s.includes("已存在"))).toBe(true);
 
-    // 2) 带 overwrite：更新 name/type，备注与检测历史保留
-    const upRes = await req("/api/sites/import", {
+    // 2) 带 overwrite 也跳过；只有新地址落库，旧条目一切不变
+    const againRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
         sites: [
@@ -476,20 +485,24 @@ describe("导入 upsert（已存在覆盖更新）", () => {
         ],
       }),
     });
-    expect(upRes.status).toBe(200);
-    const upBody = (await upRes.json()) as { imported: number; updated: number; skipped: string[] };
-    expect(upBody.imported).toBe(1);
-    expect(upBody.updated).toBe(1);
-    expect(upBody.skipped).toHaveLength(0);
+    expect(againRes.status).toBe(200);
+    const againBody = (await againRes.json()) as {
+      imported: number;
+      updated: number;
+      skipped: string[];
+    };
+    expect(againBody.imported).toBe(1);
+    expect(againBody.updated).toBe(0);
+    expect(againBody.skipped.some((s) => s.includes("接口地址已存在"))).toBe(true);
 
     const list = (await (await req("/api/sites")).json()) as { items: Site[] };
     expect(list.items).toHaveLength(2);
-    const updated = list.items.find((s) => s.url === "https://good.example.com/api.php/provide/vod")!;
-    expect(updated.name).toBe("新名");
-    expect(updated.type).toBe(1);
-    expect(updated.remark).toBe("手动备注");
+    const unchanged = list.items.find((s) => s.url === "https://good.example.com/api.php/provide/vod")!;
+    expect(unchanged.name).toBe("旧名");
+    expect(unchanged.type).toBe(4);
+    expect(unchanged.remark).toBe("手动备注");
     // 所属站点保留；健康状态归站点所有
-    expect(updated.siteName).toBe("归组站点");
+    expect(unchanged.siteName).toBe("归组站点");
     const siteList = (await (await req("/api/resource-sites")).json()) as {
       items: Array<{ id: number; healthStatus: string }>;
     };
@@ -499,7 +512,7 @@ describe("导入 upsert（已存在覆盖更新）", () => {
       .get(resourceSite.id) as { n: number };
     expect(history.n).toBe(1);
 
-    // 3) 批内重复且已存在：只处理一次
+    // 3) 批内重复且已存在：跳过旧地址，重复项只处理一次
     const dupeRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -509,8 +522,14 @@ describe("导入 upsert（已存在覆盖更新）", () => {
         ],
       }),
     });
-    const dupeBody = (await dupeRes.json()) as { updated: number; skipped: string[] };
-    expect(dupeBody.updated).toBe(1);
+    const dupeBody = (await dupeRes.json()) as {
+      imported: number;
+      updated: number;
+      skipped: string[];
+    };
+    expect(dupeBody.imported).toBe(0);
+    expect(dupeBody.updated).toBe(0);
+    expect(dupeBody.skipped.some((s) => s.includes("接口地址已存在"))).toBe(true);
     expect(dupeBody.skipped.some((s) => s.includes("批内重复"))).toBe(true);
   });
 });

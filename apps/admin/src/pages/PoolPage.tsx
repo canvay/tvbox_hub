@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   FlagPoolItem,
   JarBoundInterface,
@@ -143,7 +143,7 @@ function PoolRow({
   );
 }
 
-/** Jar 包表格行：标题 / 地址 / md5 / 接口数量 / 操作 */
+/** Jar 包表格行：标题 / 地址 / md5 / 接口（可点击查看列表）/ 操作 */
 function JarRow({
   item,
   onViewInterfaces,
@@ -162,18 +162,19 @@ function JarRow({
         <ExternalLink href={item.url} />
       </TableCell>
       <TableCell className="font-mono text-xs">{item.md5 || "—"}</TableCell>
-      <TableCell className="text-right tabular-nums">{item.interfaceCount}</TableCell>
-      <TableCell className="text-right">
-        <div className="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`查看 ${item.name} 包含的接口`}
-            title="查看包含的接口"
-            onClick={onViewInterfaces}
-          >
-            <Eye />
-          </Button>
+      <TableCell className="tabular-nums">
+        <button
+          type="button"
+          className="cursor-pointer underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          aria-label={`查看 ${item.name} 包含的接口`}
+          title="查看包含的接口"
+          onClick={onViewInterfaces}
+        >
+          {item.interfaceCount}
+        </button>
+      </TableCell>
+      <TableCell>
+        <div className="flex gap-1">
           <Button
             variant="ghost"
             size="icon"
@@ -355,8 +356,8 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
                     <TableHead>标题</TableHead>
                     <TableHead>地址</TableHead>
                     <TableHead>md5</TableHead>
-                    <TableHead className="text-right">接口数量</TableHead>
-                    <TableHead className="w-24 text-right">操作</TableHead>
+                    <TableHead>接口</TableHead>
+                    <TableHead className="w-24">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
