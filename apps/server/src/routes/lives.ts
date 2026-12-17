@@ -175,6 +175,23 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
     });
   });
 
+  // 新建频道（不归属任何组，进入频道库）；频道名全局唯一
+  router.post("/channels", async (c) => {
+    const body = await c.req.json<{ name?: string; urls?: unknown }>().catch(() => null);
+    const name = body?.name?.trim();
+    const urls = normalizeLiveLines(body?.urls);
+    if (!name) return c.json({ error: "频道名称不能为空" }, 400);
+    if (name.length > 50) return c.json({ error: "频道名称不能超过 50 字" }, 400);
+    if (urls.length === 0) return c.json({ error: "至少需要一个 http(s) 播放地址" }, 400);
+    const [dupe] = await db.select().from(liveChannels).where(eq(liveChannels.name, name));
+    if (dupe) return c.json({ error: `频道名称「${name}」已存在` }, 409);
+    const [row] = await db
+      .insert(liveChannels)
+      .values({ name, urls: JSON.stringify(urls) })
+      .returning();
+    return c.json(channelToDto(row!), 201);
+  });
+
   // 新建分组
   router.post("/", async (c) => {
     const body = await c.req.json<{ name?: string; password?: string }>().catch(() => null);

@@ -16,7 +16,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -26,13 +25,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Spinner } from "@/components/ui/spinner";
 import { LiveLineEditor, isLinesValid } from "@/components/live-line-editor";
@@ -40,21 +32,19 @@ import { LiveLineEditor, isLinesValid } from "@/components/live-line-editor";
 type ChannelRow = LiveChannel & { groupIds: number[] };
 
 /**
- * 直播频道：全库频道平铺列表，可按频道分组筛选；频道可归属多个频道组。
- * 频道与播放线路的维护在此完成；分组维护与 TXT 导入导出在「频道分组」页。
+ * 直播频道：全库频道平铺列表，按名称搜索；频道可归属多个频道组。
+ * 频道与播放线路在此维护，新建默认未分组；分组归属在频道组详情页维护，TXT 导入导出在「直播分组」页。
  */
 export default function LiveChannels() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
+  const [rows, setRows] = useState<ChannelRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [filterGroupId, setFilterGroupId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
 
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [editingChannel, setEditingChannel] = useState<ChannelRow | null>(null);
   const [channelName, setChannelName] = useState("");
   const [channelLines, setChannelLines] = useState<LiveLine[]>([]);
-  const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
-  const [groupQuery, setGroupQuery] = useState("");
   const [channelError, setChannelError] = useState<string | null>(null);
 
   const [deleteChannel, setDeleteChannel] = useState<ChannelRow | null>(null);
@@ -62,13 +52,15 @@ export default function LiveChannels() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/lives");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { items: LiveGroup[] };
-      setGroups(body.items);
-      setFilterGroupId((prev) =>
-        prev !== null && body.items.some((g) => g.id === prev) ? prev : null,
-      );
+      const [groupsRes, channelsRes] = await Promise.all([
+        fetch("/api/lives"),
+        fetch("/api/lives/channels"),
+      ]);
+      if (!groupsRes.ok) throw new Error(`HTTP ${groupsRes.status}`);
+      if (!channelsRes.ok) throw new Error(`HTTP ${channelsRes.status}`);
+      setGroups(((await groupsRes.json()) as { items: LiveGroup[] }).items);
+      // 频道库返回全库频道（含未归属任何组的频道），每条已带 groupIds
+      setRows(((await channelsRes.json()) as { items: ChannelRow[] }).items);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "加载直播频道失败");
     } finally {
@@ -80,32 +72,15 @@ export default function LiveChannels() {
     void load();
   }, [load]);
 
-  // 同一频道会出现在多个组的 channels 里，按 id 去重并汇总 groupIds
-  const rows = useMemo<ChannelRow[]>(() => {
-    const map = new Map<number, ChannelRow>();
-    for (const g of groups) {
-      for (const ch of g.channels) {
-        const existing = map.get(ch.id);
-        if (existing) existing.groupIds.push(g.id);
-        else map.set(ch.id, { ...ch, groupIds: [g.id] });
-      }
-    }
-    return [...map.values()];
-  }, [groups]);
-
   const groupNameById = useMemo(() => new Map(groups.map((g) => [g.id, g.name])), [groups]);
-  const visibleRows = rows.filter(
-    (ch) =>
-      (filterGroupId === null || ch.groupIds.includes(filterGroupId)) &&
-      ch.name.toLowerCase().includes(search.trim().toLowerCase()),
+  const visibleRows = rows.filter((ch) =>
+    ch.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   function openChannelModal(channel: ChannelRow | null) {
     setEditingChannel(channel);
     setChannelName(channel?.name ?? "");
     setChannelLines(channel?.urls.length ? channel.urls : [{ url: "" }]);
-    setSelectedGroupIds(channel ? [...channel.groupIds] : (groups[0] ? [groups[0].id] : []));
-    setGroupQuery("");
     setChannelError(null);
     setChannelModalOpen(true);
   }
@@ -116,32 +91,17 @@ export default function LiveChannels() {
     if (!isLinesValid(channelLines)) {
       return setChannelError("每条线路都需填写以 http(s):// 开头的地址，且至少一条");
     }
-    if (selectedGroupIds.length === 0) {
-      return setChannelError("请至少选择一个所属频道分组");
-    }
 
-    // 先保存基本信息（新建时挂到第一个组），再整体替换归属
-    const baseUrl = editingChannel
-      ? `/api/lives/channels/${editingChannel.id}`
-      : `/api/lives/${selectedGroupIds[0]}/channels`;
-    const res = await fetch(baseUrl, {
-      method: editingChannel ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: channelName.trim(), urls: channelLines }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; id?: number };
+    const res = await fetch(
+      editingChannel ? `/api/lives/channels/${editingChannel.id}` : "/api/lives/channels",
+      {
+        method: editingChannel ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: channelName.trim(), urls: channelLines }),
+      },
+    );
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) return setChannelError(body.error ?? "保存失败");
-
-    const channelId = editingChannel ? editingChannel.id : body.id!;
-    const grpRes = await fetch(`/api/lives/channels/${channelId}/groups`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupIds: selectedGroupIds }),
-    });
-    if (!grpRes.ok) {
-      const gbody = (await grpRes.json().catch(() => ({}))) as { error?: string };
-      return setChannelError(gbody.error ?? "保存分组归属失败");
-    }
 
     toast.success(editingChannel ? "频道已更新" : "频道已添加");
     setChannelModalOpen(false);
@@ -157,10 +117,6 @@ export default function LiveChannels() {
     await load();
   }
 
-  const filteredGroupOptions = groups.filter((g) =>
-    g.name.toLowerCase().includes(groupQuery.trim().toLowerCase()),
-  );
-
   if (loading) return <Spinner />;
 
   return (
@@ -168,7 +124,7 @@ export default function LiveChannels() {
       <CardHeader>
         <CardTitle>直播频道</CardTitle>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => openChannelModal(null)} disabled={groups.length === 0}>
+          <Button onClick={() => openChannelModal(null)}>
             <Plus />
             添加频道
           </Button>
@@ -178,10 +134,10 @@ export default function LiveChannels() {
         <Alert variant="info" className="mb-4">
           <Info />
           <AlertDescription>
-            一个频道可归属多个频道组；加入订阅的组会输出到直播地址。未归属任何组的频道仅在列表中保留。
+            一个频道可归属多个频道组；分组归属请在频道组详情页维护。加入订阅的组会输出到直播地址。
           </AlertDescription>
         </Alert>
-        {groups.length > 0 && (
+        {rows.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <Input
               placeholder="按频道名称搜索"
@@ -189,26 +145,12 @@ export default function LiveChannels() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <Select
-              value={filterGroupId === null ? "all" : String(filterGroupId)}
-              onValueChange={(value) => setFilterGroupId(value === "all" ? null : Number(value))}
-            >
-              <SelectTrigger className="w-40" aria-label="分组筛选">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部分组</SelectItem>
-                {groups.map((g) => (
-                  <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             <span className="text-xs text-muted-foreground">共 {visibleRows.length} 个频道</span>
           </div>
         )}
-        {groups.length === 0 ? (
+        {rows.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有频道分组，请先在「频道分组」页创建。
+            还没有频道，点击右上角「添加频道」创建。
           </p>
         ) : visibleRows.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">未找到匹配的频道</p>
@@ -232,7 +174,14 @@ export default function LiveChannels() {
                     ) : (
                       <div className="flex flex-wrap gap-1">
                         {ch.groupIds.map((gid) => (
-                          <Badge key={gid}>{groupNameById.get(gid) ?? gid}</Badge>
+                          <button
+                            key={gid}
+                            type="button"
+                            aria-label={`查看频道组 ${groupNameById.get(gid) ?? gid}`}
+                            onClick={() => { window.location.hash = `#/liveGroups/${gid}`; }}
+                          >
+                            <Badge className="cursor-pointer">{groupNameById.get(gid) ?? gid}</Badge>
+                          </button>
                         ))}
                       </div>
                     )}
@@ -271,37 +220,6 @@ export default function LiveChannels() {
                 value={channelName}
                 onChange={(e) => setChannelName(e.target.value)}
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>所属频道分组（可多选）</Label>
-              <Input
-                aria-label="搜索频道分组"
-                placeholder="搜索分组…"
-                value={groupQuery}
-                onChange={(e) => setGroupQuery(e.target.value)}
-              />
-              <ul className="flex max-h-40 flex-col gap-0.5 overflow-auto rounded-base border border-border p-1.5">
-                {filteredGroupOptions.length === 0 ? (
-                  <li className="py-3 text-center text-xs text-muted-foreground">没有匹配的分组</li>
-                ) : (
-                  filteredGroupOptions.map((g) => (
-                    <li key={g.id} className="flex items-center gap-2.5 rounded-base px-2 py-1 hover:bg-muted">
-                      <Checkbox
-                        id={`ch-group-${g.id}`}
-                        checked={selectedGroupIds.includes(g.id)}
-                        onCheckedChange={(checked) =>
-                          setSelectedGroupIds((prev) =>
-                            checked ? [...prev, g.id] : prev.filter((id) => id !== g.id),
-                          )
-                        }
-                        aria-label={`选择分组 ${g.name}`}
-                      />
-                      <Label htmlFor={`ch-group-${g.id}`} className="cursor-pointer text-sm">{g.name}</Label>
-                    </li>
-                  ))
-                )}
-              </ul>
-              <p className="text-xs text-muted-foreground">已选 {selectedGroupIds.length} 个分组；频道名全局唯一。</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>播放线路（拖拽排序，可增删）</Label>

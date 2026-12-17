@@ -35,6 +35,65 @@ async function addChannel(req: (p: string, i?: RequestInit) => Promise<Response>
   })).json()) as { id: number };
 }
 
+describe("未分组建频道", () => {
+  it("新端点创建未分组频道：进入频道库、不出现在任何频道组、可再被加入组", async () => {
+    const { req } = await makeApp();
+    const g1 = await addGroup(req, "G1");
+
+    const created = await req("/api/lives/channels", {
+      method: "POST",
+      body: JSON.stringify({ name: "未分组频道", urls: [{ url: "http://a.example.com/u.m3u8" }] }),
+    });
+    expect(created.status).toBe(201);
+    const ch = (await created.json()) as { id: number; name: string; urls: unknown[] };
+    expect(ch.name).toBe("未分组频道");
+    expect(ch.urls).toHaveLength(1);
+
+    // 频道库中可见且 groupIds 为空
+    const lib = (await (await req("/api/lives/channels")).json()) as {
+      items: Array<{ id: number; groupIds: number[] }>;
+    };
+    expect(lib.items.find((c) => c.id === ch.id)!.groupIds).toEqual([]);
+    // 频道组列表里没有任何组包含它
+    const groups = (await (await req("/api/lives")).json()) as {
+      items: Array<{ channels: Array<{ id: number }> }>;
+    };
+    expect(groups.items.every((g) => !g.channels.some((c) => c.id === ch.id))).toBe(true);
+
+    // 之后可从频道组详情页加入某组
+    const put = await req(`/api/lives/channels/${ch.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [g1.id] }),
+    });
+    expect(put.status).toBe(200);
+    const groups2 = (await (await req("/api/lives")).json()) as {
+      items: Array<{ id: number; channels: Array<{ id: number }> }>;
+    };
+    expect(groups2.items.find((g) => g.id === g1.id)!.channels.map((c) => c.id)).toContain(ch.id);
+  });
+
+  it("新端点校验：重名返回 409、无合法线路返回 400", async () => {
+    const { req } = await makeApp();
+    const first = await req("/api/lives/channels", {
+      method: "POST",
+      body: JSON.stringify({ name: "唯一频道", urls: [{ url: "http://a.example.com/1.m3u8" }] }),
+    });
+    expect(first.status).toBe(201);
+
+    const dup = await req("/api/lives/channels", {
+      method: "POST",
+      body: JSON.stringify({ name: "唯一频道", urls: [{ url: "http://a.example.com/2.m3u8" }] }),
+    });
+    expect(dup.status).toBe(409);
+
+    const noUrl = await req("/api/lives/channels", {
+      method: "POST",
+      body: JSON.stringify({ name: "无线路频道", urls: [] }),
+    });
+    expect(noUrl.status).toBe(400);
+  });
+});
+
 describe("频道多组归属", () => {
   it("频道可归属多个组；删组只删关联、不删频道", async () => {
     const { req } = await makeApp();

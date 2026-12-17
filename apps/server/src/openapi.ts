@@ -1691,6 +1691,27 @@ export const openapiSpec: OpenApiDocument = {
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
         },
       },
+      post: {
+        tags: ["直播源"],
+        operationId: "createLiveChannelUngrouped",
+        summary: "新建未分组频道",
+        description: "新建不归属任何组的频道（进入频道库）；频道名全局唯一，重名返回 409。归属请在频道组详情页维护。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveChannelInput" },
+              example: { name: "CCTV-1", urls: ["https://example.com/cctv1.m3u8"] },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "名称或地址非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "频道名已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
     },
     "/api/lives/{id}": {
       put: {
