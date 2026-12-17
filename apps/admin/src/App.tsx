@@ -23,7 +23,8 @@ import Overview from "./pages/Overview";
 import ResourceSites from "./pages/ResourceSites";
 import Sites from "./pages/Sites";
 import Versions from "./pages/Versions";
-import Lives from "./pages/Lives";
+import ChannelGroups from "./pages/ChannelGroups";
+import LiveChannels from "./pages/LiveChannels";
 import LiveSubscriptions from "./pages/LiveSubscriptions";
 import ExternalLiveSources from "./pages/ExternalLiveSources";
 import ExternalLiveSourceDetail from "./pages/ExternalLiveSourceDetail";
@@ -40,7 +41,8 @@ const NAV_ITEMS = [
   { key: "overview", label: "概览", icon: MonitorPlay },
   { key: "resourceSites", label: "影视站点", icon: Globe },
   { key: "sites", label: "站点接口", icon: Database },
-  { key: "lives", label: "频道管理", icon: Tv },
+  { key: "liveGroups", label: "频道分组", icon: FolderTree },
+  { key: "liveChannels", label: "直播频道", icon: Tv },
   { key: "liveSubscriptions", label: "直播订阅", icon: Tv },
   { key: "parses", label: "解析", icon: Puzzle },
   { key: "flags", label: "Flags", icon: Tag },
@@ -65,6 +67,8 @@ function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [first, second] = raw.split("/");
   if (first === "parse") return { page: "external", param: "parse" };
+  // 旧「频道管理」路由兼容：直接落到拆分后的「频道分组」页
+  if (first === "lives") return { page: "liveGroups" };
   if (first === "external-live") return { page: "externalLiveSources", param: second };
   if (first && NAV_ITEMS.some((m) => m.key === first)) {
     return { page: first as PageKey, ...(second ? { param: second } : {}) };
@@ -80,7 +84,7 @@ const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }
   {
     caption: "资源管理",
     icon: Boxes,
-    keys: ["resourceSites", "sites", "lives", "liveSubscriptions", "parses", "flags", "wallpapers", "spiderJars"],
+    keys: ["resourceSites", "sites", "liveGroups", "liveChannels", "liveSubscriptions", "parses", "flags", "wallpapers", "spiderJars"],
   },
   { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "external", "externalLiveSources"] },
 ];
@@ -121,6 +125,9 @@ export default function App() {
   // hash 路由：URL 驱动页面；未知 hash 回退概览
   useEffect(() => {
     function sync() {
+      if (window.location.hash === "#/lives") {
+        window.history.replaceState(null, "", "#/liveGroups");
+      }
       const next = parseHash();
       setRoute(next);
       if (next.page === "overview" && window.location.hash && window.location.hash !== "#/overview") {
@@ -327,7 +334,8 @@ export default function App() {
           {route.page === "overview" && <Overview />}
           {route.page === "resourceSites" && <ResourceSites />}
           {route.page === "sites" && <Sites />}
-          {route.page === "lives" && <Lives />}
+          {route.page === "liveGroups" && <ChannelGroups />}
+          {route.page === "liveChannels" && <LiveChannels />}
           {route.page === "liveSubscriptions" && <LiveSubscriptions />}
           {route.page === "parses" && <Parses />}
           {route.page === "flags" && <PoolPage kind="flags" />}

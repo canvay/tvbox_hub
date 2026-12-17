@@ -300,7 +300,7 @@ export default function LiveSubscriptions() {
           </DialogHeader>
           <div className="flex flex-col gap-2">
             {groups.length === 0 && (
-              <p className="text-sm text-muted-foreground">还没有频道组，请先在频道管理页创建。</p>
+              <p className="text-sm text-muted-foreground">还没有频道组，请先在「频道分组」页创建。</p>
             )}
             {groups.map((g) => {
               const index = selectedIds.indexOf(g.id);

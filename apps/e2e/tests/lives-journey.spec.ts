@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 直播源旅程：添加分组与频道 → 入默认方案成员 → live.txt 输出 → 移出成员不输出 → txt 导入
-test("直播源旅程：分组频道维护、成员关系、live.txt 输出、txt 导入", async ({ page }) => {
+// 直播频道/频道分组旅程：分组与频道分页维护 → 入默认方案成员 → live.txt 输出 → 移出成员不输出 → txt 导入导出
+test("直播频道/频道分组旅程：分页维护、成员关系、live.txt 输出、txt 导入", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -10,24 +10,31 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("link", { name: "频道管理" }).click();
+  // 旧「频道管理」路由兼容：#/lives 落到频道分组页
+  await page.evaluate(() => {
+    window.location.hash = "#/lives";
+  });
+  await expect(page).toHaveURL(/#\/liveGroups$/);
+  await expect(page.locator("h1", { hasText: "频道分组" })).toBeVisible();
 
-  // 添加分组（断言限定左侧列表，避免与右侧卡片标题 strict mode 冲突）
+  // 频道分组页：添加分组
+  await page.getByRole("link", { name: "频道分组" }).click();
   await page.getByRole("button", { name: "添加分组" }).click();
   await page.getByLabel("分组名称").fill("e2e自建直播组");
   await page.getByRole("button", { name: /确\s*定/ }).click();
-  const groupItem = page.locator("li", { hasText: "e2e自建直播组" });
+  const groupItem = page.getByRole("row", { name: /e2e自建直播组/ });
   await expect(groupItem).toBeVisible();
-  await groupItem.click();
 
-  // 添加频道
+  // 直播频道页：添加频道（显式选到刚建的分组）
+  await page.getByRole("link", { name: "直播频道" }).click();
   await page.getByRole("button", { name: "添加频道" }).click();
+  await page.getByLabel("所属频道分组").selectOption({ label: "e2e自建直播组" });
   await page.getByLabel("频道名称").fill("e2e频道甲");
   await page
     .getByLabel(/播放线路/)
     .fill("http://localhost:3198/live-a.m3u8");
   await page.getByRole("button", { name: /确\s*定/ }).click();
-  const channelItem = page.locator("li", { hasText: "e2e频道甲" });
+  const channelItem = page.getByRole("row", { name: /e2e频道甲/ });
   await expect(channelItem).toBeVisible();
 
   // 清理先前旅程残留的方案订阅成员，保证本旅程从空输出开始
@@ -78,8 +85,9 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
   const txt2 = await page.request.get("/api/config/live.txt");
   expect(await txt2.text()).not.toContain("e2e频道甲");
 
-  // 恢复成员，然后 txt 导入一个新分组
+  // 恢复成员，然后回频道分组页 txt 导入一个新分组
   await page.request.put("/api/profiles/default/members", { data: withMembers });
+  await page.getByRole("link", { name: "频道分组" }).click();
   await page.getByRole("button", { name: "导入 TXT" }).click();
   const txtModal = page.getByRole("dialog");
   await txtModal
@@ -88,13 +96,17 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
   await txtModal.getByRole("button", { name: /导\s*入/ }).click();
   await expect(page.getByText(/导入完成：新建 1 个分组/)).toBeVisible();
 
-  // 新分组与频道可选中查看
-  const importedGroupItem = page.locator("li", { hasText: "e2e导入直播组" });
-  await importedGroupItem.click();
-  const importedChannelItem = page.locator("li", { hasText: "e2e导入频道" });
+  // 新分组在频道分组页可见，新频道在直播频道页按分组筛选可见
+  const importedGroupItem = page.getByRole("row", { name: /e2e导入直播组/ });
+  await expect(importedGroupItem).toBeVisible();
+  await page.getByRole("link", { name: "直播频道" }).click();
+  await page.getByRole("combobox", { name: "分组筛选" }).click();
+  await page.getByRole("option", { name: "e2e导入直播组" }).click();
+  const importedChannelItem = page.getByRole("row", { name: /e2e导入频道/ });
   await expect(importedChannelItem).toBeVisible();
 
   // 导出 TXT 包含全部内容（与方案成员无关，备份用途）
+  await page.getByRole("link", { name: "频道分组" }).click();
   await page.getByRole("button", { name: "导出 TXT" }).click();
   const exportPre = page.locator("pre");
   await expect(exportPre).toContainText("e2e导入直播组");
