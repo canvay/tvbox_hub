@@ -1,9 +1,10 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { buildRepoConfig, type SiteType, type TvboxRepoConfig } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
-import { parses, profiles, resourceSites, sites, spiderJars, wallpapers } from "../db/schema.js";
+import { parses, profiles, resourceSites, sites, wallpapers } from "../db/schema.js";
 import { getProfileFlagValues, getProfileMembers } from "./membership.js";
 import { buildTxtFromChannels } from "../routes/lives.js";
+import { loadJarAddresses } from "./jar-address.js";
 
 /**
  * 渲染一个方案的单仓配置（票 14：默认方案与自定义方案共用同一渲染逻辑）。
@@ -50,14 +51,14 @@ export async function renderRepoConfig(
           .where(eq(wallpapers.id, profile.wallpaperId))
       )[0]?.url
     : undefined;
+  // 顶层 spider 与 Java 接口 jar 都由 Jar 包绑定取地址（含回拼后缀）
+  const boundJarAddresses = await loadJarAddresses(db, [
+    profile?.spiderId ?? null,
+    ...siteRows.map((r) => r.jarId ?? null),
+  ]);
   const spiderUrl = profile?.spiderId
-    ? (
-        await db
-          .select({ url: spiderJars.url })
-          .from(spiderJars)
-          .where(eq(spiderJars.id, profile.spiderId))
-      )[0]?.url
-    : undefined;
+    ? (boundJarAddresses.get(profile.spiderId) ?? "")
+    : "";
 
   const overrideById = new Map(
     (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
@@ -85,7 +86,11 @@ export async function renderRepoConfig(
         type: r.type as SiteType,
         url: r.url,
         ext: r.ext,
-        jar: r.jar,
+        // Java 接口绑定的 Jar 与方案顶层 spider 同包时，顶层已覆盖，接口不再重复输出 jar
+        jar:
+          r.jarId && r.jarId !== profile?.spiderId
+            ? (boundJarAddresses.get(r.jarId) ?? null)
+            : null,
         categories: o?.categories ?? undefined,
         style: o?.style ?? undefined,
         searchable: o?.searchable ?? undefined,

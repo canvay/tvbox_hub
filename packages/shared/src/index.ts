@@ -58,6 +58,9 @@ export const SPIDER_TYPE_SHORT_LABELS: Record<SpiderType, string> = {
   unknown: "未知",
 };
 
+/** Java 接口与其所属 Jar 之间的连接符号，表示「接口 → 所属 Jar」的从属关系 */
+export const JAR_LINK_SYMBOL = "→";
+
 /**
  * 按 api 形态推断爬虫引擎，规则与 FongMi/CatVod 客户端一致：
  * http…/spider/ → .py → .js → csp_ → unknown。
@@ -90,8 +93,10 @@ export interface ResourceSite {
   id: number;
   /** 资源站身份：域名[:端口]（小写） */
   host: string;
-  /** TVBox 站点列表展示名，全局唯一 */
+  /** TVBox 站点列表展示名，允许重复 */
   name: string;
+  /** 检测时抓取到的站点图标地址（http(s) URL）；null 表示未抓到 */
+  iconUrl: string | null;
   remark: string | null;
   /** 代表该站点的默认接口 id；未设置时按创建最早的接口取用 */
   defaultInterfaceId: number | null;
@@ -104,6 +109,12 @@ export interface ResourceSite {
   updatedAt: string;
 }
 
+/** 站点详情：站点实体 + 其下挂载的接口列表 */
+export interface ResourceSiteDetail {
+  site: ResourceSite;
+  interfaces: Site[];
+}
+
 /** 站点接口实体（API 传输形态，时间为 ISO 字符串）。是否进某方案的配置由方案成员关系决定 */
 export interface Site {
   id: number;
@@ -113,8 +124,8 @@ export interface Site {
   remark: string | null;
   /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
   ext: string | null;
-  /** 站点级 jar 包地址（Java 爬虫源可带 ;md5;hash 后缀） */
-  jar: string | null;
+  /** Java 站点接口绑定的 Jar 包 id；null 表示未绑定 */
+  jarId: number | null;
   /** type=3 爬虫源的引擎分类；非爬虫源为 null */
   spiderType: SpiderType | null;
   /** js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型 */
@@ -134,8 +145,8 @@ export interface CreateSiteInput {
   remark?: string;
   /** 扩展参数（可选，透传给爬虫/解析接口） */
   ext?: string | null;
-  /** 站点级 jar 包地址（可选，可带 ;md5;hash 后缀） */
-  jar?: string | null;
+  /** Java 站点接口绑定的 Jar 包 id；null 表示解除绑定 */
+  jarId?: number | null;
   /** type=3 爬虫源的引擎分类；非爬虫源传 null 或省略 */
   spiderType?: SpiderType | null;
   /** 所属真实站点；显式传 null 表示解除关联，省略则按 host 自动匹配 */
@@ -319,6 +330,14 @@ export interface ParsedSiteEntry {
   spiderType?: SpiderType | null;
   /** java 站点有效 jar 地址（站点 jar 优先，否则顶层 spider 全局 jar）；非 java 为 null */
   jarUrl?: string | null;
+  /** Java 接口解析出的 Jar 包绑定；非 java 或无法绑定（无效接口）为 null */
+  jarBinding?: {
+    url: string;
+    md5: string | null;
+    suffix: string;
+    /** 绑定来源：接口自带 jar / 配置顶层全局 jar */
+    source: "site" | "global";
+  } | null;
 }
 
 /** 解析出的单个直播源条目（TVBox lives 元素：通常是一个 TXT 直播源地址） */
@@ -334,10 +353,15 @@ export interface ParsedParseEntry {
   url: string;
 }
 
-/** 解析出的单个 spider jar 条目（地址可带 ;md5;hash 后缀） */
+/** 解析出的单个 Jar 包条目（url 为干净地址，md5 独立拆出，suffix 为原始后缀便于回拼） */
 export interface ParsedSpiderEntry {
   name: string;
+  /** 干净地址（不含 ;md5;hash 后缀） */
   url: string;
+  /** 从后缀拆出的 md5；无有效值时为 null */
+  md5: string | null;
+  /** 原始分号后缀，输出时逐字节回拼 */
+  suffix: string;
   /** jar 来源：顶层 spider / 站点 jar / 直播 jar */
   source?: "spider" | "site" | "live";
   /** 来源名（站点或直播条目名），顶层 spider 无 */
@@ -588,6 +612,42 @@ export function extractHost(value: string | undefined | null): string | null {
   }
 }
 
+/**
+ * 拆分 jar 地址为干净 URL、md5 与原始后缀。
+ * TVBox 约定两种形态：`url;md5;<值>`（标记+值）与 `url;<32 位十六进制>`（直接值）；
+ * 其它后缀原样保留在 suffix，保证输出时可逐字节回拼。纯函数。
+ */
+export function parseJarAddress(raw: string): {
+  url: string;
+  md5: string | null;
+  suffix: string;
+} {
+  const text = (raw ?? "").trim();
+  const cut = text.indexOf(";");
+  if (cut < 0) return { url: text, md5: null, suffix: "" };
+  const url = text.slice(0, cut).trim();
+  const suffix = text.slice(cut);
+  const parts = suffix.split(";").filter(Boolean);
+  let md5: string | null = null;
+  if (parts[0]?.toLowerCase() === "md5" && parts[1]) {
+    md5 = parts[1];
+  } else if (parts[0] && /^[0-9a-fA-F]{32}$/.test(parts[0])) {
+    md5 = parts[0];
+  }
+  return { url, md5, suffix };
+}
+
+/** 把干净 URL 与 md5/原始后缀回拼成 TVBox 可识别的 jar 地址 */
+export function formatJarAddress(
+  url: string,
+  md5: string | null,
+  suffix?: string | null,
+): string {
+  if (suffix) return url + suffix;
+  if (md5) return `${url};md5;${md5}`;
+  return url;
+}
+
 /** 可选字符串字段：空串按未设置处理 */
 function toOptionalString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -621,11 +681,17 @@ export function parseTvboxConfig(
   const seenApis = new Set<string>();
   const sites: ParsedSiteEntry[] = [];
 
-  // 顶层 spider 全局 jar（去掉 ;md5;hash 后缀、按配置源补全），供未单独写 jar 的 Java 站点回退
+  // 顶层 spider 全局 jar：拆出 md5/后缀并按配置源补全，供未自带 jar 的 Java 接口绑定
   const spiderText = typeof obj.spider === "string" ? obj.spider.trim() : "";
-  const globalJar = spiderText
-    ? resolveConfigUrl(spiderText.split(",")[0]!.split(";")[0]!.trim(), options.baseUrl) || null
+  const globalRaw = spiderText ? spiderText.split(",")[0]!.trim() : "";
+  const globalSplit = globalRaw ? parseJarAddress(globalRaw) : null;
+  const globalJarUrl = globalSplit
+    ? resolveConfigUrl(globalSplit.url, options.baseUrl) || null
     : null;
+  const globalJar =
+    globalJarUrl && globalSplit
+      ? { url: globalJarUrl, md5: globalSplit.md5, suffix: globalSplit.suffix }
+      : null;
 
   obj.sites.forEach((entry, index) => {
     const s = entry as {
@@ -661,11 +727,18 @@ export function parseTvboxConfig(
     }
     seenApis.add(api);
     const spiderType = type === 3 ? inferSpiderType(api) : null;
-    // Java 站点：站点级 jar（去掉 ;md5;hash 后缀）优先，否则用顶层 spider 全局 jar
-    let jarUrl: string | null = null;
+    // Java 接口绑定：自带 jar 优先（拆 md5/后缀），否则用顶层全局 jar；两者皆无 → 无效接口
+    let jarBinding: ParsedSiteEntry["jarBinding"] = null;
     if (spiderType === "java") {
-      const siteJar = typeof s.jar === "string" ? s.jar.trim().split(";")[0]!.trim() : "";
-      jarUrl = siteJar ? resolveConfigUrl(siteJar, options.baseUrl) || null : globalJar;
+      const rawJar = typeof s.jar === "string" ? s.jar.trim() : "";
+      if (rawJar) {
+        const split = parseJarAddress(rawJar);
+        const url = resolveConfigUrl(split.url, options.baseUrl) || null;
+        if (url) jarBinding = { url, md5: split.md5, suffix: split.suffix, source: "site" };
+      }
+      if (!jarBinding && globalJar) {
+        jarBinding = { ...globalJar, source: "global" };
+      }
     }
     // 站点自有 jar：保留 ;md5;hash 后缀（区别于回退到全局 jar 的 jarUrl）
     let siteJar: string | null = null;
@@ -685,7 +758,8 @@ export function parseTvboxConfig(
       ext: toOptionalString(s.ext),
       jar: siteJar,
       spiderType,
-      jarUrl,
+      jarUrl: jarBinding?.url ?? null,
+      jarBinding,
     });
   });
 
@@ -738,9 +812,9 @@ export function parseTvboxConfig(
     });
   }
 
-  /* spider jar 条目：汇总配置里所有 jar 来源——顶层 spider、各站点 jar、各直播 jar。
-     名称取 URL 文件名；逗号拆多 jar；分号后缀（;md5;hash）按池约定原样保留在 url 里；
-     相对路径按配置源补全；按完整地址去重（顶层优先）。 */
+  /* Jar 包条目：汇总配置里所有 jar 来源——顶层 spider、各站点 jar、各直播 jar。
+     名称取 URL 文件名；逗号拆多 jar；分号后缀拆出独立 md5、原始后缀留在 suffix 供回拼；
+     相对路径按配置源补全；按完整地址（含后缀）去重（顶层优先）。 */
   const spiders: ParsedSpiderEntry[] = [];
   const seenSpiderUrls = new Set<string>();
   const baseUrl = options.baseUrl?.trim();
@@ -752,9 +826,8 @@ export function parseTvboxConfig(
   ): void {
     const raw = item.trim();
     if (!raw) return;
-    const rawPath = raw.split(";")[0]!.trim();
-    // 分号后的部分（;md5;hash）原样保留，拼在补全后的地址后面
-    const suffix = raw.slice(rawPath.length);
+    // 拆出干净地址、md5 与原始后缀；后缀仍参与去重与回拼，但不进 url
+    const { url: rawPath, md5, suffix } = parseJarAddress(raw);
     let urlPart = rawPath;
     if (!/^https?:\/\//i.test(rawPath)) {
       // 相对路径一律按配置源补全（与客户端一致，含无扩展名的裸路径）
@@ -785,7 +858,7 @@ export function parseTvboxConfig(
     // 名称取 URL 路径末段文件名（不用 URL 构造器——pathname 会把非 ASCII 百分号编码）
     const file = urlPart.split("?")[0]!.split("/").filter(Boolean).pop();
     const name = file || "spider.jar";
-    spiders.push({ name, url: fullUrl, source, detail });
+    spiders.push({ name, url: urlPart, md5, suffix, source, detail });
   }
 
   // 1) 顶层 spider（可逗号分隔多个）
@@ -1055,11 +1128,14 @@ export interface WallpaperPoolItem {
   profiles: PoolReference[];
 }
 
-/** spider jar 池条目：方案单选（地址可含 md5 后缀约定） */
+/** Jar 包池条目：方案单选；url 为干净地址，md5 独立拆出 */
 export interface SpiderJarPoolItem {
   id: number;
   name: string;
   url: string;
+  md5: string | null;
+  /** 绑定该 Jar 包的 Java 站点接口数 */
+  interfaceCount: number;
   profiles: PoolReference[];
 }
 
@@ -1068,4 +1144,18 @@ export interface SettingsPoolsResponse {
   flags: FlagPoolItem[];
   wallpapers: WallpaperPoolItem[];
   spiderJars: SpiderJarPoolItem[];
+}
+
+/** Jar 包绑定的 Java 站点接口（组合方案选包后展开勾选加入成员） */
+export interface JarBoundInterface {
+  id: number;
+  name: string;
+  url: string;
+  siteId: number | null;
+  siteName: string | null;
+  spiderType: SpiderType | null;
+}
+
+export interface JarInterfacesResponse {
+  items: JarBoundInterface[];
 }

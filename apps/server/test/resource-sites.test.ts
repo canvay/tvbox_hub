@@ -46,18 +46,18 @@ async function createInterface(body: Record<string, unknown>): Promise<Site> {
 }
 
 describe("真实站点 CRUD", () => {
-  it("host 与 name 唯一，重复返回 409", async () => {
-    await createSite("unique-a.example.com", "唯一站点甲");
+  it("host 唯一，name 允许重复", async () => {
+    await createSite("unique-a.example.com", "展示名甲");
     const dupHost = await req("/api/resource-sites", {
       method: "POST",
       body: JSON.stringify({ host: "UNIQUE-A.example.com", name: "另一个名字" }),
     });
     expect(dupHost.status).toBe(409);
-    const dupName = await req("/api/resource-sites", {
+    const sameName = await req("/api/resource-sites", {
       method: "POST",
-      body: JSON.stringify({ host: "unique-b.example.com", name: "唯一站点甲" }),
+      body: JSON.stringify({ host: "unique-b.example.com", name: "展示名甲" }),
     });
-    expect(dupName.status).toBe(409);
+    expect(sameName.status).toBe(201);
   });
 
   it("host 统一小写；可编辑、列出接口数", async () => {
@@ -186,5 +186,31 @@ describe("接口与真实站点的关联", () => {
       }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("站点详情", () => {
+  it("GET /:id 返回站点与其下接口列表；不存在返回 404", async () => {
+    const site = await createSite("detail.example.com", "详情站");
+    await createInterface({
+      name: "详情接口甲",
+      type: 1,
+      url: "https://detail.example.com/api.php/provide/vod",
+      siteId: site.id,
+    });
+    await createInterface({ name: "未关联接口", type: 1, url: "https://other.example.com/api" });
+
+    const res = await req(`/api/resource-sites/${site.id}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      site: ResourceSite;
+      interfaces: Site[];
+    };
+    expect(body.site.name).toBe("详情站");
+    expect(body.interfaces).toHaveLength(1);
+    expect(body.interfaces[0]!.name).toBe("详情接口甲");
+    expect(body.interfaces[0]!.siteName).toBe("详情站");
+
+    expect((await req("/api/resource-sites/999999")).status).toBe(404);
   });
 });

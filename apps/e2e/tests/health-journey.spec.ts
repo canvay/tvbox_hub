@@ -9,7 +9,7 @@ async function gotoResourceSitesPage(page: import("@playwright/test").Page) {
   await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
-  await page.getByRole("link", { name: "站点", exact: true }).click();
+  await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await expect(page.getByRole("button", { name: "新建站点" })).toBeVisible();
 }
 
@@ -32,17 +32,17 @@ test("检测旅程：站点可用变绿、失效变红、健康记录可查", as
   // 可达上游：stub-upstream.mjs 提供 maccms 形状 JSON；检测只看 host 连通性
   await addResourceSite(page, "localhost:3198", "e2e好站");
   const goodRow = page.getByRole("row", { name: /e2e好站/ });
-  await goodRow.getByRole("button", { name: "检测" }).click();
+  await goodRow.getByRole("button", { name: "检测", exact: true }).click();
   await expect(goodRow.getByText("可用")).toBeVisible();
   await expect(goodRow.getByText(/\d+ms/)).toBeVisible();
 
   // 必败上游：.invalid 保留 TLD，DNS 必然失败
   await addResourceSite(page, "e2e-unreachable.invalid", "e2e坏站");
   const badRow = page.getByRole("row", { name: /e2e坏站/ });
-  await badRow.getByRole("button", { name: "检测" }).click();
+  await badRow.getByRole("button", { name: "检测", exact: true }).click();
   await expect(badRow.getByText("失效")).toBeVisible();
 
-  await goodRow.getByRole("button", { name: "记录" }).click();
+  await goodRow.getByRole("button", { name: "查看检测记录" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("检测记录：e2e好站")).toBeVisible();

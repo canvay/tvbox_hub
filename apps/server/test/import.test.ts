@@ -69,11 +69,13 @@ describe("parseTvboxConfig 纯函数", () => {
     expect(lives[0]!.url).toBe("https://live.example.com/tv.txt");
     expect(parses.map((p) => p.name)).toEqual(["示例解析器"]);
     expect(parses[0]!.type).toBe(0);
-    // spider 条目（票 25）：md5 后缀保留、多 jar 逗号拆分、非法段跳过、名称取文件名
+    // Jar 包条目（票 25 / 票 34）：url 存干净地址、md5 拆出独立字段、suffix 供回拼
     expect(spiders).toHaveLength(2);
     expect(spiders[0]).toMatchObject({
       name: "spider.jar",
-      url: "https://jar.example.com/spider.jar;md5;abc123",
+      url: "https://jar.example.com/spider.jar",
+      md5: "abc123",
+      suffix: ";md5;abc123",
       source: "spider",
     });
     expect(spiders[1]).toMatchObject({ name: "x.jar", url: "https://jar2.example.com/x.jar" });
@@ -153,12 +155,14 @@ base_url = host
       sites: [{ key: "a", name: "占位站", type: 1, api: "https://a.example.com/api" }],
       spider: "./jar/fan.txt;md5;260ed9feb9da3e76147be7ee9e017005",
     });
-    // 有 baseUrl：补全为绝对地址，md5 后缀保留
+    // 有 baseUrl：补全为绝对地址，md5 拆出独立字段、原始后缀留在 suffix
     const withBase = parseTvboxConfig(relative, { baseUrl: "https://q.example.com/master/fty.json" });
     expect(withBase.spiders).toHaveLength(1);
     expect(withBase.spiders[0]).toMatchObject({
       name: "fan.txt",
-      url: "https://q.example.com/master/jar/fan.txt;md5;260ed9feb9da3e76147be7ee9e017005",
+      url: "https://q.example.com/master/jar/fan.txt",
+      md5: "260ed9feb9da3e76147be7ee9e017005",
+      suffix: ";md5;260ed9feb9da3e76147be7ee9e017005",
       source: "spider",
     });
     expect(withBase.warnings).toHaveLength(0);
@@ -237,9 +241,10 @@ base_url = host
     const parsed = parseTvboxConfig(cfg, { baseUrl: "https://q.example.com/master/config.json" });
     expect(parsed.spiders.map((s) => s.url)).toEqual([
       "https://q.example.com/master/global.jar",
-      "https://q.example.com/master/jars/a.jar;md5;123",
+      "https://q.example.com/master/jars/a.jar",
       "https://q.example.com/master/jars/live.jar",
     ]);
+    expect(parsed.spiders[1]!.md5).toBe("123");
     expect(parsed.spiders.map((s) => s.source)).toEqual(["spider", "site", "live"]);
     expect(parsed.spiders[1]!.detail).toBe("甲站");
     expect(parsed.spiders[2]!.detail).toBe("央视");
@@ -272,6 +277,37 @@ base_url = host
     expect(parsed.name).toBe("A");
     expect(parsed.note).toBe("updatePlayerSource('&&', this)");
     expect(parsed.list).toEqual([1, 2]);
+  });
+
+  it("Java 接口绑定：自带 jar 优先、顶层全局 jar 回退、两者皆无效", () => {
+    const cfg = JSON.stringify({
+      sites: [
+        { name: "自带 jar", type: 3, api: "csp_A", jar: "https://j.example.com/a.jar;md5;aaaa" },
+        { name: "顶层回退", type: 3, api: "csp_B" },
+        { name: "无 jar", type: 3, api: "csp_C" },
+        { name: "普通站", type: 1, api: "https://x.example.com/api" },
+      ],
+      spider: "https://j.example.com/global.jar;md5;bbbb",
+    });
+    const parsed = parseTvboxConfig(cfg);
+    const byName = Object.fromEntries(parsed.sites.map((s) => [s.name, s]));
+    expect(byName["自带 jar"]!.jarBinding).toMatchObject({
+      url: "https://j.example.com/a.jar",
+      md5: "aaaa",
+      suffix: ";md5;aaaa",
+      source: "site",
+    });
+    expect(byName["顶层回退"]!.jarBinding).toMatchObject({
+      url: "https://j.example.com/global.jar",
+      md5: "bbbb",
+      source: "global",
+    });
+    // 顶层也没有 spider 时，Java 接口才算无效
+    const noGlobal = parseTvboxConfig(
+      JSON.stringify({ sites: [{ name: "无 jar", type: 3, api: "csp_C" }] }),
+    );
+    expect(noGlobal.sites[0]!.jarBinding).toBeNull();
+    expect(byName["普通站"]!.jarBinding).toBeNull();
   });
 });
 
@@ -366,7 +402,17 @@ describe("导入端点", () => {
       body: JSON.stringify({
         sites: [
           { name: "导入好站", type: 1, api: "https://import-ok.example.com/api.php/provide/vod" },
-          { name: "导入爬虫", type: 3, api: "csp_IMPORT" },
+          {
+            name: "导入爬虫",
+            type: 3,
+            api: "csp_IMPORT",
+            jarBinding: {
+              url: "https://jar.example.com/import.jar",
+              md5: null,
+              suffix: "",
+              source: "site",
+            },
+          },
         ],
       }),
     });
@@ -556,6 +602,54 @@ describe("导入端点", () => {
     });
     expect(empty.status).toBe(400);
   });
+
+  it("Java 接口导入：绑定 Jar 包落库、无绑定接口跳过并记 warning", async () => {
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        sites: [
+          {
+            name: "自带 jar 接口",
+            type: 3,
+            api: "csp_OWN",
+            jar: "https://j.example.com/own.jar;md5;cccc",
+            jarBinding: {
+              url: "https://j.example.com/own.jar",
+              md5: "cccc",
+              suffix: ";md5;cccc",
+              source: "site",
+            },
+          },
+          {
+            name: "顶层 jar 接口",
+            type: 3,
+            api: "csp_GLOBAL",
+            jarBinding: {
+              url: "https://j.example.com/global.jar",
+              md5: "dddd",
+              suffix: ";md5;dddd",
+              source: "global",
+            },
+          },
+          { name: "无效 Java", type: 3, api: "csp_INVALID" },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { imported: number; skipped: string[] };
+    expect(body.imported).toBe(2);
+    expect(body.skipped.some((s) => s.includes("Java 接口未绑定 Jar 包"))).toBe(true);
+
+    const pools = (await (await req("/api/settings-pools")).json()) as {
+      spiderJars: Array<{ url: string; md5: string | null; interfaceCount: number }>;
+    };
+    const own = pools.spiderJars.find((j) => j.url === "https://j.example.com/own.jar")!;
+    expect(own.md5).toBe("cccc");
+    expect(own.interfaceCount).toBe(1);
+    const global = pools.spiderJars.find((j) => j.url === "https://j.example.com/global.jar")!;
+    expect(global.md5).toBe("dddd");
+    expect(global.interfaceCount).toBe(1);
+  });
 });
 
 describe("直播与解析器导入（票 21）", () => {
@@ -659,7 +753,7 @@ describe("直播与解析器导入（票 21）", () => {
     const skipBody = (await skipRes.json()) as { spidersImported: number; skipped: string[] };
     expect(skipBody.parsesImported === undefined || skipBody.parsesImported === 0).toBe(true);
     expect(skipBody.spidersImported).toBe(0);
-    expect(skipBody.skipped.some((s) => s.includes("spider 地址已存在"))).toBe(true);
+    expect(skipBody.skipped.some((s) => s.includes("Jar 包地址已存在"))).toBe(true);
 
     // 带 overwrite：更新名称（url 匹配键不变，md5 后缀保留）
     const upRes = await req("/api/sites/import", {
@@ -677,7 +771,7 @@ describe("直播与解析器导入（票 21）", () => {
       spiderJars: Array<{ name: string; url: string }>;
     };
     const updated = pools.spiderJars.find(
-      (j) => j.url === "https://s.example.com/spider.jar;md5;xyz",
+      (j) => j.url === "https://s.example.com/spider.jar",
     )!;
     expect(updated).toBeTruthy();
     expect(updated.name).toBe("新名.jar");

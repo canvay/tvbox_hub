@@ -10,6 +10,7 @@ import type {
   SpiderType,
 } from "@tvbox-hub/shared";
 import {
+  JAR_LINK_SYMBOL,
   PARSE_TYPES,
   PARSE_TYPE_LABELS,
   SITE_TYPE_LABELS,
@@ -42,6 +43,12 @@ export type PreviewEntry = ParsedSiteEntry & {
 export type PreviewLive = ParsedLiveEntry & { groupExists?: boolean };
 export type PreviewParse = ParsedParseEntry & { existing?: boolean };
 export type PreviewSpider = ParsedSpiderEntry & { existing?: boolean };
+
+/** 从 Jar 包地址派生展示用的文件名（去 query/hash，取路径末段） */
+function jarNameFromUrl(url: string): string {
+  const clean = url.split(/[?#]/)[0] ?? "";
+  return clean.split("/").filter(Boolean).pop() || "spider.jar";
+}
 
 export interface ParsedSelection {
   sites: number[];
@@ -192,6 +199,7 @@ export function ParsedBlocks({
   function sectionSelectOps(
     visible: number[],
     setter: React.Dispatch<React.SetStateAction<Set<number>>>,
+    onSelectAll?: (visible: number[]) => void,
   ) {
     if (!selectMode) return null;
     const invert = (prev: Set<number>) => {
@@ -201,7 +209,14 @@ export function ParsedBlocks({
     };
     return (
       <>
-        <Button variant="secondary" size="sm" onClick={() => setter(new Set(visible))}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setter(new Set(visible));
+            onSelectAll?.(visible);
+          }}
+        >
           全选
         </Button>
         <Button variant="secondary" size="sm" onClick={() => setter(invert)}>
@@ -209,6 +224,33 @@ export function ParsedBlocks({
         </Button>
       </>
     );
+  }
+
+  /** Java 接口绑定的 Jar 在 spider 区块里对应的条目下标（按干净 url 匹配） */
+  function jarSpiderIndex(binding: PreviewEntry["jarBinding"]): number | null {
+    if (!binding) return null;
+    const idx = spiders.findIndex((s) => s.url === binding.url);
+    return idx >= 0 ? idx : null;
+  }
+
+  /** 勾选站点时连带勾选其绑定 Jar；只做正向联动，取消勾选不反选（其它接口可能共用该 Jar） */
+  function toggleSiteWithJar(index: number, checked: boolean) {
+    toggleIn(setSelected, index, checked);
+    if (!checked) return;
+    const spiderIdx = jarSpiderIndex(sites[index]?.jarBinding);
+    if (spiderIdx !== null) toggleIn(setSelectedSpiders, spiderIdx, true);
+  }
+
+  /** 站点区块「全选」时，把被选中的 Java 接口绑定的 Jar 也一并勾上 */
+  function selectAllSitesWithJars(visible: number[]) {
+    setSelectedSpiders((prev) => {
+      const next = new Set(prev);
+      for (const i of visible) {
+        const spiderIdx = jarSpiderIndex(sites[i]?.jarBinding);
+        if (spiderIdx !== null) next.add(spiderIdx);
+      }
+      return next;
+    });
   }
 
   const visibleIndexes = sites.map((_, i) => i).filter((i) => {
@@ -419,7 +461,7 @@ export function ParsedBlocks({
                           setSelectedSpiderTypes(spiderTypes);
                         }}
                       />
-                      {sectionSelectOps(visibleIndexes, setSelected)}
+                      {sectionSelectOps(visibleIndexes, setSelected, selectAllSitesWithJars)}
                       <Button
                         variant="secondary"
                         size="sm"
@@ -452,8 +494,15 @@ export function ParsedBlocks({
                                 <TableCell>
                                   <Checkbox
                                     checked={selected.has(index)}
-                                    onCheckedChange={(checked) => toggleIn(setSelected, index, checked === true)}
-                                    aria-label={`选择 ${entry.name}`}
+                                    disabled={entry.spiderType === "java" && !entry.jarBinding}
+                                    onCheckedChange={(checked) =>
+                                      toggleSiteWithJar(index, checked === true)
+                                    }
+                                    aria-label={`选择 ${entry.name}${
+                                      entry.spiderType === "java" && !entry.jarBinding
+                                        ? "（无效：缺少 Jar 包）"
+                                        : ""
+                                    }`}
                                   />
                                 </TableCell>
                               )}
@@ -466,24 +515,27 @@ export function ParsedBlocks({
                                 </Badge>
                               </TableCell>
                               <TableCell className="max-w-80 font-mono text-xs text-muted-foreground">
-                                <div className="truncate">
-                                  {/^https?:\/\//i.test(entry.api) ? (
-                                    <ExternalLink href={entry.api} className="text-muted-foreground" />
-                                  ) : (
-                                    entry.api
+                                <div className="flex items-center gap-2 truncate">
+                                  <span className="truncate">
+                                    {/^https?:\/\//i.test(entry.api) ? (
+                                      <ExternalLink href={entry.api} className="text-muted-foreground" />
+                                    ) : (
+                                      entry.api
+                                    )}
+                                  </span>
+                                  {entry.spiderType === "java" && (
+                                    <span className="flex shrink-0 items-center gap-1 text-subtle">
+                                      <span aria-hidden>{JAR_LINK_SYMBOL}</span>
+                                      {entry.jarBinding ? (
+                                        <span title={entry.jarBinding.url}>
+                                          JAR: {jarNameFromUrl(entry.jarBinding.url)}
+                                        </span>
+                                      ) : (
+                                        "JAR: 未绑定（无效接口）"
+                                      )}
+                                    </span>
                                   )}
                                 </div>
-                                {entry.spiderType === "java" && (
-                                  <div className="truncate text-subtle">
-                                    {entry.jarUrl ? (
-                                      <>
-                                        JAR: <ExternalLink href={entry.jarUrl} className="text-subtle" />
-                                      </>
-                                    ) : (
-                                      "JAR: 未指定"
-                                    )}
-                                  </div>
-                                )}
                               </TableCell>
                               <TableCell
                                 className="max-w-40 truncate font-mono text-xs text-muted-foreground"
@@ -506,6 +558,9 @@ export function ParsedBlocks({
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {entry.existing && (
                                     <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
+                                  )}
+                                  {entry.spiderType === "java" && !entry.jarBinding && (
+                                    <Badge variant="danger">无效：缺少 Jar 包</Badge>
                                   )}
                                   {check &&
                                     (check.ok ? (

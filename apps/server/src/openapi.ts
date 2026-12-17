@@ -111,7 +111,7 @@ export const openapiSpec: OpenApiDocument = {
           "url",
           "remark",
           "ext",
-          "jar",
+          "jarId",
           "spiderType",
           "createdAt",
           "updatedAt",
@@ -127,7 +127,7 @@ export const openapiSpec: OpenApiDocument = {
           },
           remark: { type: ["string", "null"], maxLength: 500, description: "备注" },
           ext: { type: ["string", "null"], maxLength: 2000, description: "扩展参数：透传给爬虫/解析接口的 JSON 字符串或地址" },
-          jar: { type: ["string", "null"], maxLength: 500, description: "站点级 jar 包地址（Java 爬虫源，可带 ;md5;hash 后缀）" },
+          jarId: { type: ["integer", "null"], minimum: 1, description: "绑定的 Jar 包 id；Java 站点接口必须绑定一个 Jar 包" },
           spiderType: {
             type: ["string", "null"],
             enum: [...SPIDER_TYPES, null],
@@ -493,7 +493,7 @@ export const openapiSpec: OpenApiDocument = {
           },
           remark: { type: ["string", "null"], maxLength: 500, description: "备注；可省略或传 null" },
           ext: { type: ["string", "null"], maxLength: 2000, description: "扩展参数" },
-          jar: { type: ["string", "null"], maxLength: 500, description: "站点级 jar 包地址" },
+          jarId: { type: ["integer", "null"], minimum: 1, description: "绑定的 Jar 包 id；null 表示解除绑定" },
           spiderType: {
             type: ["string", "null"],
             enum: [...SPIDER_TYPES, null],
@@ -518,7 +518,7 @@ export const openapiSpec: OpenApiDocument = {
           url: { type: "string", format: "uri" },
           remark: { type: ["string", "null"], maxLength: 500 },
           ext: { type: ["string", "null"], maxLength: 2000 },
-          jar: { type: ["string", "null"], maxLength: 500 },
+          jarId: { type: ["integer", "null"], minimum: 1 },
           spiderType: {
             type: ["string", "null"],
             enum: [...SPIDER_TYPES, null],
@@ -1052,7 +1052,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "listResourceSites",
         summary: "真实站点列表",
-        description: "返回真实站点（互联网影视资源站）及其关联接口条数，host 与 name 均唯一。",
+        description: "返回真实站点（互联网影视资源站）及其关联接口条数，host 唯一，name 可重复。",
         parameters: [
           { name: "search", in: "query", required: false, schema: { type: "string" }, description: "按站点名称模糊搜索" },
         ],
@@ -1065,7 +1065,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "createResourceSite",
         summary: "新建真实站点",
-        description: "host（域名[:端口]，统一小写）与 name（TVBox 列表展示名，全局唯一）均不可重复。",
+        description: "host（域名[:端口]，统一小写）不可重复；name（TVBox 列表展示名）允许重复。",
         requestBody: {
           required: true,
           content: {
@@ -1075,7 +1075,7 @@ export const openapiSpec: OpenApiDocument = {
                 required: ["host", "name"],
                 properties: {
                   host: { type: "string", description: "资源站身份，域名[:端口]" },
-                  name: { type: "string", maxLength: 100, description: "唯一展示名" },
+                  name: { type: "string", maxLength: 100, description: "展示名，允许重复" },
                   remark: { type: "string", maxLength: 500, description: "备注" },
                 },
               },
@@ -1103,11 +1103,47 @@ export const openapiSpec: OpenApiDocument = {
       },
     },
     "/api/resource-sites/{id}": {
+      get: {
+        tags: ["站点"],
+        operationId: "getResourceSiteDetail",
+        summary: "站点详情",
+        description: "返回站点实体及其下挂载的接口列表，供列表页点击查看。",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
+        responses: {
+          "200": {
+            description: "站点详情（site + interfaces）",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    site: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer" },
+                        host: { type: "string" },
+                        name: { type: "string" },
+                        iconUrl: { type: ["string", "null"] },
+                        interfaceCount: { type: "integer" },
+                        healthStatus: { type: "string" },
+                      },
+                    },
+                    interfaces: { type: "array", items: { $ref: "#/components/schemas/Site" } },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "站点 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "站点不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
       put: {
         tags: ["站点"],
         operationId: "updateResourceSite",
         summary: "编辑真实站点",
-        description: "可修改 host、name、备注；host 与 name 仍须全局唯一。",
+        description: "可修改 host、name、备注；host 不可重复，name 允许重复。",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
         requestBody: {
           required: true,
@@ -2234,6 +2270,50 @@ export const openapiSpec: OpenApiDocument = {
         ],
         responses: {
           "200": { description: "删除成功" },
+          "400": { description: "spider jar id 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "Spider 不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 外部配置源 ============================== */
+    "/api/settings-pools/spider-jars/{id}/interfaces": {
+      get: {
+        tags: ["设置项池"],
+        operationId: "listSpiderJarInterfaces",
+        summary: "查询 Jar 包绑定的 Java 接口",
+        description: "返回绑定到该 Jar 包的 Java 站点接口列表，供方案编辑器选包后勾选加入成员。",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "spider jar id" },
+        ],
+        responses: {
+          "200": {
+            description: "绑定的 Java 站点接口列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    items: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "integer" },
+                          name: { type: "string" },
+                          url: { type: "string" },
+                          siteId: { type: ["integer", "null"] },
+                          siteName: { type: ["string", "null"] },
+                          spiderType: { type: ["string", "null"] },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
           "400": { description: "spider jar id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
           "404": { description: "Spider 不存在", content: { "application/json": { schema: errorResponse } } },

@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
+  JAR_LINK_SYMBOL,
   SITE_TYPES,
   SITE_TYPE_LABELS,
   SPIDER_TYPES,
@@ -41,6 +42,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
+import { SiteIcon } from "@/components/site-icon";
 import { TablePagination, paginate } from "@/components/table-pagination";
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
@@ -65,9 +68,16 @@ interface SiteFormState {
   url: string;
   remark: string;
   ext: string;
-  jar: string;
+  /** "none" = 未绑定 Jar 包；否则为 Jar 包 id 字符串 */
+  jarId: string;
   spiderType: SpiderType;
   siteId: string;
+}
+
+interface JarOption {
+  id: number;
+  name: string;
+  url: string;
 }
 
 const EMPTY_FORM: SiteFormState = {
@@ -76,7 +86,7 @@ const EMPTY_FORM: SiteFormState = {
   url: "",
   remark: "",
   ext: "",
-  jar: "",
+  jarId: "none",
   spiderType: "unknown",
   siteId: "auto",
 };
@@ -84,6 +94,7 @@ const EMPTY_FORM: SiteFormState = {
 export default function Sites() {
   const [items, setItems] = useState<Site[]>([]);
   const [siteOptions, setSiteOptions] = useState<ResourceSite[]>([]);
+  const [jarOptions, setJarOptions] = useState<JarOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedTypes, setSelectedTypes] = useState<number[]>([]);
@@ -102,6 +113,7 @@ export default function Sites() {
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
+  const [detailSiteId, setDetailSiteId] = useState<number | null>(null);
 
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
@@ -110,6 +122,18 @@ export default function Sites() {
     selectedSpiderTypes.forEach((s) => p.append("spiderType", s));
     return p.toString();
   }, [search, selectedTypes, selectedSpiderTypes]);
+
+  /** Jar 包 id → 名称，供 Java 接口地址列展示所属 Jar */
+  const jarNameById = useMemo(
+    () => new Map(jarOptions.map((jar) => [jar.id, jar.name] as const)),
+    [jarOptions],
+  );
+
+  /** 资源站 id → 图标地址，供「所属站点」列在名称前展示 favicon */
+  const siteIconById = useMemo(
+    () => new Map(siteOptions.map((site) => [site.id, site.iconUrl] as const)),
+    [siteOptions],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -136,10 +160,22 @@ export default function Sites() {
     }
   }, []);
 
+  const loadJarOptions = useCallback(async () => {
+    try {
+      const res = await fetch("/api/settings-pools");
+      if (!res.ok) return;
+      const body = (await res.json()) as { spiderJars: JarOption[] };
+      setJarOptions(body.spiderJars ?? []);
+    } catch {
+      // Jar 包选项加载失败不阻断接口列表
+    }
+  }, []);
+
   useEffect(() => {
     void load();
     void loadSiteOptions();
-  }, [load, loadSiteOptions]);
+    void loadJarOptions();
+  }, [load, loadSiteOptions, loadJarOptions]);
 
   useEffect(() => {
     setPage(1);
@@ -167,7 +203,7 @@ export default function Sites() {
       url: site.url,
       remark: site.remark ?? "",
       ext: site.ext ?? "",
-      jar: site.jar ?? "",
+      jarId: site.jarId ? String(site.jarId) : "none",
       spiderType: site.spiderType ?? inferSpiderType(site.url),
       siteId: site.siteId ? String(site.siteId) : "none",
     });
@@ -207,7 +243,7 @@ export default function Sites() {
           url: form.url.trim(),
           remark: form.remark.trim() || undefined,
           ext: form.ext.trim() || null,
-          jar: form.jar.trim() || null,
+          jarId: form.jarId === "none" ? null : Number(form.jarId),
           spiderType: form.type === "3" ? form.spiderType : null,
           ...(form.siteId === "auto"
             ? {}
@@ -399,14 +435,42 @@ export default function Sites() {
                     </Badge>
                   </TableCell>
                   <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                    {/^https?:\/\//i.test(site.url) ? (
-                      <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
-                    ) : (
-                      site.url
-                    )}
+                    <div className="flex items-center gap-2 truncate">
+                      <span className="truncate">
+                        {/^https?:\/\//i.test(site.url) ? (
+                          <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
+                        ) : (
+                          site.url
+                        )}
+                      </span>
+                      {site.spiderType === "java" && (
+                        <span className="shrink-0 text-subtle">
+                          <span aria-hidden>{JAR_LINK_SYMBOL}</span>{" "}
+                          JAR:{" "}
+                          {site.jarId ? (jarNameById.get(site.jarId) ?? "已失效") : "未绑定"}
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell className="max-w-36 truncate text-sm">
-                    {site.siteName ?? <span className="text-subtle">未关联</span>}
+                    {site.siteId ? (
+                      <button
+                        type="button"
+                        className="cursor-pointer text-left font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        onClick={() => setDetailSiteId(site.siteId!)}
+                        title="查看站点详情"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <SiteIcon
+                            url={site.siteId ? (siteIconById.get(site.siteId) ?? null) : null}
+                            name={site.siteName ?? `站点 #${site.siteId}`}
+                          />
+                          {site.siteName ?? `站点 #${site.siteId}`}
+                        </span>
+                      </button>
+                    ) : (
+                      <span className="text-subtle">未关联</span>
+                    )}
                   </TableCell>
                   <TableCell className="max-w-40 truncate text-muted-foreground">
                     {site.remark ?? "-"}
@@ -556,13 +620,23 @@ export default function Sites() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-jar">站点 jar（Java 爬虫源）</Label>
-              <Input
-                id="site-jar"
-                maxLength={500}
-                value={form.jar}
-                onChange={(e) => setForm({ ...form, jar: e.target.value })}
-              />
+              <Label htmlFor="site-jar">绑定的 Jar 包（Java 爬虫源）</Label>
+              <Select
+                value={form.jarId}
+                onValueChange={(v) => setForm({ ...form, jarId: v })}
+              >
+                <SelectTrigger id="site-jar">
+                  <SelectValue placeholder="不绑定" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">不绑定</SelectItem>
+                  {jarOptions.map((jar) => (
+                    <SelectItem key={jar.id} value={String(jar.id)}>
+                      {jar.name} · {jar.url}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
@@ -607,6 +681,8 @@ export default function Sites() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
     </Card>
   );
 }

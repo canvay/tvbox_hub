@@ -17,7 +17,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await login(page);
 
   // 新建真实站点
-  await page.getByRole("link", { name: "站点", exact: true }).click();
+  await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await page.getByRole("button", { name: "新建站点" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Host").fill(SITE_HOST);
@@ -25,16 +25,41 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await dialog.getByRole("button", { name: /确\s*定/ }).click();
   const siteRow = page.getByRole("row", { name: new RegExp(SITE_NAME) });
   await expect(siteRow).toBeVisible();
-  await expect(siteRow.getByText(SITE_HOST)).toBeVisible();
+  // 列表展示「网址」列，点击新标签打开 https://host；站点名不再可点击
+  await expect(page.getByRole("columnheader", { name: "网址", exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "接口", exact: true })).toBeVisible();
+  await expect(siteRow.getByRole("link", { name: `https://${SITE_HOST}` })).toHaveAttribute(
+    "href",
+    `https://${SITE_HOST}`,
+  );
+  await expect(siteRow.getByRole("link", { name: new RegExp(SITE_NAME) })).toHaveCount(0);
+  // 操作列去掉「记录」「接口」，改用「查看」
+  await expect(siteRow.getByRole("button", { name: "记录", exact: true })).toHaveCount(0);
+  await expect(siteRow.getByRole("button", { name: "接口", exact: true })).toHaveCount(0);
+  await expect(siteRow.getByRole("button", { name: "查看", exact: true })).toBeVisible();
 
-  // 同名/同 host 重复被拒
+  // 名称允许重复；host 重复被拒
   await page.getByRole("button", { name: "新建站点" }).click();
-  const dupDialog = page.getByRole("dialog");
-  await dupDialog.getByLabel("Host").fill("other.example.com");
-  await dupDialog.getByLabel("站点名称").fill(SITE_NAME);
-  await dupDialog.getByRole("button", { name: /确\s*定/ }).click();
-  await expect(page.getByText("host 或站点名称已存在")).toBeVisible();
-  await dupDialog.getByRole("button", { name: "取消" }).click();
+  const sameNameDialog = page.getByRole("dialog");
+  await sameNameDialog.getByLabel("Host").fill("other.example.com");
+  await sameNameDialog.getByLabel("站点名称").fill(SITE_NAME);
+  await sameNameDialog.getByRole("button", { name: /确\s*定/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 删除同名站点，避免干扰后续基于名称的定位
+  await page
+    .getByRole("row", { name: new RegExp(SITE_NAME) })
+    .last()
+    .getByRole("button", { name: "删除" })
+    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
+  // 同 host 重复被拒
+  await page.getByRole("button", { name: "新建站点" }).click();
+  const hostDialog = page.getByRole("dialog");
+  await hostDialog.getByLabel("Host").fill(SITE_HOST);
+  await hostDialog.getByLabel("站点名称").fill("另一个名字");
+  await hostDialog.getByRole("button", { name: /确\s*定/ }).click();
+  await expect(page.getByText("host 已存在")).toBeVisible();
+  await hostDialog.getByRole("button", { name: "取消" }).click();
 
   // 新增接口：接口 url 的 host 与站点一致 → 自动关联
   await page.getByRole("link", { name: "站点接口", exact: true }).click();
@@ -47,11 +72,28 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await expect(apiRow).toBeVisible();
   await expect(apiRow.getByText(SITE_NAME)).toBeVisible();
 
-  // 站点页接口数变为 1
-  await page.getByRole("link", { name: "站点", exact: true }).click();
-  await expect(siteRow.getByText("1")).toBeVisible();
+  // 「接口」列数字可点击，弹出站点详情（网址 + 接口列表）
+  await page.getByRole("link", { name: "影视站点", exact: true }).click();
+  await siteRow.getByRole("button", { name: "1", exact: true }).click();
+  const detailDialog = page.getByRole("dialog");
+  await expect(detailDialog.getByText(`站点详情：${SITE_NAME}`)).toBeVisible();
+  await expect(detailDialog.getByRole("link", { name: `https://${SITE_HOST}` })).toBeVisible();
+  await expect(detailDialog.getByRole("row", { name: /e2e归组接口/ })).toBeVisible();
+  await detailDialog.getByRole("button", { name: "关闭" }).click();
+
+  // 操作列「查看」同样打开该站点详情
+  await siteRow.getByRole("button", { name: "查看", exact: true }).click();
+  await expect(page.getByRole("dialog").getByText(`站点详情：${SITE_NAME}`)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
+
+  // 站点接口页「所属站点」列点击可查看对应站点详情
+  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await apiRow.getByRole("button", { name: SITE_NAME }).click();
+  await expect(page.getByRole("dialog").getByText(`站点详情：${SITE_NAME}`)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
 
   // 删除站点：接口保留但解除关联
+  await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await siteRow.getByRole("button", { name: "删除" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
   await expect(siteRow).toHaveCount(0);
@@ -63,7 +105,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
 test("配置输出旅程：关联站点的接口以站点名进入方案", async ({ page }) => {
   await login(page);
 
-  await page.getByRole("link", { name: "站点", exact: true }).click();
+  await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await page.getByRole("button", { name: "新建站点" }).click();
   const siteDialog = page.getByRole("dialog");
   await siteDialog.getByLabel("Host").fill("display.example.com");
@@ -97,7 +139,7 @@ test("配置输出旅程：关联站点的接口以站点名进入方案", async
 test("站点接口旅程：手动选择所属站点", async ({ page }) => {
   await login(page);
 
-  await page.getByRole("link", { name: "站点", exact: true }).click();
+  await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await page.getByRole("button", { name: "新建站点" }).click();
   const siteDialog = page.getByRole("dialog");
   await siteDialog.getByLabel("Host").fill("manual.example.com");

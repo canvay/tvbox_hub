@@ -52,11 +52,39 @@ const CONFIG_OBJECT = {
 // 配置带注释（JSONC 风格），验证解析导入与「查看 JSON」都容忍注释
 const CONFIG_JSON = `{\n// E2E 注释：TVBox 社区配置常带注释\n${JSON.stringify(CONFIG_OBJECT).slice(1)}`;
 
+// Java 接口绑定旅程：自带 jar 优先、顶层全局 jar 回退（两者均有效）
+const JAVA_CONFIG = JSON.stringify({
+  spider: "http://localhost:3198/jars/global.jar;md5;globalmd5",
+  sites: [
+    {
+      key: "java_own",
+      name: "e2e自带jar接口",
+      type: 3,
+      api: "csp_E2EOwn",
+      jar: "http://localhost:3198/jars/own.jar;md5;ownmd5",
+    },
+    { key: "java_global", name: "e2e顶层jar接口", type: 3, api: "csp_E2EGlobal" },
+  ],
+});
+
+// 无效 Java 接口：既无自带 jar，配置也无顶层 spider
+const JAVA_INVALID_CONFIG = JSON.stringify({
+  sites: [{ key: "java_invalid", name: "e2e无效Java接口", type: 3, api: "csp_E2EInvalid" }],
+});
+
 createServer((req, res) => {
   const path = (req.url ?? "").split("?")[0];
   res.setHeader("Content-Type", "application/json");
   if (path === "/config.json") {
     res.end(CONFIG_JSON);
+    return;
+  }
+  if (path === "/java-config.json") {
+    res.end(JAVA_CONFIG);
+    return;
+  }
+  if (path === "/java-invalid.json") {
+    res.end(JAVA_INVALID_CONFIG);
     return;
   }
   res.end(MACMS_JSON);

@@ -9,6 +9,74 @@ export interface HealthCheckResult {
   reason?: string;
   /** js 爬虫源检测时解析出的资源站地址（供调用方落库） */
   host?: string | null;
+  /** 检测时从上游页面抓取到的站点名称（供调用方更新站点） */
+  siteName?: string | null;
+  /** 检测时从上游页面抓取到的站点图标绝对地址（供调用方落库） */
+  iconUrl?: string | null;
+}
+
+/** 从上游页面文本提取站点名称：优先 HTML <title>，其次 JSON 的 name/sitename/title 字段 */
+export function extractSiteNameFromText(text: string, maxLen = 100): string | null {
+  const clean = (value: string): string | null => {
+    // 保留标题全文（含 "-" 及之后内容），仅去掉空白符
+    const trimmed = value
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/\s+/g, "")
+      .trim();
+    return trimmed && trimmed.length <= maxLen ? trimmed : null;
+  };
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(text);
+  if (title?.[1]) {
+    const name = clean(title[1]);
+    if (name) return name;
+  }
+  try {
+    const obj = JSON.parse(text) as Record<string, unknown> | null;
+    if (obj && typeof obj === "object") {
+      for (const key of ["name", "sitename", "siteName", "title"]) {
+        const value = obj[key];
+        if (typeof value === "string") {
+          const name = clean(value);
+          if (name) return name;
+        }
+      }
+    }
+  } catch {
+    /* 非 JSON 文本忽略 */
+  }
+  return null;
+}
+
+/**
+ * 从上游页面文本抓取站点图标地址：优先 <link rel="icon|shortcut icon">，
+ * 其次页面内 <img> 之外的默认 /favicon.ico；统一解析为绝对 http(s) URL。
+ */
+export function extractSiteIconFromText(text: string, baseUrl: string): string | null {
+  const candidates: string[] = [];
+  const linkPattern = /<link\b[^>]*>/gi;
+  for (const tag of text.match(linkPattern) ?? []) {
+    if (!/\brel\s*=\s*["']?[^"'>]*icon/i.test(tag)) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (href) candidates.push(href);
+  }
+  candidates.push("/favicon.ico");
+  for (const candidate of candidates) {
+    try {
+      const resolved = new URL(candidate, baseUrl);
+      if (resolved.protocol === "http:" || resolved.protocol === "https:") {
+        return resolved.toString();
+      }
+    } catch {
+      /* 非法 URL 忽略，尝试下一个候选 */
+    }
+  }
+  return null;
+}
+
+/** 裸 host 补成可请求 URL（与检测同语义） */
+function siteBaseUrl(normalized: string): string {
+  return /:\d+$/.test(normalized) ? `http://${normalized}` : hostUrl(normalized);
 }
 
 const TIMEOUT_MS = 8000;
@@ -59,13 +127,23 @@ export async function checkHostConnectivity(
   }
   try {
     // 带显式端口的本地/自建服务多为 http；裸域名按 https 探测
-    const target = /:\d+$/.test(normalized) ? `http://${normalized}` : hostUrl(normalized);
-    await fetchFn(target, {
+    const target = siteBaseUrl(normalized);
+    const response = await fetchFn(target, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { "User-Agent": MOBILE_UA },
       redirect: "follow",
     });
-    return { ok: true, latencyMs: Date.now() - startedAt };
+    // 检测连通性的同时抓一页文本提取站点名称与图标；读取失败不影响连通性判定
+    let siteName: string | null = null;
+    let iconUrl: string | null = null;
+    try {
+      const text = await response.text();
+      siteName = extractSiteNameFromText(text);
+      iconUrl = extractSiteIconFromText(text, target);
+    } catch {
+      /* 响应体不可读时忽略名称与图标 */
+    }
+    return { ok: true, latencyMs: Date.now() - startedAt, siteName, iconUrl };
   } catch (err) {
     const name = (err as { name?: string }).name;
     return {

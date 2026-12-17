@@ -162,6 +162,41 @@
       "when": 1797433825126,
       "tag": "0022_drop-interface-legacy-fields",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797500000000,
+      "tag": "0023_jar-md5-and-suffix",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797500001000,
+      "tag": "0024_site-jar-binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797500002000,
+      "tag": "0025_migrate-site-jar-and-drop-column",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797500003000,
+      "tag": "0026_resource-site-icon-url",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1797500004000,
+      "tag": "0027_drop-resource-site-name-unique",
+      "breakpoints": true
     }
   ]
 }

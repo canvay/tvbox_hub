@@ -34,13 +34,41 @@ test("设置项池旅程：三池三页维护、方案编辑器可见、引用�
   await addDialog.getByRole("button", { name: "确定" }).click();
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池壁纸" })).toBeVisible();
 
-  // Spider Jar 页：弹窗新增
+  // Jar 包页：弹窗新增带 ;md5; 后缀的地址，md5 自动拆出独立字段
   await page.getByRole("link", { name: "Spider Jar" }).click();
   await page.getByRole("button", { name: "添加" }).click();
   await addDialog.getByLabel("Spider 名称").fill("e2e池爬虫");
-  await addDialog.getByLabel("Spider 地址").fill("https://jar.example.com/e2e.jar");
+  await addDialog
+    .getByLabel("Spider 地址")
+    .fill("https://jar.example.com/e2e.jar;md5;0123456789abcdef0123456789abcdef");
   await addDialog.getByRole("button", { name: "确定" }).click();
-  await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池爬虫" })).toBeVisible();
+  // Jar 包页改为表格：列头齐全，条目落在表格行里
+  const jarTable = page.locator("main table");
+  for (const header of ["标题", "地址", "md5", "接口数量", "操作"]) {
+    await expect(jarTable.getByRole("columnheader", { name: header })).toBeVisible();
+  }
+  const jarRow = jarTable.getByRole("row").filter({ hasText: "e2e池爬虫" });
+  await expect(jarRow).toBeVisible();
+  await expect(jarRow).toContainText("0123456789abcdef0123456789abcdef");
+  await expect(jarRow.getByRole("cell").nth(3)).toHaveText("0");
+  // 卡片横向撑满：表格宽度明显超过旧的 max-w-3xl（768px）
+  const jarTableBox = await jarTable.boundingBox();
+  expect(jarTableBox!.width).toBeGreaterThan(900);
+
+  // 操作列「查看接口」：先给该包绑一条 Java 接口，再点按钮校验弹窗内容
+  const listJar = (await (await page.request.get("/api/settings-pools")).json()) as {
+    spiderJars: Array<{ id: number; name: string }>;
+  };
+  const listJarId = listJar.spiderJars.find((j) => j.name === "e2e池爬虫")!.id;
+  const javaRes = await page.request.post("/api/sites", {
+    data: { name: "e2e包内接口", type: 3, url: "csp_E2E_POOL", spiderType: "java", jarId: listJarId },
+  });
+  expect(javaRes.status()).toBe(201);
+  await page.getByRole("button", { name: "查看 e2e池爬虫 包含的接口" }).click();
+  const viewDialog = page.getByRole("dialog");
+  await expect(viewDialog.getByText("e2e包内接口")).toBeVisible();
+  await expect(viewDialog.getByText("csp_E2E_POOL")).toBeVisible();
+  await viewDialog.getByRole("button", { name: "关闭" }).click();
 
   // 方案编辑态能看到三池新条目（只读态不展示勾选项，先点编辑）
   await page.getByRole("link", { name: "方案" }).click();

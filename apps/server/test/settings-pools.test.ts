@@ -61,6 +61,7 @@ describe("设置项池鉴权", () => {
         body: JSON.stringify({ name: "x", url: "https://x.com/a.jar" }),
       })).status,
     ).toBe(401);
+    expect((await rawApp("/api/settings-pools/spider-jars/1/interfaces")).status).toBe(401);
   });
 });
 
@@ -272,5 +273,195 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
     ).json()) as TvboxRepoConfig;
     expect(cfg2.spider).toBe("");
     expect((await overview()).spiderJars.some((j) => j.id === jar.id)).toBe(false);
+  });
+
+  it("带 ;md5; 后缀的地址拆出独立 md5、输出回拼、干净地址去重、接口数量统计", async () => {
+    const { req, overview, createProfile } = await makeApp();
+    const md5 = "0123456789abcdef0123456789abcdef";
+    const fullUrl = `https://jar.example.com/demo.jar;md5;${md5}`;
+    const created = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "带校验 jar", url: fullUrl }),
+    });
+    expect(created.status).toBe(201);
+    const jar = (await created.json()) as { id: number; url: string; md5: string | null };
+    expect(jar.url).toBe("https://jar.example.com/demo.jar");
+    expect(jar.md5).toBe(md5);
+    expect((await overview()).spiderJars.find((j) => j.id === jar.id)!.interfaceCount).toBe(0);
+
+    // 一条自带同名 jar 的 Java 接口 → 接口数量 +1
+    const siteRes = await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Java 站",
+        type: 3,
+        url: "csp_Demo",
+        spiderType: "java",
+        jarId: jar.id,
+      }),
+    });
+    expect(siteRes.status).toBe(201);
+    expect((await overview()).spiderJars.find((j) => j.id === jar.id)!.interfaceCount).toBe(1);
+
+    // 干净地址重复 → 409
+    const dupe = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "重复包", url: jar.url }),
+    });
+    expect(dupe.status).toBe(409);
+
+    // 方案选中该包 → 输出顶层 spider 回拼后缀
+    const profile = await createProfile("jar-md5-test");
+    await req(`/api/profiles/${profile.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ spiderId: jar.id }),
+    });
+    const cfg = (await (await req("/api/config/p/jar-md5-test.json")).json()) as TvboxRepoConfig;
+    expect(cfg.spider).toBe(fullUrl);
+  });
+
+  it("删除 Jar 包解除 Java 接口绑定；方案引用时回退到全局 spider，接口输出 jar 为空", async () => {
+    const { req, overview } = await makeApp();
+    const profileRes = await req("/api/profiles", {
+      method: "POST",
+      body: JSON.stringify({ name: "回退方案", slug: "fallback-test" }),
+    });
+    const profile = (await profileRes.json()) as { id: number };
+
+    const globalRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "全局包", url: "https://jar.example.com/global.jar" }),
+    });
+    const globalJar = (await globalRes.json()) as { id: number };
+    const siteJarRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "接口包", url: "https://jar.example.com/site.jar" }),
+    });
+    const siteJar = (await siteJarRes.json()) as { id: number };
+    await req(`/api/profiles/${profile.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ spiderId: globalJar.id }),
+    });
+
+    const siteRes = await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "回退 Java 站",
+        type: 3,
+        url: "csp_FALLBACK",
+        spiderType: "java",
+        jarId: siteJar.id,
+      }),
+    });
+    const site = (await siteRes.json()) as { id: number };
+    await req(`/api/profiles/${profile.id}/members`, {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: [site.id], channelIds: [], parseIds: [] }),
+    });
+
+    const before = (await (await req("/api/config/p/fallback-test.json")).json()) as TvboxRepoConfig;
+    expect(before.sites[0]!.jar).toBe("https://jar.example.com/site.jar");
+    expect(before.spider).toBe("https://jar.example.com/global.jar");
+
+    // 删除接口绑定的包：外键置 null，接口输出 jar 变为空（客户端回退到全局 spider）
+    expect((await req(`/api/settings-pools/spider-jars/${siteJar.id}`, { method: "DELETE" })).status).toBe(200);
+    const sites = (await (await req("/api/sites")).json()) as {
+      items: Array<{ id: number; jarId: number | null }>;
+    };
+    expect(sites.items.find((s) => s.id === site.id)!.jarId).toBeNull();
+    const after = (await (await req("/api/config/p/fallback-test.json")).json()) as TvboxRepoConfig;
+    expect(after.sites[0]!.jar == null || after.sites[0]!.jar === "").toBe(true);
+    expect(after.spider).toBe("https://jar.example.com/global.jar");
+    expect((await overview()).spiderJars.find((j) => j.id === globalJar.id)!.interfaceCount).toBe(0);
+  });
+
+  it("查询某 Jar 包绑定的 Java 接口列表：只返回 java 且已绑定的站点接口", async () => {
+    const { req } = await makeApp();
+    const jarRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "目标包", url: "https://jar.example.com/combo.jar" }),
+    });
+    const jar = (await jarRes.json()) as { id: number };
+    const otherRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "其它包", url: "https://jar.example.com/other.jar" }),
+    });
+    const other = (await otherRes.json()) as { id: number };
+
+    // 目标包绑定两条 java 接口 + 一条非 java 接口；其它包绑定一条 java 接口
+    await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "组合接口甲", type: 3, url: "csp_A", jarId: jar.id }),
+    });
+    await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "组合接口乙", type: 3, url: "csp_B", jarId: jar.id }),
+    });
+    await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "普通站", type: 1, url: "https://x.example.com/api", jarId: jar.id }),
+    });
+    await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "其它接口", type: 3, url: "csp_C", jarId: other.id }),
+    });
+
+    const res = await req(`/api/settings-pools/spider-jars/${jar.id}/interfaces`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { items: Array<{ name: string; url: string }> };
+    expect(body.items.map((i) => i.name).sort()).toEqual(["组合接口乙", "组合接口甲"]);
+    expect(body.items.every((i) => i.url.startsWith("csp_"))).toBe(true);
+
+    expect((await req("/api/settings-pools/spider-jars/99999/interfaces")).status).toBe(404);
+  });
+
+  it("Java 接口绑定 Jar 与方案顶层 spider 同包时，输出省略接口 jar；异包时保留", async () => {
+    const { req, createProfile } = await makeApp();
+    const topRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "顶层包", url: "https://jar.example.com/top.jar;md5;aaa" }),
+    });
+    const top = (await topRes.json()) as { id: number };
+    const otherRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "另包", url: "https://jar.example.com/other.jar" }),
+    });
+    const other = (await otherRes.json()) as { id: number };
+
+    const profile = await createProfile("top-spider-test");
+    await req(`/api/profiles/${profile.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ spiderId: top.id }),
+    });
+    // 甲绑定顶层包 → 输出省略 jar；乙绑定另一个包 → 保留各自 jar
+    const a = (await (
+      await req("/api/sites", {
+        method: "POST",
+        body: JSON.stringify({ name: "同包接口", type: 3, url: "csp_TOP", spiderType: "java", jarId: top.id }),
+      })
+    ).json()) as { id: number };
+    await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "异包接口", type: 3, url: "csp_OTHER", spiderType: "java", jarId: other.id }),
+    });
+    await req(`/api/profiles/${profile.id}/members`, {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: [a.id], channelIds: [], parseIds: [] }),
+    });
+    const cfgA = (await (await req("/api/config/p/top-spider-test.json")).json()) as TvboxRepoConfig;
+    expect(cfgA.spider).toBe("https://jar.example.com/top.jar;md5;aaa");
+    expect(cfgA.sites[0]).not.toHaveProperty("jar");
+
+    // 成员换成异包接口，接口 jar 应保留（全局 spider 仍是顶层包）
+    const b = (await (await req("/api/sites")).json()) as {
+      items: Array<{ id: number; name: string }>;
+    };
+    const otherId = b.items.find((s) => s.name === "异包接口")!.id;
+    await req(`/api/profiles/${profile.id}/members`, {
+      method: "PUT",
+      body: JSON.stringify({ siteIds: [otherId], channelIds: [], parseIds: [] }),
+    });
+    const cfgB = (await (await req("/api/config/p/top-spider-test.json")).json()) as TvboxRepoConfig;
+    expect(cfgB.sites[0]!.jar).toBe("https://jar.example.com/other.jar");
   });
 });

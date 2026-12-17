@@ -32,10 +32,10 @@ import SettingsPage from "./pages/Settings";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
-/** 后台导航（票 24）：数据流向两组——内容源（内容从哪来）与配置管理（配置怎么出） */
+/** 后台导航（票 24）：数据流向两组——资源管理（资源从哪来）与配置管理（配置怎么出） */
 const NAV_ITEMS = [
   { key: "overview", label: "概览", icon: MonitorPlay },
-  { key: "resourceSites", label: "站点", icon: Globe },
+  { key: "resourceSites", label: "影视站点", icon: Globe },
   { key: "sites", label: "站点接口", icon: Database },
   { key: "lives", label: "直播", icon: Tv },
   { key: "parses", label: "解析", icon: Puzzle },
@@ -72,7 +72,7 @@ function routePath(key: PageKey): string {
 /** 可展开收起的一级组：caption 为组名，keys 为二级项 */
 const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }> = [
   {
-    caption: "内容源",
+    caption: "资源管理",
     icon: Boxes,
     keys: ["resourceSites", "sites", "lives", "parses", "flags", "wallpapers", "spiderJars"],
   },
@@ -86,7 +86,7 @@ export default function App() {
   const [loginNotice, setLoginNotice] = useState("");
   // 各组折叠态：默认展开，避免初始时隐藏分组内页面
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    内容源: true,
+    资源管理: true,
     配置管理: true,
   });
   /** 左下角账号菜单展开态 */

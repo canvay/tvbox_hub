@@ -3,7 +3,8 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { buildRepoConfig, planRollback, type SiteType } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
 import { configVersions, sites } from "../db/schema.js";
-import { getDefaultMembers, setDefaultMembers } from "../profiles/membership.js";
+import { getDefaultMembers, getDefaultProfile, setDefaultMembers } from "../profiles/membership.js";
+import { loadJarAddresses } from "../profiles/jar-address.js";
 
 /** 版本上限（票 17）：只保留最近 10 个，最旧的自动挤出 */
 export const VERSION_LIMIT = 10;
@@ -19,6 +20,8 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
   /** 读取默认方案成员站点并生成配置（供快照与回滚前的自动存档共用） */
   async function buildCurrentSnapshot() {
     const members = await getDefaultMembers(db);
+    const defaultProfile = await getDefaultProfile(db);
+    const topSpiderId = defaultProfile.spiderId;
     // 按方案中的自定义顺序输出，与动态配置保持一致（缺失的站点跳过）
     const allSiteRows = members.siteIds.length
       ? await db.select().from(sites).where(inArray(sites.id, members.siteIds))
@@ -31,6 +34,10 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
     const overrideById = new Map(
       (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
     );
+    const jarAddresses = await loadJarAddresses(
+      db,
+      siteRows.map((r) => r.jarId ?? null),
+    );
     const config = buildRepoConfig({
       sites: siteRows.map((r) => {
         const o = overrideById.get(r.id);
@@ -40,7 +47,8 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
           type: r.type as SiteType,
           url: r.url,
           ext: r.ext,
-          jar: r.jar,
+          // Java 接口绑定的 Jar 与默认方案顶层 spider 同包时省略接口 jar（顶层已覆盖）
+          jar: r.jarId && r.jarId !== topSpiderId ? (jarAddresses.get(r.jarId) ?? null) : null,
           categories: o?.categories ?? undefined,
           style: o?.style ?? undefined,
           searchable: o?.searchable ?? undefined,

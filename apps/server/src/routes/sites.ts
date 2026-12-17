@@ -7,6 +7,7 @@ import {
   SPIDER_TYPES,
   extractHost,
   inferSpiderType,
+  parseJarAddress,
   parseTvboxConfig,
   type HealthStatus,
   type LastCheckInfo,
@@ -60,7 +61,7 @@ function toDto(
     url: row.url,
     remark: row.remark,
     ext: row.ext,
-    jar: row.jar,
+    jarId: row.jarId,
     spiderType: row.spiderType as SpiderType | null,
     host: row.host,
       createdAt: row.createdAt.toISOString(),
@@ -74,7 +75,7 @@ interface SiteInput {
   url: string;
   remark?: string;
   ext?: string | null;
-  jar?: string | null;
+  jarId?: number | null;
   spiderType?: SpiderType | null;
   /** 所属真实站点；显式 null 表示解除关联，省略则按 host 自动匹配 */
   siteId?: number | null;
@@ -146,21 +147,24 @@ function validateSiteInput(
     value.remark = b.remark?.trim() || undefined;
   }
 
-  // 扩展参数 / 站点 jar：可空字符串
-  const textFields = [
-    ["ext", EXT_MAX, "扩展参数"],
-    ["jar", JAR_MAX, "站点 jar"],
-  ] as const;
-  for (const [field, max, label] of textFields) {
-    const raw = b[field];
-    if (raw === undefined) continue;
+  // 扩展参数：可空字符串
+  if (b.ext !== undefined) {
+    const raw = b.ext;
     if (raw !== null && typeof raw !== "string") {
-      return { ok: false, error: `${label}必须是字符串或 null` };
+      return { ok: false, error: "扩展参数必须是字符串或 null" };
     }
-    if (typeof raw === "string" && raw.length > max) {
-      return { ok: false, error: `${label}不能超过 ${max} 字` };
+    if (typeof raw === "string" && raw.length > EXT_MAX) {
+      return { ok: false, error: `扩展参数不能超过 ${EXT_MAX} 字` };
     }
-    (value as Record<string, unknown>)[field] = raw === null ? null : (raw as string).trim() || null;
+    value.ext = raw === null ? null : (raw as string).trim() || null;
+  }
+
+  // 绑定的 Jar 包 id：正整数或 null（外键存在性由写路径校验）
+  if (b.jarId !== undefined) {
+    if (b.jarId !== null && !(Number.isInteger(b.jarId) && (b.jarId as number) > 0)) {
+      return { ok: false, error: "jarId 必须是正整数或 null" };
+    }
+    value.jarId = b.jarId as number | null;
   }
 
   if (b.spiderType !== undefined) {
@@ -324,6 +328,10 @@ export function registerSiteRoutes(
     } else {
       siteId = await findSiteIdByHost(host);
     }
+    if (v.value.jarId != null) {
+      const [jar] = await db.select().from(spiderJars).where(eq(spiderJars.id, v.value.jarId));
+      if (!jar) return c.json({ error: "指定的 Jar 包不存在" }, 400);
+    }
 
     const [row] = await db
       .insert(sites)
@@ -334,7 +342,7 @@ export function registerSiteRoutes(
         siteId,
         remark: v.value.remark ?? null,
         ext: v.value.ext ?? null,
-        jar: v.value.jar ?? null,
+        jarId: v.value.jarId ?? null,
         spiderType,
         host,
       })
@@ -385,6 +393,10 @@ export function registerSiteRoutes(
       resolvedSiteId = siteId;
     } else {
       resolvedSiteId = reconnect ? await findSiteIdByHost(host) : current.siteId;
+    }
+    if (v.value.jarId != null) {
+      const [jar] = await db.select().from(spiderJars).where(eq(spiderJars.id, v.value.jarId));
+      if (!jar) return c.json({ error: "指定的 Jar 包不存在" }, 400);
     }
 
     const [row] = await db
@@ -552,6 +564,24 @@ export function registerSiteRoutes(
       api: string;
     }> = [];
     const seenBatch = new Set<string>(); // 批内去重：同一 api 只处理一次
+    // Java 接口的绑定信息由预览带出；服务端重新推断 spiderType，只复核绑定 url 合法性
+    function bindingFromRaw(
+      raw: Record<string, unknown>,
+      spiderType: SpiderType | null,
+    ): ParsedSiteEntry["jarBinding"] {
+      if (spiderType !== "java") return null;
+      const value = raw.jarBinding;
+      if (!value || typeof value !== "object") return null;
+      const b = value as { url?: unknown; md5?: unknown; suffix?: unknown; source?: unknown };
+      const url = typeof b.url === "string" ? b.url.trim() : "";
+      if (!/^https?:\/\/.+/i.test(url) || url.length > JAR_MAX) return null;
+      return {
+        url,
+        md5: typeof b.md5 === "string" && b.md5.trim() ? b.md5.trim() : null,
+        suffix: typeof b.suffix === "string" ? b.suffix : "",
+        source: b.source === "global" ? "global" : "site",
+      };
+    }
     for (const raw of rawSites as Array<Record<string, unknown>>) {
       const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
       const api = typeof raw.api === "string" && raw.api.trim() ? raw.api.trim() : null;
@@ -565,6 +595,12 @@ export function registerSiteRoutes(
         continue;
       }
       seenBatch.add(api);
+      const inferredType = type === 3 ? inferSpiderType(api) : null;
+      const binding = bindingFromRaw(raw, inferredType);
+      if (inferredType === "java" && !binding) {
+        skipped.push(`${name}：Java 接口未绑定 Jar 包，已跳过`);
+        continue;
+      }
       const existing = existingByUrl.get(api);
       if (existing !== undefined) {
         // 已存在：显式标记覆盖才更新，否则维持跳过（导入不冲掉手动整理的成果）
@@ -582,8 +618,56 @@ export function registerSiteRoutes(
         // js 爬虫源沿用预览解析出的 host；其余爬虫类型跳过，常规站点取 api 域名
         host: type === 3 ? cleanHost(raw.host) : extractHost(api),
         ext: typeof raw.ext === "string" ? raw.ext : undefined,
-        jar: typeof raw.jar === "string" && raw.jar.trim() ? raw.jar.trim().slice(0, JAR_MAX) : null,
+        jarBinding: binding,
       });
+    }
+
+    /* ---------------- Jar 包：先导入，供 Java 站点接口绑定时复用 ---------------- */
+    const SPIDER_URL_MAX = 500;
+    const jarIdByUrl = new Map(
+      (await db.select({ id: spiderJars.id, url: spiderJars.url }).from(spiderJars)).map(
+        (r) => [r.url, r.id],
+      ),
+    );
+    const seenSpiderBatch = new Set<string>();
+    let spidersImported = 0;
+    let spidersUpdated = 0;
+    for (const raw of rawSpiders as Array<Record<string, unknown>>) {
+      const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
+      const url = typeof raw.url === "string" && raw.url.trim() ? raw.url.trim() : null;
+      if (!name || !url || url.length > SPIDER_URL_MAX || !/^https?:\/\/.+/i.test(url)) {
+        skipped.push(`${name ?? url ?? "未知 Jar 包条目"}：Jar 包数据不完整`);
+        continue;
+      }
+      if (seenSpiderBatch.has(url)) {
+        skipped.push(`${name}：批内重复`);
+        continue;
+      }
+      seenSpiderBatch.add(url);
+      // 兼容旧预览直接传带后缀的地址：入库前统一拆成干净 url + md5 + suffix
+      const split = parseJarAddress(url);
+      const cleanUrl = split.url;
+      const md5 = typeof raw.md5 === "string" && raw.md5.trim() ? raw.md5.trim() : split.md5;
+      const suffix = typeof raw.suffix === "string" ? raw.suffix : split.suffix;
+      const existingId = jarIdByUrl.get(cleanUrl);
+      if (existingId !== undefined) {
+        if (raw.overwrite === true) {
+          await db
+            .update(spiderJars)
+            .set({ name, md5, urlSuffix: suffix })
+            .where(eq(spiderJars.id, existingId));
+          spidersUpdated++;
+        } else {
+          skipped.push(`${name}：Jar 包地址已存在`);
+        }
+        continue;
+      }
+      const [created] = await db
+        .insert(spiderJars)
+        .values({ name, url: cleanUrl, md5, urlSuffix: suffix })
+        .returning();
+      jarIdByUrl.set(cleanUrl, created!.id);
+      spidersImported++;
     }
 
     const inserted: SiteRow[] = [];
@@ -592,6 +676,21 @@ export function registerSiteRoutes(
         (r) => [r.host, r.id],
       ),
     );
+    // 接口绑定时按干净 URL 复用已有 Jar 包，未命中则自动建包
+    async function ensureJarId(
+      binding: NonNullable<ParsedSiteEntry["jarBinding"]>,
+      fallbackName: string,
+    ): Promise<number> {
+      const existing = jarIdByUrl.get(binding.url);
+      if (existing !== undefined) return existing;
+      const name = binding.url.split("?")[0]!.split("/").filter(Boolean).pop() || fallbackName;
+      const [created] = await db
+        .insert(spiderJars)
+        .values({ name, url: binding.url, md5: binding.md5, urlSuffix: binding.suffix })
+        .returning();
+      jarIdByUrl.set(binding.url, created!.id);
+      return created!.id;
+    }
     for (const entry of toImport) {
       const [row] = await db
         .insert(sites)
@@ -605,7 +704,7 @@ export function registerSiteRoutes(
           spiderType: entry.type === 3 ? inferSpiderType(entry.api) : null,
           host: entry.host,
           ext: entry.ext ?? null,
-          jar: entry.jar ?? null,
+          jarId: entry.jarBinding ? await ensureJarId(entry.jarBinding, entry.name) : null,
         })
         .returning();
       inserted.push(row!);
@@ -711,39 +810,6 @@ export function registerSiteRoutes(
       }
       await db.insert(parses).values({ name, type, url });
       parsesImported++;
-    }
-
-    /* ---------------- spider jar（票 25）：url 匹配键，overwrite 覆盖更新名称 ---------------- */
-    const SPIDER_URL_MAX = 500;
-    const spiderRows = await db.select({ id: spiderJars.id, url: spiderJars.url }).from(spiderJars);
-    const spiderByUrl = new Map(spiderRows.map((r) => [r.url, r.id]));
-    const seenSpiderBatch = new Set<string>();
-    let spidersImported = 0;
-    let spidersUpdated = 0;
-    for (const raw of rawSpiders as Array<Record<string, unknown>>) {
-      const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
-      const url = typeof raw.url === "string" && raw.url.trim() ? raw.url.trim() : null;
-      if (!name || !url || url.length > SPIDER_URL_MAX || !/^https?:\/\/.+/i.test(url)) {
-        skipped.push(`${name ?? url ?? "未知 spider 条目"}：spider 数据不完整`);
-        continue;
-      }
-      if (seenSpiderBatch.has(url)) {
-        skipped.push(`${name}：批内重复`);
-        continue;
-      }
-      seenSpiderBatch.add(url);
-      const existingId = spiderByUrl.get(url);
-      if (existingId !== undefined) {
-        if (raw.overwrite === true) {
-          await db.update(spiderJars).set({ name }).where(eq(spiderJars.id, existingId));
-          spidersUpdated++;
-        } else {
-          skipped.push(`${name}：spider 地址已存在`);
-        }
-        continue;
-      }
-      await db.insert(spiderJars).values({ name, url });
-      spidersImported++;
     }
 
     // 导入后只检测关联的真实站点（接口自身不参与检测）；同一站点只探一次

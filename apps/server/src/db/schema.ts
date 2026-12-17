@@ -7,15 +7,17 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 /**
- * 真实站点（互联网影视资源站）：以 host 为唯一身份、name 唯一（TVBox 站点列表展示）。
+ * 真实站点（互联网影视资源站）：以 host 为唯一身份；name 为展示名，允许重复。
  * 一个真实站点可下挂多个站点接口（sites 表）。
  */
 export const resourceSites = sqliteTable("resource_sites", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   /** 资源站身份：域名[:端口]（小写） */
   host: text("host").notNull().unique(),
-  /** TVBox 站点列表展示名，全局唯一 */
-  name: text("name").notNull().unique(),
+  /** TVBox 站点列表展示名，允许重复 */
+  name: text("name").notNull(),
+  /** 检测时抓取到的站点图标地址（http(s) URL）；null 表示未抓到 */
+  iconUrl: text("icon_url"),
   /** 代表该站点的默认接口；未设置时取创建最早的接口，删除该接口时置空 */
   defaultInterfaceId: integer("default_interface_id").references(
     (): AnySQLiteColumn => sites.id,
@@ -52,8 +54,10 @@ export const sites = sqliteTable("sites", {
   remark: text("remark"),
   /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
   ext: text("ext"),
-  /** 站点级 jar 包地址（Java 爬虫源可带 ;md5;hash 后缀） */
-  jar: text("jar"),
+  /** Java 站点接口绑定的 Jar 包；删除包时解除绑定 */
+  jarId: integer("jar_id").references((): AnySQLiteColumn => spiderJars.id, {
+    onDelete: "set null",
+  }),
   /** type=3 爬虫源的引擎分类：js / python / java / http / unknown；非爬虫源为 null */
   spiderType: text("spider_type"),
   /** js 爬虫源从规则脚本解析出的资源站地址（域名或 URL，null 表示未解析） */
@@ -226,11 +230,18 @@ export const wallpapers = sqliteTable("wallpapers", {
 export type WallpaperRow = typeof wallpapers.$inferSelect;
 export type NewWallpaperRow = typeof wallpapers.$inferInsert;
 
-/** spider_jars 池：方案单选（TVBox spider 字段单值） */
+/**
+ * Jar 包池：方案单选（TVBox spider 字段单值）。
+ * url 存干净地址，md5 与原始分号后缀从地址拆出；输出时回拼后缀。
+ */
 export const spiderJars = sqliteTable("spider_jars", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   url: text("url").notNull(),
+  /** 从地址后缀拆出的 md5；无有效值时为 null */
+  md5: text("md5"),
+  /** 原始分号后缀（含 hash），输出时逐字节回拼 */
+  urlSuffix: text("url_suffix"),
 });
 
 export type SpiderJarRow = typeof spiderJars.$inferSelect;

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   FlagPoolItem,
+  JarBoundInterface,
   PoolReference,
   SettingsPoolsResponse,
   SpiderJarPoolItem,
@@ -30,6 +31,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ExternalLink } from "@/components/external-link";
 
 /** 池类型：决定 API 路径与条目形态（flags 只有值，其余为名称 + 地址） */
@@ -141,11 +143,66 @@ function PoolRow({
   );
 }
 
+/** Jar 包表格行：标题 / 地址 / md5 / 接口数量 / 操作 */
+function JarRow({
+  item,
+  onViewInterfaces,
+  onEdit,
+  onDelete,
+}: {
+  item: SpiderJarPoolItem;
+  onViewInterfaces: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <TableRow>
+      <TableCell className="font-medium">{item.name}</TableCell>
+      <TableCell className="max-w-96 truncate font-mono text-xs text-muted-foreground">
+        <ExternalLink href={item.url} />
+      </TableCell>
+      <TableCell className="font-mono text-xs">{item.md5 || "—"}</TableCell>
+      <TableCell className="text-right tabular-nums">{item.interfaceCount}</TableCell>
+      <TableCell className="text-right">
+        <div className="flex justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`查看 ${item.name} 包含的接口`}
+            title="查看包含的接口"
+            onClick={onViewInterfaces}
+          >
+            <Eye />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`编辑 Jar 包 ${item.name}`}
+            title="编辑"
+            onClick={onEdit}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            variant="link-danger"
+            size="icon"
+            aria-label={`删除 Jar 包 ${item.name}`}
+            title="删除"
+            onClick={onDelete}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 /** 新增 / 编辑弹窗状态：null 为关闭；两态共用同一组表单字段，编辑态额外带条目 id */
-type FormFields = { value: string; name: string; url: string };
+type FormFields = { value: string; name: string; url: string; md5: string };
 type FormState = FormFields & ({ mode: "add" } | { mode: "edit"; id: number });
 
-const EMPTY_FIELDS: FormFields = { value: "", name: "", url: "" };
+const EMPTY_FIELDS: FormFields = { value: "", name: "", url: "", md5: "" };
 
 interface DeleteTarget {
   id: number;
@@ -167,6 +224,27 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
   const [form, setForm] = useState<FormState | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  /* 查看 Jar 包包含的接口：弹窗目标包 + 接口列表 */
+  const [viewingJar, setViewingJar] = useState<{ id: number; name: string } | null>(null);
+  const [jarInterfaces, setJarInterfaces] = useState<JarBoundInterface[]>([]);
+  const [viewingLoading, setViewingLoading] = useState(false);
+
+  async function openInterfaces(jar: SpiderJarPoolItem) {
+    setViewingJar({ id: jar.id, name: jar.name });
+    setJarInterfaces([]);
+    setViewingLoading(true);
+    try {
+      const res = await fetch(`/api/settings-pools/spider-jars/${jar.id}/interfaces`);
+      if (res.ok) {
+        const body = (await res.json()) as { items: JarBoundInterface[] };
+        setJarInterfaces(body.items);
+      } else {
+        toast.error("加载包内接口失败");
+      }
+    } finally {
+      setViewingLoading(false);
+    }
+  }
 
   const load = useCallback(async () => {
     const res = await fetch("/api/settings-pools");
@@ -212,7 +290,13 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
       const res = await fetch(`/api/settings-pools/${meta.path}${isEdit ? `/${form.id}` : ""}`, {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isFlags ? { value } : { name, url }),
+        body: JSON.stringify(
+          isFlags
+            ? { value }
+            : kind === "spider-jars"
+              ? { name, url, md5: form.md5.trim() }
+              : { name, url },
+        ),
       });
       if (!res.ok) return handleError(res, isEdit ? "保存失败" : "添加失败");
       toast.success(
@@ -245,7 +329,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
 
   return (
     <>
-      <Card className="max-w-3xl">
+      <Card className={kind === "spider-jars" ? undefined : "max-w-3xl"}>
         <CardHeader>
           <div>
             <CardTitle>
@@ -263,6 +347,45 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
             <p className="rounded-base border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
               {meta.emptyHint}
             </p>
+          ) : kind === "spider-jars" ? (
+            <div className="rounded-base border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>标题</TableHead>
+                    <TableHead>地址</TableHead>
+                    <TableHead>md5</TableHead>
+                    <TableHead className="text-right">接口数量</TableHead>
+                    <TableHead className="w-24 text-right">操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item) => {
+                    if (!("md5" in item)) return null;
+                    return (
+                      <JarRow
+                        key={item.id}
+                        item={item}
+                        onViewInterfaces={() => void openInterfaces(item)}
+                        onEdit={() =>
+                          setForm({
+                            mode: "edit",
+                            id: item.id,
+                            value: "",
+                            name: item.name,
+                            url: item.url,
+                            md5: item.md5 ?? "",
+                          })
+                        }
+                        onDelete={() =>
+                          setDeleting({ id: item.id, label: item.name, profiles: item.profiles })
+                        }
+                      />
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           ) : (
             <ul className="divide-y divide-border rounded-base border border-border">
               {items.map((item) => (
@@ -283,6 +406,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
                       value: "value" in item ? item.value : "",
                       name: "name" in item ? item.name : "",
                       url: "url" in item ? item.url : "",
+                      md5: "md5" in item ? (item.md5 ?? "") : "",
                     })
                   }
                   onDelete={() =>
@@ -350,6 +474,17 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
                       onChange={(e) => setForm({ ...form, url: e.target.value })}
                     />
                   </div>
+                  {kind === "spider-jars" && (
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="pool-form-md5">md5（可选）</Label>
+                      <Input
+                        id="pool-form-md5"
+                        placeholder="粘贴带 ;md5; 后缀的地址会自动解析，也可手工填写"
+                        value={form.md5}
+                        onChange={(e) => setForm({ ...form, md5: e.target.value })}
+                      />
+                    </div>
+                  )}
                 </>
               )}
               <DialogFooter>
@@ -361,6 +496,31 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
                 </Button>
               </DialogFooter>
             </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 查看 Jar 包包含的 Java 接口 */}
+      <Dialog open={viewingJar !== null} onOpenChange={(open) => !open && setViewingJar(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>「{viewingJar?.name}」包含的接口</DialogTitle>
+          </DialogHeader>
+          {viewingLoading ? (
+            <Spinner text="加载包内接口…" />
+          ) : jarInterfaces.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              该 Jar 包暂无绑定的 Java 站点接口
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-base border border-border">
+              {jarInterfaces.map((entry) => (
+                <li key={entry.id} className="flex flex-col gap-0.5 px-3 py-2">
+                  <span className="text-sm font-medium">{entry.siteName ?? entry.name}</span>
+                  <span className="truncate font-mono text-xs text-subtle">{entry.url}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </DialogContent>
       </Dialog>

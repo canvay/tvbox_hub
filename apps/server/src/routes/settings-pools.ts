@@ -1,11 +1,18 @@
 import { Hono } from "hono";
 import { asc, eq, ne, and } from "drizzle-orm";
-import type { SettingsPoolsResponse } from "@tvbox-hub/shared";
+import {
+  parseJarAddress,
+  type JarInterfacesResponse,
+  type SettingsPoolsResponse,
+  type SpiderType,
+} from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
 import {
   flagItems,
   profileFlags,
   profiles,
+  resourceSites,
+  sites,
   spiderJars,
   wallpapers,
 } from "../db/schema.js";
@@ -57,10 +64,12 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
   const router = new Hono();
 
   async function buildOverview(): Promise<SettingsPoolsResponse> {
-    const [flagRows, wpRows, jarRows, profileRows, flagRefRows] = await Promise.all([
+    const [flagRows, wpRows, jarRows, siteJarRows, profileRows, flagRefRows] = await Promise.all([
       db.select().from(flagItems).orderBy(asc(flagItems.id)),
       db.select().from(wallpapers).orderBy(asc(wallpapers.id)),
       db.select().from(spiderJars).orderBy(asc(spiderJars.id)),
+      // 接口数量：按 jarId 绑定统计
+      db.select({ jarId: sites.jarId }).from(sites),
       db
         .select({
           id: profiles.id,
@@ -88,6 +97,13 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
       flagRefs.set(ref.flagItemId, list);
     }
 
+    const interfaceCountById = new Map<number, number>();
+    for (const row of siteJarRows) {
+      if (row.jarId !== null) {
+        interfaceCountById.set(row.jarId, (interfaceCountById.get(row.jarId) ?? 0) + 1);
+      }
+    }
+
     return {
       flags: flagRows.map((row) => ({
         id: row.id,
@@ -106,6 +122,8 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
         id: row.id,
         name: row.name,
         url: row.url,
+        md5: row.md5,
+        interfaceCount: interfaceCountById.get(row.id) ?? 0,
         profiles: profileRows
           .filter((p) => p.spiderId === row.id)
           .map((p) => ({ id: p.id, name: p.name })),
@@ -199,34 +217,96 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
 
   /* ---------------- spider-jars ---------------- */
 
+  /** 查询绑定到某 Jar 包的 Java 站点接口，供方案编辑器选包后展开勾选 */
+  router.get("/spider-jars/:id/interfaces", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的 spider id" }, 400);
+    }
+    const [jar] = await db.select().from(spiderJars).where(eq(spiderJars.id, id));
+    if (!jar) return c.json({ error: "Spider 不存在" }, 404);
+    const rows = await db
+      .select({
+        id: sites.id,
+        name: sites.name,
+        url: sites.url,
+        siteId: sites.siteId,
+        siteName: resourceSites.name,
+        spiderType: sites.spiderType,
+      })
+      .from(sites)
+      .leftJoin(resourceSites, eq(sites.siteId, resourceSites.id))
+      .where(and(eq(sites.jarId, id), eq(sites.spiderType, "java")))
+      .orderBy(asc(sites.id));
+    const body: JarInterfacesResponse = {
+      items: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        url: r.url,
+        siteId: r.siteId,
+        siteName: r.siteName,
+        spiderType: (r.spiderType as SpiderType | null) ?? null,
+      })),
+    };
+    return c.json(body);
+  });
+
   router.post("/spider-jars", async (c) => {
     const body = await c.req
-      .json<{ name?: unknown; url?: unknown }>()
+      .json<{ name?: unknown; url?: unknown; md5?: unknown }>()
       .catch(() => null);
     const parsed = parseNamedUrl(body, { name: "Spider 名称", url: "Spider 地址" });
     if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const split = parseJarAddress(parsed.url!);
+    // 表单 md5 留空时回退到地址后缀拆出的值，避免空串覆盖解析结果
+    const explicitMd5 = typeof body?.md5 === "string" ? body.md5.trim() : "";
+    const md5 = explicitMd5 || split.md5;
+    const [dupe] = await db
+      .select()
+      .from(spiderJars)
+      .where(eq(spiderJars.url, split.url));
+    if (dupe) return c.json({ error: "Jar 包地址已存在" }, 409);
     const [row] = await db
       .insert(spiderJars)
-      .values({ name: parsed.name!, url: parsed.url! })
+      .values({ name: parsed.name!, url: split.url, md5, urlSuffix: split.suffix })
       .returning();
-    return c.json({ id: row!.id, name: row!.name, url: row!.url, profiles: [] }, 201);
+    return c.json(
+      {
+        id: row!.id,
+        name: row!.name,
+        url: row!.url,
+        md5: row!.md5,
+        interfaceCount: 0,
+        profiles: [],
+      },
+      201,
+    );
   });
 
   router.put("/spider-jars/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 spider id" }, 400);
     const body = await c.req
-      .json<{ name?: unknown; url?: unknown }>()
+      .json<{ name?: unknown; url?: unknown; md5?: unknown }>()
       .catch(() => null);
     const parsed = parseNamedUrl(body, { name: "Spider 名称", url: "Spider 地址" });
     if (parsed.error) return c.json({ error: parsed.error }, 400);
+    const split = parseJarAddress(parsed.url!);
+    // 表单 md5 留空时回退到地址后缀拆出的值，避免空串覆盖解析结果
+    const explicitMd5 = typeof body?.md5 === "string" ? body.md5.trim() : "";
+    const md5 = explicitMd5 || split.md5;
+    const [dupe] = await db
+      .select()
+      .from(spiderJars)
+      .where(and(eq(spiderJars.url, split.url), ne(spiderJars.id, id)));
+    if (dupe) return c.json({ error: "Jar 包地址已存在" }, 409);
     const [row] = await db
       .update(spiderJars)
-      .set({ name: parsed.name!, url: parsed.url! })
+      .set({ name: parsed.name!, url: split.url, md5, urlSuffix: split.suffix })
       .where(eq(spiderJars.id, id))
       .returning();
     if (!row) return c.json({ error: "Spider 不存在" }, 404);
-    return c.json({ id: row.id, name: row.name, url: row.url });
+    return c.json({ id: row.id, name: row.name, url: row.url, md5: row.md5 });
   });
 
   router.delete("/spider-jars/:id", async (c) => {

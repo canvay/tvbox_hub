@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Plus, Zap } from "lucide-react";
-import type { ResourceSite } from "@tvbox-hub/shared";
+import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,6 +40,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
+import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
+import { SiteIcon } from "@/components/site-icon";
 
 interface HealthRecord {
   id: number;
@@ -81,6 +83,9 @@ export default function ResourceSites() {
   const [recordsFor, setRecordsFor] = useState<ResourceSite | null>(null);
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
+  const [detailSiteId, setDetailSiteId] = useState<number | null>(null);
+  const [editInterfaces, setEditInterfaces] = useState<Site[]>([]);
+  const [editInterfacesLoading, setEditInterfacesLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -107,10 +112,11 @@ export default function ResourceSites() {
     setEditing(null);
     setForm(EMPTY_FORM);
     setFormErrors({});
+    setEditInterfaces([]);
     setFormOpen(true);
   }
 
-  function openEdit(site: ResourceSite) {
+  async function openEdit(site: ResourceSite) {
     setEditing(site);
     setForm({
       host: site.host,
@@ -120,6 +126,18 @@ export default function ResourceSites() {
     });
     setFormErrors({});
     setFormOpen(true);
+    setEditInterfaces([]);
+    setEditInterfacesLoading(true);
+    try {
+      const res = await fetch(`/api/resource-sites/${site.id}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as ResourceSiteDetail;
+      setEditInterfaces(body.interfaces);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "加载站点接口失败");
+    } finally {
+      setEditInterfacesLoading(false);
+    }
   }
 
   function validateForm(): boolean {
@@ -277,8 +295,8 @@ export default function ResourceSites() {
             <TableHeader>
               <TableRow>
                 <TableHead>名称</TableHead>
-                <TableHead>Host</TableHead>
-                <TableHead>接口数</TableHead>
+                <TableHead>网址</TableHead>
+                <TableHead>接口</TableHead>
                 <TableHead>健康（最近延迟）</TableHead>
                 <TableHead>备注</TableHead>
                 <TableHead>操作</TableHead>
@@ -289,16 +307,31 @@ export default function ResourceSites() {
                 const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
                 return (
                   <TableRow key={site.id}>
-                    <TableCell className="font-medium">{site.name}</TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-1.5">
+                        <SiteIcon url={site.iconUrl} name={site.name} host={site.host} />
+                        {site.name}
+                      </div>
+                    </TableCell>
+                    <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
                       <ExternalLink href={`https://${site.host}`} className="text-muted-foreground">
-                        {site.host}
+                        {`https://${site.host}`}
                       </ExternalLink>
                     </TableCell>
-                    <TableCell className="tabular-nums">{site.interfaceCount}</TableCell>
                     <TableCell>
                       <button
                         type="button"
+                        className="cursor-pointer tabular-nums underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        onClick={() => setDetailSiteId(site.id)}
+                        title="查看接口详情"
+                      >
+                        {site.interfaceCount}
+                      </button>
+                    </TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        aria-label="查看检测记录"
                         className="flex cursor-pointer items-center gap-1.5 rounded-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         onClick={() => void openRecords(site)}
                         title="查看检测记录"
@@ -319,10 +352,10 @@ export default function ResourceSites() {
                         <Button variant="link" size="sm" disabled={checkingId === site.id} onClick={() => void handleCheck(site)}>
                           检测
                         </Button>
-                        <Button variant="link" size="sm" onClick={() => void openRecords(site)}>
-                          记录
+                        <Button variant="link" size="sm" onClick={() => setDetailSiteId(site.id)}>
+                          查看
                         </Button>
-                        <Button variant="link" size="sm" onClick={() => openEdit(site)}>
+                        <Button variant="link" size="sm" onClick={() => void openEdit(site)}>
                           编辑
                         </Button>
                         <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
@@ -358,7 +391,7 @@ export default function ResourceSites() {
               <Label htmlFor="resource-site-name">站点名称</Label>
               <Input
                 id="resource-site-name"
-                placeholder="显示在 TVBox 站点列表中，需唯一"
+                placeholder="显示在 TVBox 站点列表中"
                 maxLength={100}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -377,14 +410,26 @@ export default function ResourceSites() {
             </div>
             {editing && (
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="resource-site-default">默认接口 id</Label>
-                <Input
-                  id="resource-site-default"
-                  placeholder="留空表示取创建最早的接口"
-                  value={form.defaultInterfaceId}
-                  onChange={(e) => setForm({ ...form, defaultInterfaceId: e.target.value })}
-                />
-                <p className="text-xs text-subtle">仅可填该站点下已关联接口的 id。</p>
+                <Label htmlFor="resource-site-default">默认接口</Label>
+                <Select
+                  value={form.defaultInterfaceId || "__none__"}
+                  onValueChange={(value) =>
+                    setForm({ ...form, defaultInterfaceId: value === "__none__" ? "" : value })
+                  }
+                >
+                  <SelectTrigger id="resource-site-default" className="w-full">
+                    <SelectValue placeholder={editInterfacesLoading ? "加载接口…" : "选择默认接口"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">不设置（取创建最早的接口）</SelectItem>
+                    {editInterfaces.map((entry) => (
+                      <SelectItem key={entry.id} value={String(entry.id)}>
+                        {entry.name} · #{entry.id}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-subtle">仅可选择该站点下已关联的接口。</p>
               </div>
             )}
             <DialogFooter>
@@ -457,6 +502,8 @@ export default function ResourceSites() {
           )}
         </DialogContent>
       </Dialog>
+
+      <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
     </Card>
   );
 }

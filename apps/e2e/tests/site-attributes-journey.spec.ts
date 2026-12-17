@@ -14,6 +14,13 @@ const NAME = "e2e属性站";
 test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → 配置输出", async ({ page }) => {
   await login(page);
 
+  // 建一个 Jar 包，编辑站点时通过下拉绑定（jar 不再是站点表单里的自由文本）
+  const jarRes = await page.request.post("/api/settings-pools/spider-jars", {
+    data: { name: "e2e属性包", url: "https://e2e-attrs.example.com/spider.jar;md5;abc" },
+  });
+  expect(jarRes.status()).toBe(201);
+  const jar = (await jarRes.json()) as { id: number };
+
   // 新增站点
   await page.getByRole("link", { name: "站点接口", exact: true }).click();
   await page.getByRole("button", { name: "添加接口" }).click();
@@ -22,20 +29,21 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await add.getByLabel("接口地址").fill("https://e2e-attrs.example.com/api.php/provide/vod");
   await add.getByRole("button", { name: /确\s*定/ }).click();
 
-  // 编辑补齐站点级属性（只有 ext/jar，展示类字段不在站点表单里）
   const row = page.getByRole("row", { name: new RegExp(NAME) });
   await row.getByRole("button", { name: "编辑" }).click();
   const edit = page.getByRole("dialog");
   await edit.getByLabel("扩展参数（ext）").fill('{"flag":"ad"}');
-  await edit.getByLabel("站点 jar（Java 爬虫源）").fill("https://e2e-attrs.example.com/spider.jar;md5;abc");
+  await edit.getByLabel("绑定的 Jar 包（Java 爬虫源）").click();
+  await page.getByRole("option", { name: /e2e属性包/ }).click();
   await edit.getByRole("button", { name: /确\s*定/ }).click();
   await expect(row).toBeVisible();
 
   const site = (await (
     await page.request.get("/api/sites")
-  ).json()) as { items: Array<{ id: number; name: string; ext: string }> };
+  ).json()) as { items: Array<{ id: number; name: string; ext: string; jarId: number | null }> };
   const saved = site.items.find((s) => s.name === NAME)!;
   expect(saved.ext).toBe('{"flag":"ad"}');
+  expect(saved.jarId).toBe(jar.id);
 
   // 加入默认方案
   const members = (await (
@@ -47,7 +55,10 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
 
   // 方案里设置该站点的展示与播放覆盖
   await page.getByRole("link", { name: "方案", exact: true }).click();
+  // 等详情数据回填完成（回填 effect 会把编辑态重置回查看态），再进入编辑
+  await expect(page.getByText(/方案详情：/)).toBeVisible();
   await page.getByTestId("edit-profile").click();
+  await expect(page.getByText(/编辑方案：/)).toBeVisible();
   await page.getByLabel("站点筛选").fill(NAME);
   const siteRow = page.locator(`[data-testid='site-row-${saved.id}']`);
   await siteRow.getByRole("button", { name: /站点设置/ }).click();

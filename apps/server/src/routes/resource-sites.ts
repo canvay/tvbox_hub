@@ -3,7 +3,15 @@ import { and, asc, desc, eq, inArray, like, max, sql } from "drizzle-orm";
 import type { AppDatabase } from "../db/index.js";
 import { healthChecks, resourceSites, sites } from "../db/schema.js";
 import { checkHostConnectivity } from "../health/check.js";
-import type { HealthStatus, LastCheckInfo, ResourceSite } from "@tvbox-hub/shared";
+import type {
+  HealthStatus,
+  LastCheckInfo,
+  ResourceSite,
+  ResourceSiteDetail,
+  Site,
+  SiteType,
+  SpiderType,
+} from "@tvbox-hub/shared";
 
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
@@ -27,6 +35,7 @@ function toDto(
     id: row.id,
     host: row.host,
     name: row.name,
+    iconUrl: row.iconUrl,
     defaultInterfaceId: row.defaultInterfaceId,
     remark: row.remark,
     interfaceCount,
@@ -99,9 +108,38 @@ export function registerResourceSiteRoutes(
     return toDto(effective, count.get(row.id) ?? 0, lastChecks.get(row.id) ?? null);
   }
 
-  /** 检测一个站点：记录历史 + 更新站点健康状态 + 滚动裁剪 */
+  /** 抓取到的站点名称落库：仅当名称非空且与当前不同时更新（名称允许重复） */
+  async function applyDetectedName(
+    row: typeof resourceSites.$inferSelect,
+    name: string | null | undefined,
+  ): Promise<string> {
+    const detected = name?.trim();
+    if (!detected || detected === row.name) return row.name;
+    await db
+      .update(resourceSites)
+      .set({ name: detected, updatedAt: new Date() })
+      .where(eq(resourceSites.id, row.id));
+    return detected;
+  }
+
+  /** 抓取到的站点图标地址落库：非空且与当前不同时更新 */
+  async function applyDetectedIcon(
+    row: typeof resourceSites.$inferSelect,
+    iconUrl: string | null | undefined,
+  ): Promise<void> {
+    const detected = iconUrl?.trim();
+    if (!detected || detected === row.iconUrl) return;
+    await db
+      .update(resourceSites)
+      .set({ iconUrl: detected, updatedAt: new Date() })
+      .where(eq(resourceSites.id, row.id));
+  }
+
+  /** 检测一个站点：记录历史 + 更新站点健康状态与名称 + 滚动裁剪 */
   async function checkSite(row: typeof resourceSites.$inferSelect) {
     const result = await checkHostConnectivity(row.host, fetchFn);
+    const finalName = await applyDetectedName(row, result.siteName);
+    await applyDetectedIcon(row, result.iconUrl);
     await db.insert(healthChecks).values({
       siteId: row.id,
       ok: result.ok,
@@ -119,7 +157,7 @@ export function registerResourceSiteRoutes(
         )`);
     return {
       siteId: row.id,
-      name: row.name,
+      name: finalName,
       ok: result.ok,
       latencyMs: result.latencyMs,
       reason: result.reason,
@@ -213,10 +251,10 @@ export function registerResourceSiteRoutes(
     const [existing] = await db
       .select({ id: resourceSites.id })
       .from(resourceSites)
-      .where(sql`${resourceSites.host} = ${host} or ${resourceSites.name} = ${name}`)
+      .where(sql`${resourceSites.host} = ${host}`)
       .limit(1);
     if (existing) {
-      return c.json({ error: "host 或站点名称已存在" }, 409);
+      return c.json({ error: "host 已存在" }, 409);
     }
 
     const [row] = await db
@@ -289,10 +327,10 @@ export function registerResourceSiteRoutes(
       .select({ id: resourceSites.id })
       .from(resourceSites)
       .where(
-        sql`${resourceSites.id} <> ${id} and (${resourceSites.host} = ${patch.host ?? current.host} or ${resourceSites.name} = ${patch.name ?? current.name})`,
+        sql`${resourceSites.id} <> ${id} and ${resourceSites.host} = ${patch.host ?? current.host}`,
       )
       .limit(1);
-    if (conflict) return c.json({ error: "host 或站点名称已存在" }, 409);
+    if (conflict) return c.json({ error: "host 已存在" }, 409);
 
     const [row] = await db
       .update(resourceSites)
@@ -314,6 +352,42 @@ export function registerResourceSiteRoutes(
       .returning({ id: resourceSites.id });
     if (!row) return c.json({ error: "站点不存在" }, 404);
     return c.json({ ok: true });
+  });
+
+  /** 站点详情（含其下接口列表），供列表页点击查看 */
+  router.get("/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) {
+      return c.json({ error: "非法的站点 id" }, 400);
+    }
+    const [row] = await db.select().from(resourceSites).where(eq(resourceSites.id, id));
+    if (!row) return c.json({ error: "站点不存在" }, 404);
+    const interfaceRows = await db
+      .select()
+      .from(sites)
+      .where(eq(sites.siteId, id))
+      .orderBy(asc(sites.id));
+    const body: ResourceSiteDetail = {
+      site: await dto(row),
+      interfaces: interfaceRows.map(
+        (r): Site => ({
+          id: r.id,
+          name: r.name,
+          type: r.type as SiteType,
+          url: r.url,
+          remark: r.remark,
+          ext: r.ext,
+          jarId: r.jarId,
+          spiderType: r.spiderType as SpiderType | null,
+          host: r.host,
+          siteId: r.siteId,
+          siteName: row.name,
+          createdAt: r.createdAt.toISOString(),
+          updatedAt: r.updatedAt.toISOString(),
+        }),
+      ),
+    };
+    return c.json(body);
   });
 
   /** 手动检测单个站点 */
@@ -362,6 +436,20 @@ export async function checkAllResourceSites(
   const results = await Promise.all(
     rows.map(async (row) => {
       const result = await checkHostConnectivity(row.host, fetchFn);
+      const iconUrl = result.iconUrl?.trim();
+      if (iconUrl && iconUrl !== row.iconUrl) {
+        await appDb.db
+          .update(resourceSites)
+          .set({ iconUrl, updatedAt: new Date() })
+          .where(eq(resourceSites.id, row.id));
+      }
+      const detected = result.siteName?.trim();
+      if (detected && detected !== row.name) {
+        await appDb.db
+          .update(resourceSites)
+          .set({ name: detected, updatedAt: new Date() })
+          .where(eq(resourceSites.id, row.id));
+      }
       await appDb.db.insert(healthChecks).values({
         siteId: row.id,
         ok: result.ok,

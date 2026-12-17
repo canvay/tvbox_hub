@@ -514,6 +514,10 @@ export default function Profiles() {
   const [flagValues, setFlagValues] = useState<string[]>([]);
   const [wallpaperId, setWallpaperId] = useState<string>("none");
   const [spiderId, setSpiderId] = useState<string>("none");
+  /** 选中 Jar 包后展开的包内 Java 接口（来自 /spider-jars/:id/interfaces） */
+  const [jarInterfaces, setJarInterfaces] = useState<
+    Array<{ id: number; name: string; url: string; siteName: string | null }>
+  >([]);
   const [saving, setSaving] = useState(false);
 
   /* 只读 / 编辑模式；baseline 为进入编辑时的草稿快照 */
@@ -595,6 +599,26 @@ export default function Profiles() {
       setLoading(false);
     })();
   }, [loadProfiles, loadPool]);
+
+  /* 选中 Jar 包后拉取其绑定的 Java 接口列表；未选包时清空 */
+  useEffect(() => {
+    if (spiderId === "none") {
+      setJarInterfaces([]);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/settings-pools/spider-jars/${spiderId}/interfaces`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ items: typeof jarInterfaces }>) : { items: [] }))
+      .then((body) => {
+        if (!cancelled) setJarInterfaces(body.items);
+      })
+      .catch(() => {
+        if (!cancelled) setJarInterfaces([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [spiderId]);
 
   /* 选中方案变化：拉取成员回填草稿，并记录基线、回到只读 */
   useEffect(() => {
@@ -1580,6 +1604,38 @@ export default function Profiles() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {spiderId !== "none" && (
+                    <div className="mt-2 rounded-base border border-border">
+                      <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
+                        包内 Java 接口（勾选加入方案成员）
+                      </div>
+                      {jarInterfaces.length === 0 ? (
+                        <p className="px-3 py-3 text-xs text-subtle">
+                          该 Jar 包暂无绑定的 Java 站点接口
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border">
+                          {jarInterfaces.map((item) => (
+                            <li key={item.id} className="flex items-center gap-2 px-3 py-2">
+                              <Checkbox
+                                checked={members.siteIds.has(item.id)}
+                                onCheckedChange={(checked) =>
+                                  toggleSiteMember(item.id, checked === true)
+                                }
+                                aria-label={`选择包内接口 ${item.siteName ?? item.name}`}
+                              />
+                              <span className="min-w-0 flex-1 truncate text-sm">
+                                {item.siteName ?? item.name}
+                              </span>
+                              <span className="truncate font-mono text-xs text-subtle">
+                                {item.url}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </Section>
                 <Section title={`站点成员（已选 ${members.siteIds.size}）`}>
                   <div className="flex flex-wrap items-center gap-2">
