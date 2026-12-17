@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Activity, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORIES,
   EXTERNAL_LIVE_CATEGORY_LABELS,
@@ -105,10 +105,17 @@ export default function ExternalLiveSources() {
         }),
       },
     );
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      hasSnapshot?: boolean;
+    };
     if (!res.ok) return setError(body.error ?? "保存失败");
-    toast.success(editing ? "已更新" : "已创建");
     setFormOpen(false);
+    if (!editing && body.hasSnapshot === false) {
+      toast.warning("已添加，但首次拉取失败，可稍后点「重新拉取」补抓");
+    } else {
+      toast.success(editing ? "已更新" : "已添加并抓取");
+    }
     await load();
   }
 
@@ -144,26 +151,24 @@ export default function ExternalLiveSources() {
     <Card>
       <CardHeader>
         <CardTitle>外部直播源</CardTitle>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={filter === "all" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setFilter("all")}
+          >
+            全部
+          </Button>
+          {EXTERNAL_LIVE_CATEGORIES.map((cat) => (
             <Button
-              variant={filter === "all" ? "default" : "secondary"}
+              key={cat}
+              variant={filter === cat ? "default" : "ghost"}
               size="sm"
-              onClick={() => setFilter("all")}
+              onClick={() => setFilter(cat)}
             >
-              全部
+              {EXTERNAL_LIVE_CATEGORY_LABELS[cat]}
             </Button>
-            {EXTERNAL_LIVE_CATEGORIES.map((cat) => (
-              <Button
-                key={cat}
-                variant={filter === cat ? "default" : "secondary"}
-                size="sm"
-                onClick={() => setFilter(cat)}
-              >
-                {EXTERNAL_LIVE_CATEGORY_LABELS[cat]}
-              </Button>
-            ))}
-          </div>
+          ))}
           <Button onClick={() => openForm(null)}>
             <Plus />
             添加外部直播源
@@ -171,6 +176,9 @@ export default function ExternalLiveSources() {
         </div>
       </CardHeader>
       <CardContent>
+        <p className="mb-3 text-xs text-subtle">
+          外部直播源保存订阅地址：首次添加会自动抓取一次并识别格式；查看与解析只读最近快照，可随时重新拉取、勾选导入频道。
+        </p>
         {loading ? (
           <Spinner />
         ) : items.length === 0 ? (
@@ -182,10 +190,9 @@ export default function ExternalLiveSources() {
             <TableHeader>
               <TableRow>
                 <TableHead>名称</TableHead>
-                <TableHead>分类</TableHead>
+                <TableHead>类型</TableHead>
                 <TableHead>订阅地址</TableHead>
-                <TableHead>快照</TableHead>
-                <TableHead className="text-right">操作</TableHead>
+                <TableHead>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -203,21 +210,27 @@ export default function ExternalLiveSources() {
                     <ExternalLink href={item.url} className="text-muted-foreground" />
                   </TableCell>
                   <TableCell>
-                    {item.hasSnapshot ? (
-                      <Badge variant="ok">已抓取</Badge>
-                    ) : (
-                      <Badge variant="default">未抓取</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex flex-wrap items-center justify-end gap-0.5">
+                    <div className="flex items-center gap-0.5">
                       <Button
-                        variant="secondary"
-                        size="sm"
+                        variant="ghost"
+                        size="icon"
+                        title="查看详情"
+                        aria-label={`查看详情 ${item.name}`}
+                        onClick={() => {
+                          window.location.hash = `#/external-live/${item.id}`;
+                        }}
+                      >
+                        <Eye />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="检测"
+                        aria-label={`检测 ${item.name}`}
                         disabled={checkingId === item.id}
                         onClick={() => void handleCheck(item)}
                       >
-                        检测
+                        <Activity />
                       </Button>
                       {checkResults[item.id] && (
                         <span
@@ -234,19 +247,22 @@ export default function ExternalLiveSources() {
                         </span>
                       )}
                       <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() => {
-                          window.location.hash = `#/external-live/${item.id}`;
-                        }}
+                        variant="ghost"
+                        size="icon"
+                        title="编辑"
+                        aria-label={`编辑 ${item.name}`}
+                        onClick={() => openForm(item)}
                       >
-                        查看详情
+                        <Pencil />
                       </Button>
-                      <Button variant="link" size="sm" onClick={() => openForm(item)}>
-                        编辑
-                      </Button>
-                      <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(item)}>
-                        删除
+                      <Button
+                        variant="link-danger"
+                        size="icon"
+                        title="删除"
+                        aria-label={`删除 ${item.name}`}
+                        onClick={() => setDeleteTarget(item)}
+                      >
+                        <Trash2 />
                       </Button>
                     </div>
                   </TableCell>
@@ -255,6 +271,7 @@ export default function ExternalLiveSources() {
             </TableBody>
           </Table>
         )}
+        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部直播源</p>}
       </CardContent>
 
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>

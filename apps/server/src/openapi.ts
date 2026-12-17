@@ -2589,6 +2589,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["外部直播源"],
         operationId: "createExternalLiveSource",
         summary: "新建外部直播源",
+        description: "创建后自动抓取一次订阅内容并识别 category（txt / m3u）；抓取失败仍创建记录，hasSnapshot 为 false。",
         responses: {
           "201": { description: "创建成功" },
           "400": { description: "参数非法", content: { "application/json": { schema: errorResponse } } },
@@ -2620,11 +2621,22 @@ export const openapiSpec: OpenApiDocument = {
       },
     },
     "/api/external-live-sources/{id}/raw": {
+      get: {
+        tags: ["外部直播源"],
+        operationId: "getExternalLiveSourceRaw",
+        summary: "读取最近快照原文",
+        description: "只读已存快照、不联网；未抓取时返回 text 为 null。",
+        responses: {
+          "200": { description: "快照原文（可能为 null）" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
       post: {
         tags: ["外部直播源"],
         operationId: "refreshExternalLiveSource",
         summary: "显式重新拉取快照",
-        description: "唯一联网入口；失败保留旧快照。成功后按快照自动识别并写回 category（txt / m3u）。",
+        description: "联网抓取并覆盖快照；失败保留旧快照。首次添加时会自动抓取一次，此处是显式补抓入口。成功后按快照自动识别并写回 category（txt / m3u）。",
         responses: {
           "200": { description: "抓取成功并已覆盖快照，返回 category" },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },

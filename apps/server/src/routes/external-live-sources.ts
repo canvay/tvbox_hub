@@ -58,6 +58,29 @@ function toDto(row: typeof externalLiveSources.$inferSelect): ExternalLiveSource
   };
 }
 
+/** 抓取订阅地址并把内容/来源/时间/格式分类落到记录；首次添加与显式重新拉取共用 */
+async function refreshSnapshot(
+  db: AppDatabase["db"],
+  id: number,
+  url: string,
+  fetchFn: typeof fetch,
+): Promise<{ text: string; via: string; fetchedAt: string; category: ExternalLiveCategory }> {
+  const fetched = await fetchConfigText(url, fetchFn);
+  const now = new Date();
+  const category = detectExternalLiveCategory(fetched.text);
+  await db
+    .update(externalLiveSources)
+    .set({
+      lastContent: fetched.text,
+      lastFetchVia: fetched.via,
+      lastFetchedAt: now,
+      category,
+      updatedAt: now,
+    })
+    .where(eq(externalLiveSources.id, id));
+  return { text: fetched.text, via: fetched.via, fetchedAt: now.toISOString(), category };
+}
+
 /** 外部订阅条目落库：url 唯一，重复导入即更新属性而非新建 */
 export async function upsertExternalLiveSource(
   db: AppDatabase["db"],
@@ -88,7 +111,7 @@ export async function upsertExternalLiveSource(
 /**
  * 外部直播源路由（/api/external-live-sources/*，受登录保护）：
  * CRUD + 显式「重新拉取」+ 只读快照解析 + 勾选导入频道。
- * 查看与解析只读 lastContent，不联网；抓取只由 POST /:id/raw 触发。
+ * 查看与解析只读 lastContent、不联网；抓取仅发生在首次添加（POST /）与显式重新拉取（POST /:id/raw）。
  */
 export function registerExternalLiveSourceRoutes(
   app: Hono,
@@ -122,7 +145,17 @@ export function registerExternalLiveSourceRoutes(
         playerType: body?.playerType ?? null,
       })
       .returning();
-    return c.json(toDto(row!), 201);
+    // 首次添加自动抓取一次并识别格式；失败仍保留记录，后续可显式「重新拉取」补抓
+    try {
+      await refreshSnapshot(db, row!.id, url, fetchFn);
+    } catch {
+      // 抓取失败不影响创建：记录保持无快照、无分类
+    }
+    const [fresh] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.id, row!.id));
+    return c.json(toDto(fresh!), 201);
   });
 
   router.put("/:id", async (c) => {
@@ -159,6 +192,15 @@ export function registerExternalLiveSourceRoutes(
     return c.json({ ok: true });
   });
 
+  // 读取最近快照原文（只读、不联网）；详情页面据此展示首次添加或重新拉取存下的内容
+  router.get("/:id/raw", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
+    const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
+    if (!record) return c.json({ error: "外部直播源不存在" }, 404);
+    return c.json({ text: record.lastContent });
+  });
+
   // 显式重新拉取：覆盖最近快照；失败保留旧内容
   router.post("/:id/raw", async (c) => {
     const id = Number(c.req.param("id"));
@@ -166,25 +208,7 @@ export function registerExternalLiveSourceRoutes(
     const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
     if (!record) return c.json({ error: "外部直播源不存在" }, 404);
     try {
-      const fetched = await fetchConfigText(record.url, fetchFn);
-      const now = new Date();
-      const category = detectExternalLiveCategory(fetched.text);
-      await db
-        .update(externalLiveSources)
-        .set({
-          lastContent: fetched.text,
-          lastFetchVia: fetched.via,
-          lastFetchedAt: now,
-          category,
-          updatedAt: now,
-        })
-        .where(eq(externalLiveSources.id, id));
-      return c.json({
-        text: fetched.text,
-        via: fetched.via,
-        fetchedAt: now.toISOString(),
-        category,
-      });
+      return c.json(await refreshSnapshot(db, id, record.url, fetchFn));
     } catch (err) {
       return c.json({ error: `抓取失败：${String((err as Error).message ?? err)}` }, 502);
     }

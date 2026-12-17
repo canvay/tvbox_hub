@@ -49,7 +49,9 @@ describe("外部直播源鉴权与 CRUD", () => {
     const { req, rawApp } = await makeApp();
     expect((await rawApp("/api/external-live-sources")).status).toBe(401);
     const source = await addSource(req);
-    expect(source.hasSnapshot).toBe(false);
+    // 首次添加自动抓取并识别格式
+    expect(source.hasSnapshot).toBe(true);
+    expect(source.category).toBe("txt");
     const dupe = await req("/api/external-live-sources", {
       method: "POST",
       body: JSON.stringify({ name: "重复", url: source.url }),
@@ -59,9 +61,16 @@ describe("外部直播源鉴权与 CRUD", () => {
 });
 
 describe("外部直播源抓取、只读解析与导入", () => {
-  it("未抓取时解析 422；显式重新拉取后只读解析出组/频道/线路", async () => {
-    const { req } = await makeApp();
+  it("首次抓取失败仍创建记录且无快照；显式重新拉取后只读解析出组/频道/线路", async () => {
+    let calls = 0;
+    const { req } = await makeApp(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("首次抓取失败");
+      return new Response(TXT, { status: 200 });
+    });
     const source = await addSource(req);
+    expect(source.hasSnapshot).toBe(false);
+    expect(source.category).toBeUndefined();
     expect((await req(`/api/external-live-sources/${source.id}/parsed`)).status).toBe(422);
 
     const refreshed = await req(`/api/external-live-sources/${source.id}/raw`, { method: "POST" });
@@ -80,10 +89,14 @@ describe("外部直播源抓取、只读解析与导入", () => {
     expect(parsed.groups[1]!.password).toBe("1234");
   });
 
-  it("重新拉取后按快照自动识别分类：txt / m3u，列表与抓取结果均带出", async () => {
+  it("首次添加即按快照自动识别分类：txt / m3u，列表与抓取结果均带出", async () => {
     const { req } = await makeApp();
     const source = await addSource(req);
-    expect(source.category).toBeUndefined();
+    expect(source.hasSnapshot).toBe(true);
+    expect(source.category).toBe("txt");
+    const stored = await req(`/api/external-live-sources/${source.id}/raw`);
+    expect(stored.status).toBe(200);
+    expect(((await stored.json()) as { text: string }).text).toBe(TXT);
 
     const txtRefresh = await req(`/api/external-live-sources/${source.id}/raw`, { method: "POST" });
     expect(((await txtRefresh.json()) as { category: string }).category).toBe("txt");
@@ -95,6 +108,7 @@ describe("外部直播源抓取、只读解析与导入", () => {
     const m3u = "#EXTM3U\n#EXTINF:-1,CCTV-1\nhttp://a.example.com/cctv1.m3u8";
     const { req: m3uReq } = await makeApp(async () => new Response(m3u, { status: 200 }));
     const m3uSource = await addSource(m3uReq);
+    expect(m3uSource.category).toBe("m3u");
     const m3uRefresh = await m3uReq(`/api/external-live-sources/${m3uSource.id}/raw`, {
       method: "POST",
     });
@@ -117,11 +131,12 @@ describe("外部直播源抓取、只读解析与导入", () => {
     });
     expect(await failCheck.json()).toMatchObject({ ok: false, reason: "HTTP 503" });
 
-    // 检测不改写快照：未抓取仍无快照
+    // 检测不改写快照：添加时抓取的快照与分类保持不变
     const listed = ((await (await req("/api/external-live-sources")).json()) as {
       items: ExternalLiveSource[];
     }).items;
-    expect(listed.find((s) => s.id === source.id)?.hasSnapshot).toBe(false);
+    expect(listed.find((s) => s.id === source.id)?.hasSnapshot).toBe(true);
+    expect(listed.find((s) => s.id === source.id)?.category).toBe("txt");
   });
 
   it("勾选导入频道：建组/频道，重复导入合并线路", async () => {

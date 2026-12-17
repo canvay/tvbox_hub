@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
-// 外部直播源旅程：添加 → 显式抓取 → 只读解析 → 勾选导入频道
+// 外部直播源旅程：添加（自动抓取一次）→ 显式重新拉取 → 只读解析 → 勾选导入频道
 test("外部直播源：抓取快照、解析预览并勾选导入频道", async ({ page }) => {
   await page.goto("/");
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -20,18 +20,18 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await row.getByRole("button", { name: "查看详情" }).click();
   await expect(page.getByText("外部直播源：e2e外部直播")).toBeVisible();
 
-  // 查看只读、不联网：未抓取前「解析频道」不可用，分类未识别
-  await expect(page.getByRole("button", { name: "解析频道" })).toBeDisabled();
-  await expect(page.getByText(/分类：未识别/)).toBeVisible();
+  // 首次添加已自动抓取并识别为 TXT；查看与解析只读该快照、不联网
+  await expect(page.getByRole("button", { name: "解析频道" })).toBeEnabled();
+  await expect(page.getByText(/分类：TXT/)).toBeVisible();
+  await expect(page.locator("textarea[readonly]")).toContainText("e2e直播组");
   // 连通性检测：即时 GET 订阅地址，2xx 显示连通，不改写快照
   await page.getByRole("button", { name: "测试连通性" }).click();
   await expect(page.getByText(/连通 · \d+ms/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "解析频道" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "解析频道" })).toBeEnabled();
 
   await page.getByRole("button", { name: "重新拉取" }).click();
   await expect(page.getByRole("button", { name: "解析频道" })).toBeEnabled();
   await expect(page.locator("textarea[readonly]")).toContainText("e2e直播组");
-  // 重新拉取后按快照自动识别为 TXT
   await expect(page.getByText(/分类：TXT/)).toBeVisible();
 
   await page.getByRole("button", { name: "解析频道" }).click();
