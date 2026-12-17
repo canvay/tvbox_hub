@@ -202,9 +202,11 @@ describe("频道多组归属", () => {
       .split("--> statement-breakpoint")
       .join(";");
 
-    // 构造 0035 之前的 schem：删除已建对象，回退 live_channels 到带 group_id 的形态
+    // 构造 0035 之前的 schema：删除已建对象，回退 live_channels 到带 group_id 的形态。
+    // 0035 还引用了旧方案直播频道成员表（已在 0037 收口删除），回放前临时重建。
     s.pragma("foreign_keys=OFF");
     s.exec("DROP TABLE IF EXISTS live_channel_groups; DELETE FROM live_channels;");
+    s.exec("CREATE TABLE IF NOT EXISTS `profile_live_channels` (`profile_id` integer NOT NULL, `channel_id` integer NOT NULL, PRIMARY KEY (`profile_id`, `channel_id`));");
     s.exec(`
       CREATE TABLE lc_old (
         id integer PRIMARY KEY AUTOINCREMENT NOT NULL,

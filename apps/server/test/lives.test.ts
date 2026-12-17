@@ -174,8 +174,8 @@ describe("直播源端点", () => {
       siteIds: [],
       channelIds: [],
       parseIds: [],
-      subscriptionIds: [sub.id],
-      subscriptionForms: { [sub.id]: "external" },
+      // 内置形式的订阅成员才把频道并入 live.txt
+      liveMembers: [{ kind: "subscription", id: sub.id, form: "builtin" }],
     });
 
     const txt1 = await req("/api/config/live.txt");
@@ -207,10 +207,8 @@ describe("直播源端点", () => {
     });
     await setDefaultMembers(appDb.db, {
       siteIds: [],
-      channelIds: [],
       parseIds: [],
-      subscriptionIds: [sub.id],
-      subscriptionForms: { [sub.id]: "external" },
+      liveMembers: [{ kind: "subscription", id: sub.id, form: "external" }],
     });
 
     const res = await req("/api/config/repo.json");

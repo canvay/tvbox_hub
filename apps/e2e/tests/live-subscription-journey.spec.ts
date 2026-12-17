@@ -60,10 +60,8 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await page.request.put("/api/profiles/default/members", {
     data: {
       siteIds: [],
-      channelIds: [],
       parseIds: [],
-      subscriptionIds: [sub.id],
-      subscriptionForms: { [sub.id]: "builtin" },
+      liveMembers: [{ kind: "subscription", id: sub.id, form: "builtin" }],
     },
   });
   const builtinCfg = (await (await page.request.get("/api/config/repo.json")).json()) as {
@@ -76,15 +74,22 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await page.request.put("/api/profiles/default/members", {
     data: {
       siteIds: [],
-      channelIds: [],
       parseIds: [],
-      subscriptionIds: [sub.id],
-      subscriptionForms: { [sub.id]: "external" },
+      liveMembers: [{ kind: "subscription", id: sub.id, form: "external" }],
     },
   });
   const externalCfg = (await (await page.request.get("/api/config/repo.json")).json()) as {
     lives: Array<{ url: string }>;
   };
   expect(externalCfg.lives[0]!.url).toContain("/api/live/s/e2e-sub.txt");
+  // 外链订阅不进 live.txt；改回内置形式后才输出频道内容
+  expect(await (await page.request.get("/api/config/live.txt")).text()).not.toContain("e2e订阅频道");
+  await page.request.put("/api/profiles/default/members", {
+    data: {
+      siteIds: [],
+      parseIds: [],
+      liveMembers: [{ kind: "subscription", id: sub.id, form: "builtin" }],
+    },
+  });
   expect(await (await page.request.get("/api/config/live.txt")).text()).toContain("e2e订阅频道");
 });

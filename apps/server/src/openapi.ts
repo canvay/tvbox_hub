@@ -249,24 +249,33 @@ export const openapiSpec: OpenApiDocument = {
           clickSelector: { type: ["string", "null"], maxLength: 500, description: "网页嗅探点击选择器覆盖" },
         },
       },
+      ProfileLiveMember: {
+        type: "object",
+        required: ["kind", "id"],
+        properties: {
+          kind: { type: "string", enum: ["group", "external", "subscription"], description: "频道组 / 外部直播源 / 直播订阅" },
+          id: { type: "integer", minimum: 1, description: "被引实体 id" },
+          form: { type: "string", enum: ["builtin", "external"], description: "仅订阅有意义；内置展开或外链地址，缺省 external" },
+        },
+      },
       ProfileMembers: {
         type: "object",
-        required: ["siteIds", "channelIds", "parseIds"],
+        required: ["siteIds", "parseIds", "liveMembers"],
         properties: {
           siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id，数组顺序即 TVBox 中的展示顺序（越小越靠前）" },
-          channelIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员直播频道 id 集合" },
           parseIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员解析器 id 集合" },
+          liveMembers: { type: "array", items: { $ref: "#/components/schemas/ProfileLiveMember" }, description: "统一直播成员，数组顺序即 lives 与 live.txt 的输出顺序" },
           siteOverrides: { type: "array", items: { $ref: "#/components/schemas/SiteMemberOverride" }, description: "站点展示/播放覆盖（仅列出的站点有覆盖）" },
         },
-        example: { siteIds: [1, 2], channelIds: [1], parseIds: [1, 3], siteOverrides: [{ siteId: 2, playerType: 1 }] },
+        example: { siteIds: [1, 2], parseIds: [1, 3], liveMembers: [{ kind: "group", id: 1 }, { kind: "subscription", id: 2, form: "external" }], siteOverrides: [{ siteId: 2, playerType: 1 }] },
       },
       ProfileMembersWithFlags: {
         type: "object",
-        required: ["siteIds", "channelIds", "parseIds", "flagValues"],
+        required: ["siteIds", "parseIds", "liveMembers", "flagValues"],
         properties: {
           siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id，数组顺序即 TVBox 中的展示顺序" },
-          channelIds: { type: "array", items: { type: "integer", minimum: 1 } },
           parseIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          liveMembers: { type: "array", items: { $ref: "#/components/schemas/ProfileLiveMember" } },
           siteOverrides: { type: "array", items: { $ref: "#/components/schemas/SiteMemberOverride" } },
           flagValues: { type: "array", items: { type: "string" }, description: "该方案已选的 flags（只读附带）" },
         },
@@ -830,14 +839,14 @@ export const openapiSpec: OpenApiDocument = {
       },
       ProfileMembersInput: {
         type: "object",
-        description: "成员集合整体替换（set-replace）；省略的集合按空数组处理；siteIds 需不重复，数组顺序即展示顺序",
+        description: "成员集合整体替换（set-replace）；省略的集合按空数组处理；siteIds 需不重复，数组顺序即展示顺序；liveMembers 顺序即 lives 与 live.txt 的输出顺序",
         properties: {
           siteIds: { type: "array", items: { type: "integer", minimum: 1 }, description: "成员站点 id，数组顺序即 TVBox 中的展示顺序" },
-          channelIds: { type: "array", items: { type: "integer", minimum: 1 } },
           parseIds: { type: "array", items: { type: "integer", minimum: 1 } },
+          liveMembers: { type: "array", items: { $ref: "#/components/schemas/ProfileLiveMember" }, description: "直播成员：频道组 / 外部直播源 / 直播订阅" },
           siteOverrides: { type: "array", items: { $ref: "#/components/schemas/SiteMemberOverride" }, description: "站点展示/播放覆盖；siteId 必须为当前成员" },
         },
-        example: { siteIds: [1, 2], channelIds: [1], parseIds: [1], siteOverrides: [{ siteId: 2, playerType: 1, clickSelector: "ddrk.me;#id" }] },
+        example: { siteIds: [1, 2], parseIds: [1], liveMembers: [{ kind: "group", id: 1 }, { kind: "subscription", id: 2, form: "external" }], siteOverrides: [{ siteId: 2, playerType: 1, clickSelector: "ddrk.me;#id" }] },
       },
       FlagInput: {
         type: "object",
@@ -2214,7 +2223,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["配置方案"],
         operationId: "replaceProfileMembers",
         summary: "整体替换方案成员",
-        description: "按 set-replace 语义整体替换站点/频道/解析器成员集合；省略的集合按空数组处理。flags 不在此维护。",
+        description: "按 set-replace 语义整体替换站点/解析器/直播成员集合；省略的集合按空数组处理。flags 不在此维护。",
         parameters: [
           {
             name: "key",
@@ -2229,7 +2238,7 @@ export const openapiSpec: OpenApiDocument = {
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ProfileMembersInput" },
-              example: { siteIds: [1, 2], channelIds: [1], parseIds: [1] },
+              example: { siteIds: [1, 2], parseIds: [1], liveMembers: [{ kind: "group", id: 1 }] },
             },
           },
         },

@@ -387,34 +387,23 @@ export const profileSites = sqliteTable(
   (t) => [primaryKey({ columns: [t.profileId, t.siteId] })],
 );
 
-/** 方案↔直播频道成员关系（分组由频道成员派生） */
-export const profileLiveChannels = sqliteTable(
-  "profile_live_channels",
+/**
+ * 方案↔直播成员（统一关系）：kind 区分频道组 / 外部直播源 / 直播订阅，
+ * refId 指向对应实体；form 仅订阅有意义（builtin / external），其余类型为 null。
+ * 受 SQLite 单列多表外键限制，级联清理由迁移中的触发器按 kind 实现。
+ */
+export const profileLiveMembers = sqliteTable(
+  "profile_live_members",
   {
     profileId: integer("profile_id")
       .notNull()
       .references(() => profiles.id, { onDelete: "cascade" }),
-    channelId: integer("channel_id")
-      .notNull()
-      .references(() => liveChannels.id, { onDelete: "cascade" }),
-  },
-  (t) => [primaryKey({ columns: [t.profileId, t.channelId] })],
-);
-
-/** 方案↔直播订阅成员关系（form 决定 lives 输出内置还是外链） */
-export const profileLiveSubscriptions = sqliteTable(
-  "profile_live_subscriptions",
-  {
-    profileId: integer("profile_id")
-      .notNull()
-      .references(() => profiles.id, { onDelete: "cascade" }),
-    subscriptionId: integer("subscription_id")
-      .notNull()
-      .references(() => liveSubscriptions.id, { onDelete: "cascade" }),
-    form: text("form").notNull().default("external"),
+    kind: text("kind").notNull(),
+    refId: integer("ref_id").notNull(),
+    form: text("form"),
     sortOrder: integer("sort_order").notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.profileId, t.subscriptionId] })],
+  (t) => [primaryKey({ columns: [t.profileId, t.kind, t.refId] })],
 );
 
 /** 方案↔解析器成员关系 */

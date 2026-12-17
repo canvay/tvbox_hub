@@ -70,10 +70,12 @@ async function setMembers(
     method: "PUT",
     body: JSON.stringify({
       siteIds: [],
-      channelIds: [],
       parseIds: [],
-      subscriptionIds,
-      subscriptionForms: forms,
+      liveMembers: subscriptionIds.map((id) => ({
+        kind: "subscription",
+        id,
+        form: forms[id] ?? "external",
+      })),
     }),
   });
   expect(res.status).toBe(200);
@@ -127,10 +129,10 @@ describe("方案引用直播订阅的输出", () => {
     const { sub } = await seed(req);
     await setMembers(req, [sub.id], { [sub.id]: "external" });
     const members = (await (await req("/api/profiles/default/members")).json()) as {
-      subscriptionIds: number[];
-      subscriptionForms: Record<number, string>;
+      liveMembers: Array<{ kind: string; id: number; form?: string }>;
     };
-    expect(members.subscriptionIds).toEqual([sub.id]);
-    expect(members.subscriptionForms[sub.id]).toBe("external");
+    expect(members.liveMembers).toEqual([
+      { kind: "subscription", id: sub.id, form: "external" },
+    ]);
   });
 });

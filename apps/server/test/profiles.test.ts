@@ -293,8 +293,11 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
         siteIds: [],
         channelIds: [],
         parseIds: [],
-        subscriptionIds: [sub.id],
-        subscriptionForms: { [sub.id]: "external" },
+        // 频道组成员进入 txt；外链订阅成员只进 json 的 lives
+        liveMembers: [
+          { kind: "group", id: group!.id },
+          { kind: "subscription", id: sub.id, form: "external" },
+        ],
       }),
     });
     const txt1 = await req("/api/config/p/live-test.txt");
@@ -304,8 +307,9 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
     const cfg = (await (
       await req("/api/config/p/live-test.json")
     ).json()) as TvboxRepoConfig;
-    expect(cfg.lives).toHaveLength(1);
-    expect(cfg.lives[0]!.url).toContain("/api/live/s/profile-live.txt");
+    expect(cfg.lives).toHaveLength(2);
+    expect(cfg.lives[0]).toMatchObject({ group: "测试分组" });
+    expect(cfg.lives[1]!.url).toContain("/api/live/s/profile-live.txt");
     // 默认方案的 live.txt 不受影响
     const defaultTxt = await req("/api/config/live.txt");
     expect(await defaultTxt.text()).not.toContain("频道甲");

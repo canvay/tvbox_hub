@@ -2,15 +2,18 @@ import { asc, eq } from "drizzle-orm";
 import {
   flagItems,
   profileFlags,
-  profileLiveChannels,
-  profileLiveSubscriptions,
+  profileLiveMembers,
   profileParses,
   profileSites,
   profiles,
 } from "../db/schema.js";
 import type { AppDatabase } from "../db/index.js";
 import type { ProfileRow } from "../db/schema.js";
-import type { ProfileMembers, SiteMemberOverride } from "@tvbox-hub/shared";
+import type {
+  ProfileLiveMember,
+  ProfileMembers,
+  SiteMemberOverride,
+} from "@tvbox-hub/shared";
 
 /**
  * 方案成员关系的读写（票 13 默认方案 → 票 14 泛化到全部方案）。
@@ -64,19 +67,19 @@ export async function getProfileMembers(
     .where(eq(profileSites.profileId, profileId))
     // 次级按 siteId 排序，保证老数据里相同 sortOrder 的输出也稳定
     .orderBy(asc(profileSites.sortOrder), asc(profileSites.siteId));
-  const channelRows = await db
-    .select({ id: profileLiveChannels.channelId })
-    .from(profileLiveChannels)
-    .where(eq(profileLiveChannels.profileId, profileId));
   const parseRows = await db
     .select({ id: profileParses.parseId })
     .from(profileParses)
     .where(eq(profileParses.profileId, profileId));
-  const subscriptionRows = await db
-    .select({ id: profileLiveSubscriptions.subscriptionId, form: profileLiveSubscriptions.form })
-    .from(profileLiveSubscriptions)
-    .where(eq(profileLiveSubscriptions.profileId, profileId))
-    .orderBy(asc(profileLiveSubscriptions.sortOrder), asc(profileLiveSubscriptions.subscriptionId));
+  const liveMemberRows = await db
+    .select({
+      kind: profileLiveMembers.kind,
+      refId: profileLiveMembers.refId,
+      form: profileLiveMembers.form,
+    })
+    .from(profileLiveMembers)
+    .where(eq(profileLiveMembers.profileId, profileId))
+    .orderBy(asc(profileLiveMembers.sortOrder), asc(profileLiveMembers.refId));
 
   const siteOverrides: SiteMemberOverride[] = siteRows
     .filter((r) =>
@@ -118,17 +121,17 @@ export async function getProfileMembers(
       };
     });
 
+  const liveMembers: ProfileLiveMember[] = liveMemberRows.map((r) => ({
+    kind: r.kind as ProfileLiveMember["kind"],
+    id: r.refId,
+    ...(r.kind === "subscription"
+      ? { form: r.form === "builtin" ? ("builtin" as const) : ("external" as const) }
+      : {}),
+  }));
   return {
     siteIds: siteRows.map((r) => r.id),
-    channelIds: channelRows.map((r) => r.id),
     parseIds: parseRows.map((r) => r.id),
-    subscriptionIds: subscriptionRows.map((r) => r.id),
-    subscriptionForms: Object.fromEntries(
-      subscriptionRows.map((r) => [
-        r.id,
-        r.form === "builtin" ? ("builtin" as const) : ("external" as const),
-      ]),
-    ),
+    liveMembers,
     siteOverrides,
   };
 }
@@ -166,13 +169,6 @@ export async function setProfileMembers(
     );
   }
 
-  void (await db.delete(profileLiveChannels).where(eq(profileLiveChannels.profileId, profileId)));
-  if (members.channelIds.length) {
-    await db
-      .insert(profileLiveChannels)
-      .values(members.channelIds.map((channelId) => ({ profileId, channelId })));
-  }
-
   void (await db.delete(profileParses).where(eq(profileParses.profileId, profileId)));
   if (members.parseIds.length) {
     await db
@@ -181,19 +177,17 @@ export async function setProfileMembers(
   }
 
   void (
-    await db
-      .delete(profileLiveSubscriptions)
-      .where(eq(profileLiveSubscriptions.profileId, profileId))
+    await db.delete(profileLiveMembers).where(eq(profileLiveMembers.profileId, profileId))
   );
-  const subscriptionIds = members.subscriptionIds ?? [];
-  if (subscriptionIds.length) {
-    const forms = members.subscriptionForms ?? {};
-    await db.insert(profileLiveSubscriptions).values(
-      subscriptionIds.map((subscriptionId, index) => ({
+  const liveMembers = members.liveMembers ?? [];
+  if (liveMembers.length) {
+    await db.insert(profileLiveMembers).values(
+      liveMembers.map((m, index) => ({
         profileId,
-        subscriptionId,
+        kind: m.kind,
+        refId: m.id,
+        form: m.kind === "subscription" ? (m.form === "builtin" ? "builtin" : "external") : null,
         sortOrder: index,
-        form: forms[subscriptionId] === "builtin" ? "builtin" : "external",
       })),
     );
   }

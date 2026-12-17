@@ -10,7 +10,9 @@ import {
 } from "../profiles/membership.js";
 import type { AppDatabase } from "../db/index.js";
 import {
+  externalLiveSources,
   flagItems,
+  liveGroups,
   liveSubscriptions,
   profiles,
   resourceSites,
@@ -209,36 +211,69 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
     if (!profile) return c.json({ error: "方案不存在" }, 404);
     const body = await c.req.json<Partial<ProfileMembers>>().catch(() => null);
     const siteIds = body?.siteIds ?? [];
-    const channelIds = body?.channelIds ?? [];
     const parseIds = body?.parseIds ?? [];
-    const subscriptionIds = body?.subscriptionIds ?? [];
-    if (
-      !isIdArray(siteIds) ||
-      !isIdArray(channelIds) ||
-      !isIdArray(parseIds) ||
-      !isIdArray(subscriptionIds)
-    ) {
+    if (!isIdArray(siteIds) || !isIdArray(parseIds)) {
       return c.json({ error: "成员集合必须是不重复的正整数 id 数组" }, 400);
     }
-    const subscriptionForms = body?.subscriptionForms ?? {};
-    if (
-      typeof subscriptionForms !== "object" ||
-      subscriptionForms === null ||
-      Object.entries(subscriptionForms).some(
-        ([id, form]) =>
-          !Number.isInteger(Number(id)) || (form !== "builtin" && form !== "external"),
-      )
-    ) {
-      return c.json({ error: "subscriptionForms 必须是 { 订阅id: 'builtin' | 'external' }" }, 400);
+
+    // 统一直播成员：kind 决定引用哪张实体表；同一 (kind,id) 不可重复
+    const liveMembers = body?.liveMembers ?? [];
+    if (!Array.isArray(liveMembers)) {
+      return c.json({ error: "liveMembers 必须是数组" }, 400);
     }
-    if (subscriptionIds.length) {
-      const rows = await db
-        .select({ id: liveSubscriptions.id })
-        .from(liveSubscriptions)
-        .where(inArray(liveSubscriptions.id, subscriptionIds));
-      const found = new Set(rows.map((r) => r.id));
-      const missing = subscriptionIds.filter((id) => !found.has(id));
-      if (missing.length) return c.json({ error: `直播订阅不存在：${missing.join("、")}` }, 400);
+    {
+      const seen = new Set<string>();
+      const idsByKind: Record<"group" | "external" | "subscription", number[]> = {
+        group: [],
+        external: [],
+        subscription: [],
+      };
+      for (const m of liveMembers) {
+        if (
+          !m ||
+          (m.kind !== "group" && m.kind !== "external" && m.kind !== "subscription") ||
+          !Number.isInteger(m.id) ||
+          m.id <= 0
+        ) {
+          return c.json({ error: "liveMembers 每项必须是 { kind, id } 且 id 为正整数" }, 400);
+        }
+        if (m.form !== undefined && m.form !== "builtin" && m.form !== "external") {
+          return c.json({ error: "liveMembers 的 form 只能是 builtin 或 external" }, 400);
+        }
+        const key = `${m.kind}:${m.id}`;
+        if (seen.has(key)) {
+          return c.json({ error: `直播成员重复：${key}` }, 400);
+        }
+        seen.add(key);
+        idsByKind[m.kind].push(m.id);
+      }
+      if (idsByKind.group.length) {
+        const rows = await db
+          .select({ id: liveGroups.id })
+          .from(liveGroups)
+          .where(inArray(liveGroups.id, idsByKind.group));
+        const found = new Set(rows.map((r) => r.id));
+        const missing = idsByKind.group.filter((id) => !found.has(id));
+        if (missing.length) return c.json({ error: `频道组不存在：${missing.join("、")}` }, 400);
+      }
+      if (idsByKind.external.length) {
+        const rows = await db
+          .select({ id: externalLiveSources.id })
+          .from(externalLiveSources)
+          .where(inArray(externalLiveSources.id, idsByKind.external));
+        const found = new Set(rows.map((r) => r.id));
+        const missing = idsByKind.external.filter((id) => !found.has(id));
+        if (missing.length) return c.json({ error: `外部直播源不存在：${missing.join("、")}` }, 400);
+      }
+      if (idsByKind.subscription.length) {
+        const rows = await db
+          .select({ id: liveSubscriptions.id })
+          .from(liveSubscriptions)
+          .where(inArray(liveSubscriptions.id, idsByKind.subscription));
+        const found = new Set(rows.map((r) => r.id));
+        const missing = idsByKind.subscription.filter((id) => !found.has(id));
+        if (missing.length) return c.json({ error: `直播订阅不存在：${missing.join("、")}` }, 400);
+      }
     }
 
     // 一个真实站点只能以一个接口进入同一方案（未关联站点的接口不受此限）
@@ -317,10 +352,8 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
 
     await setProfileMembers(db, profile.id, {
       siteIds,
-      channelIds,
       parseIds,
-      subscriptionIds,
-      subscriptionForms,
+      liveMembers,
       siteOverrides: overrides,
     });
     const members = await getProfileMembers(db, profile.id);

@@ -1398,16 +1398,24 @@ export interface SiteMemberOverride {
   clickSelector?: string | null;
 }
 
+/** 方案直播成员的三种类型：频道组 / 外部直播源 / 直播订阅 */
+export type ProfileLiveMemberKind = "group" | "external" | "subscription";
+
+/** 方案直播成员：kind 区分类型，id 引用对应实体；form 仅对订阅有意义 */
+export interface ProfileLiveMember {
+  kind: ProfileLiveMemberKind;
+  id: number;
+  /** 订阅的输出形式：内置展开或外链地址；其余类型忽略，缺省为 external */
+  form?: "builtin" | "external";
+}
+
 /** 方案成员集合（读/写都以此形状传输） */
 export interface ProfileMembers {
   /** 成员站点 id；数组顺序即输出配置中的展示顺序（越小越靠前），写入时整体替换 */
   siteIds: number[];
-  channelIds: number[];
   parseIds: number[];
-  /** 成员直播订阅 id；数组顺序即输出顺序 */
-  subscriptionIds?: number[];
-  /** 每个成员订阅的输出形式：内置展开或外链地址 */
-  subscriptionForms?: Record<number, "builtin" | "external">;
+  /** 统一直播成员列表；数组顺序即 lives 与 live.txt 的输出顺序 */
+  liveMembers: ProfileLiveMember[];
   /** 站点展示/播放覆盖（仅列出的站点有覆盖；写入时整体替换） */
   siteOverrides?: SiteMemberOverride[];
 }

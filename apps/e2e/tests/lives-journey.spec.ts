@@ -48,7 +48,7 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
 
   // 清理先前旅程残留的方案订阅成员，保证本旅程从空输出开始
   await page.request.put("/api/profiles/default/members", {
-    data: { siteIds: [], channelIds: [], parseIds: [], subscriptionIds: [] },
+    data: { siteIds: [], parseIds: [], liveMembers: [] },
   });
   // 频道入池不入方案 → live.txt 先不含
   const txt0 = await page.request.get("/api/config/live.txt");
@@ -70,10 +70,12 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   });
   const withMembers = {
     siteIds: [] as number[],
-    channelIds: [] as number[],
     parseIds: [] as number[],
-    subscriptionIds: [sub.id],
-    subscriptionForms: { [sub.id]: "external" as const },
+    // 频道组成员让 live.txt 输出频道；外链订阅成员让 repo.json 的 lives 指向订阅地址
+    liveMembers: [
+      { kind: "group" as const, id: groupId },
+      { kind: "subscription" as const, id: sub.id, form: "external" as const },
+    ],
   };
   await page.request.put("/api/profiles/default/members", { data: withMembers });
   const txt1 = await page.request.get("/api/config/live.txt");
@@ -85,11 +87,11 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
     lives: Array<{ type: number; url: string }>;
   };
   expect(repo.lives.length).toBeGreaterThan(0);
-  expect(repo.lives[0]!.url).toContain("/api/live/s/e2e-lives-journey.txt");
+  expect(repo.lives.some((l) => l.url?.includes("/api/live/s/e2e-lives-journey.txt"))).toBe(true);
 
   // 移出成员 → live.txt 不再输出
   await page.request.put("/api/profiles/default/members", {
-    data: { siteIds: [], channelIds: [], parseIds: [], subscriptionIds: [] },
+    data: { siteIds: [], parseIds: [], liveMembers: [] },
   });
   const txt2 = await page.request.get("/api/config/live.txt");
   expect(await txt2.text()).not.toContain("e2e频道甲");

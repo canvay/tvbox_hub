@@ -36,10 +36,10 @@ describe("默认直播订阅迁移与保护", () => {
     expect(subs).toHaveLength(1);
     expect(subs[0]!.slug).toBe("default");
     const members = appDb.sqlite
-      .prepare("SELECT subscription_id, form FROM profile_live_subscriptions WHERE profile_id = 1")
-      .all() as Array<{ subscription_id: number; form: string }>;
+      .prepare("SELECT ref_id, form FROM profile_live_members WHERE profile_id = 1 AND kind = 'subscription'")
+      .all() as Array<{ ref_id: number; form: string }>;
     expect(members).toHaveLength(1);
-    expect(members[0]!.subscription_id).toBe(subs[0]!.id);
+    expect(members[0]!.ref_id).toBe(subs[0]!.id);
     expect(members[0]!.form).toBe("external");
   });
 
@@ -47,6 +47,8 @@ describe("默认直播订阅迁移与保护", () => {
     const appDb = createDb(":memory:");
     migrateDb(appDb);
     const s = appDb.sqlite;
+    // 0034 回放需要旧成员表，该表已在 0037 收口时删除，这里临时重建
+    s.exec("CREATE TABLE `profile_live_subscriptions` (`profile_id` integer NOT NULL, `subscription_id` integer NOT NULL, `form` text DEFAULT 'external' NOT NULL, `sort_order` integer DEFAULT 0 NOT NULL, PRIMARY KEY (`profile_id`, `subscription_id`));");
     s.exec("DELETE FROM live_subscription_groups; DELETE FROM profile_live_subscriptions; DELETE FROM live_subscriptions;");
     s.exec("INSERT INTO live_groups (id, name, created_at, updated_at) VALUES (1, 'G1', 0, 0), (2, 'G2', 0, 0);");
     s.exec("INSERT INTO live_subscriptions (id, name, slug, created_at, updated_at) VALUES (10, '旧自动', 'default-live', 0, 0);");

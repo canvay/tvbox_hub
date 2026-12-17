@@ -164,8 +164,8 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
     const nextMembers = [...versionIds.filter((id) => plan.missingIds.includes(id) === false)];
     await setDefaultMembers(db, {
       siteIds: nextMembers,
-      channelIds: currentMembers.channelIds,
       parseIds: currentMembers.parseIds,
+      liveMembers: currentMembers.liveMembers,
     });
 
     return c.json({
