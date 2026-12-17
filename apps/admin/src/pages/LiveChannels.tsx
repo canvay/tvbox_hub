@@ -58,6 +58,9 @@ export default function LiveChannels() {
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [channelError, setChannelError] = useState<string | null>(null);
 
+  /* 线路列表弹窗 */
+  const [linesModalChannel, setLinesModalChannel] = useState<ChannelRow | null>(null);
+
   /* 删除确认 */
   const [deleteChannel, setDeleteChannel] = useState<ChannelRow | null>(null);
 
@@ -211,8 +214,7 @@ export default function LiveChannels() {
                   <TableRow>
                     <TableHead>频道名称</TableHead>
                     <TableHead>所属频道分组</TableHead>
-                    <TableHead>线路数</TableHead>
-                    <TableHead>线路摘要</TableHead>
+                    <TableHead>线路</TableHead>
                     <TableHead>操作</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -223,9 +225,10 @@ export default function LiveChannels() {
                       <TableCell>
                         <Badge>{ch.groupName}</Badge>
                       </TableCell>
-                      <TableCell className="tabular-nums">{ch.urls.length}</TableCell>
-                      <TableCell className="max-w-72 truncate text-xs text-muted-foreground">
-                        {ch.urls.map(lineText).join(" | ")}
+                      <TableCell className="tabular-nums">
+                        <Button variant="link" size="sm" onClick={() => setLinesModalChannel(ch)}>
+                          {ch.urls.length}
+                        </Button>
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-0.5">
@@ -301,6 +304,35 @@ export default function LiveChannels() {
               <Button type="submit">确定</Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 线路列表弹窗 */}
+      <Dialog open={linesModalChannel !== null} onOpenChange={(open) => !open && setLinesModalChannel(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {linesModalChannel?.name} 的线路列表
+              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
+                {linesModalChannel?.urls.length} 条
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
+            {linesModalChannel?.urls.map((line, index) => (
+              <div
+                key={`${line.url}-${index}`}
+                className="rounded-base border border-border bg-surface px-3 py-2 text-sm"
+              >
+                {line.name && (
+                  <div className="mb-1">
+                    <Badge>{line.name}</Badge>
+                  </div>
+                )}
+                <p className="break-all text-xs">{line.url}</p>
+              </div>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
 

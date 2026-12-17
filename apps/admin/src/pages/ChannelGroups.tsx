@@ -52,6 +52,9 @@ export default function ChannelGroups() {
   const [importingTxt, setImportingTxt] = useState(false);
   const [exportText, setExportText] = useState("");
 
+  /* 频道列表弹窗 */
+  const [channelsModalGroup, setChannelsModalGroup] = useState<LiveGroup | null>(null);
+
   /* 删除确认 */
   const [deleteGroup, setDeleteGroup] = useState<LiveGroup | null>(null);
 
@@ -219,7 +222,11 @@ export default function ChannelGroups() {
                   <TableCell>
                     {g.password ? <Badge variant="warning">有密码</Badge> : <span className="text-muted-foreground">-</span>}
                   </TableCell>
-                  <TableCell className="tabular-nums">{g.channels.length}</TableCell>
+                  <TableCell className="tabular-nums">
+                    <Button variant="link" size="sm" onClick={() => setChannelsModalGroup(g)}>
+                      {g.channels.length}
+                    </Button>
+                  </TableCell>
                   <TableCell>
                     <div className="flex gap-0.5">
                       <Button variant="link" size="sm" onClick={() => openGroupModal(g)}>
@@ -328,6 +335,33 @@ export default function ChannelGroups() {
               </pre>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 频道列表弹窗 */}
+      <Dialog open={channelsModalGroup !== null} onOpenChange={(open) => !open && setChannelsModalGroup(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {channelsModalGroup?.name} 的频道列表
+              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
+                {channelsModalGroup?.channels.length} 个
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
+            {channelsModalGroup?.channels.map((ch) => (
+              <div
+                key={ch.id}
+                className="flex items-center justify-between gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm"
+              >
+                <span>{ch.name}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {ch.urls.length} 路
+                </span>
+              </div>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
 
