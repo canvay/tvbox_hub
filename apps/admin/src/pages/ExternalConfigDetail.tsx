@@ -272,6 +272,7 @@ export default function ExternalConfigDetail({
             warnings={parsed.warnings}
             onImport={(selection) => void handleImport(selection)}
             importing={importing}
+            rawText={jsonText}
           />
         ) : null}
       </CardContent>

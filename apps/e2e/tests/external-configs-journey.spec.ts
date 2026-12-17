@@ -60,6 +60,18 @@ test("配置管理旅程：外部源检测、解析导入、地址重复跳过",
   await expect(detail.getByText(/来源：/)).toBeVisible();
   await expect(detail.getByText(/最近拉取：/)).toBeVisible();
 
+  // 站点表格：扩展参数列原文展示，无值显示「-」，点击弹窗看全文；原始 JSON 按名称查回原文条目
+  const detailRowA = detail.getByRole("row").filter({ hasText: "e2e导入站甲" });
+  const detailRowB = detail.getByRole("row").filter({ hasText: "e2e导入站乙" });
+  await expect(detail.getByRole("columnheader", { name: "扩展参数" })).toBeVisible();
+  await detailRowA.getByRole("button", { name: "查看 e2e导入站甲 的扩展参数" }).click();
+  await expect(page.getByRole("dialog")).toContainText("e2e-ext-value");
+  await page.keyboard.press("Escape");
+  await expect(detailRowB.getByText("-", { exact: true })).toBeVisible();
+  await detailRowA.getByRole("button", { name: "查看 e2e导入站甲 的原始 JSON" }).click();
+  await expect(page.getByRole("dialog")).toContainText("e2e-ext-value");
+  await page.keyboard.press("Escape");
+
   // 解析块分块展示，且块操作已迁移过来
   await expect(detail.getByRole("button", { name: /站点（2）/ })).toBeVisible();
   await expect(detail.getByText("e2e导入站乙").first()).toBeVisible();
@@ -115,6 +127,10 @@ test("配置管理旅程：外部源检测、解析导入、地址重复跳过",
   await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeVisible();
   // 资源站 Host 列：从站点配置里解析出的资源站域名
   await expect(siteSection.getByRole("columnheader", { name: "资源站 Host" })).toBeVisible();
+  await expect(siteSection.getByRole("columnheader", { name: "扩展参数" })).toBeVisible();
+  await expect(
+    siteSection.getByRole("button", { name: "查看 e2e导入站甲 的原始 JSON" }),
+  ).toBeVisible();
   await expect(siteSection.getByText("localhost:3198").first()).toBeVisible();
 
   // 跳过条目默认折叠：只显示数量，展开后才渲染明细

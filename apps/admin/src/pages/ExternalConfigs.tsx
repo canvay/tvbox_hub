@@ -347,6 +347,7 @@ function ImportView({
           warnings={warnings}
           onImport={(selection) => void handleImportSelection(selection)}
           importing={importing}
+          rawText={configText}
         />
       </CardContent>
 

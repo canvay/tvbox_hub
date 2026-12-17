@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, Info, TriangleAlert, Zap } from "lucide-react";
+import JSONView from "@uiw/react-json-view";
+import { lightTheme } from "@uiw/react-json-view/light";
+import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
 import type {
   BatchSiteCheckResultItem,
   ParsedLiveEntry,
@@ -15,6 +17,7 @@ import {
   PARSE_TYPE_LABELS,
   SITE_TYPE_LABELS,
   SPIDER_TYPE_SHORT_LABELS,
+  parseLooseJson,
 } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -172,6 +175,7 @@ export function ParsedBlocks({
   warnings,
   onImport,
   importing = false,
+  rawText = null,
 }: {
   sites: PreviewEntry[];
   lives: PreviewLive[];
@@ -180,6 +184,8 @@ export function ParsedBlocks({
   warnings: string[];
   onImport: (selection: ParsedSelection) => void | Promise<void>;
   importing?: boolean;
+  /** 配置原文：用于按名称查回站点条目的原始 JSON；缺省时弹窗提示原文无对应条目 */
+  rawText?: string | null;
 }) {
   const [search, setSearch] = useState("");
   const [selectMode, setSelectMode] = useState(false);
@@ -203,8 +209,37 @@ export function ParsedBlocks({
   const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
   const [hostOverrides, setHostOverrides] = useState<Record<number, string>>({});
   const [hostPickerFor, setHostPickerFor] = useState<number | null>(null);
+  const [extFor, setExtFor] = useState<number | null>(null);
+  const [rawJsonFor, setRawJsonFor] = useState<number | null>(null);
   const [checkingAll, setCheckingAll] = useState(false);
   const [checkingOne, setCheckingOne] = useState<number | null>(null);
+
+  /**
+   * 原文 sites[] 按展示名（解析时的 label = name/key）建索引，供「原始 JSON」操作查回条目。
+   * 解析会按 api 去重、补全相对地址，故不能直接用下标对齐；匹配不到时提示原文无对应条目。
+   */
+  const rawSiteByName = useMemo(() => {
+    const map = new Map<string, Record<string, unknown>>();
+    if (!rawText) return map;
+    try {
+      const value = parseLooseJson(rawText) as { sites?: unknown };
+      const list = Array.isArray(value?.sites) ? value.sites : [];
+      list.forEach((item, i) => {
+        if (!item || typeof item !== "object") return;
+        const s = item as Record<string, unknown>;
+        const label =
+          typeof s.name === "string"
+            ? s.name
+            : typeof s.key === "string"
+              ? s.key
+              : `第 ${i + 1} 条`;
+        if (!map.has(label)) map.set(label, s);
+      });
+    } catch {
+      // 原文解析失败时保持空索引，操作里给出「无对应条目」提示
+    }
+    return map;
+  }, [rawText]);
 
   /** 区块内的全选/反选按钮：只作用于本区块的可见条目 */
   function sectionSelectOps(
@@ -491,9 +526,10 @@ export function ParsedBlocks({
                           <TableHead>名称</TableHead>
                           <TableHead>类型</TableHead>
                           <TableHead>接口地址</TableHead>
+                          <TableHead className="w-20">扩展参数</TableHead>
                           <TableHead>资源站 Host</TableHead>
                           <TableHead>标记</TableHead>
-                          <TableHead className="w-16">操作</TableHead>
+                          <TableHead className="w-24">操作</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -548,6 +584,21 @@ export function ParsedBlocks({
                                     </span>
                                   )}
                                 </div>
+                              </TableCell>
+                              <TableCell className="max-w-52">
+                                {entry.ext ? (
+                                  <button
+                                    type="button"
+                                    className="block w-full truncate text-left font-mono text-xs hover:underline"
+                                    title={entry.ext}
+                                    aria-label={`查看 ${entry.name} 的扩展参数`}
+                                    onClick={() => setExtFor(index)}
+                                  >
+                                    {entry.ext}
+                                  </button>
+                                ) : (
+                                  <span className="text-xs text-subtle">-</span>
+                                )}
                               </TableCell>
                               <TableCell className="max-w-40 font-mono text-xs text-muted-foreground">
                                 {(() => {
@@ -634,14 +685,27 @@ export function ParsedBlocks({
                                 </div>
                               </TableCell>
                               <TableCell>
-                                <Button
-                                  variant="link"
-                                  size="sm"
-                                  disabled={checkingOne === index}
-                                  onClick={() => void runChecks([index], index)}
-                                >
-                                  检测
-                                </Button>
+                                <div className="flex gap-0.5">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title="检测"
+                                    aria-label={`检测 ${entry.name}`}
+                                    disabled={checkingOne === index}
+                                    onClick={() => void runChecks([index], index)}
+                                  >
+                                    <Activity />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title="原始 JSON"
+                                    aria-label={`查看 ${entry.name} 的原始 JSON`}
+                                    onClick={() => setRawJsonFor(index)}
+                                  >
+                                    <FileJson />
+                                  </Button>
+                                </div>
                               </TableCell>
                             </TableRow>
                           );
@@ -656,6 +720,53 @@ export function ParsedBlocks({
                       onPageChange={setPageSites}
                       onPageSizeChange={changePreviewPageSize}
                     />
+                    <Dialog
+                      open={extFor !== null}
+                      onOpenChange={(open) => {
+                        if (!open) setExtFor(null);
+                      }}
+                    >
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>扩展参数 · {extFor !== null ? sites[extFor]?.name : ""}</DialogTitle>
+                        </DialogHeader>
+                        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-base bg-muted p-4 font-mono text-xs leading-relaxed">
+                          {extFor !== null ? (sites[extFor]?.ext ?? "") : ""}
+                        </pre>
+                      </DialogContent>
+                    </Dialog>
+                    <Dialog
+                      open={rawJsonFor !== null}
+                      onOpenChange={(open) => {
+                        if (!open) setRawJsonFor(null);
+                      }}
+                    >
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>
+                            原始 JSON · {rawJsonFor !== null ? sites[rawJsonFor]?.name : ""}
+                          </DialogTitle>
+                        </DialogHeader>
+                        {(() => {
+                          const raw =
+                            rawJsonFor !== null
+                              ? rawSiteByName.get(sites[rawJsonFor]?.name ?? "")
+                              : undefined;
+                          return raw ? (
+                            <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                              <JSONView
+                                value={raw}
+                                displayDataTypes={false}
+                                shortenTextAfterLength={80}
+                                style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
+                              />
+                            </div>
+                          ) : (
+                            <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                          );
+                        })()}
+                      </DialogContent>
+                    </Dialog>
                   </div>
                 )}
               </section>

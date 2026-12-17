@@ -26,6 +26,7 @@ const CONFIG_OBJECT = {
       // 独占路径：避免与其他旅程用相同 api 而被判"已存在"跳过
       // （stub 对除 /config.json 外的任意路径都返回 maccms JSON）
       api: "http://localhost:3198/import-a.php/provide/vod",
+      ext: "e2e-ext-value",
       searchable: 1,
     },
     {
