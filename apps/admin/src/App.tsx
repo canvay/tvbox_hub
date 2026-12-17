@@ -24,6 +24,7 @@ import ResourceSites from "./pages/ResourceSites";
 import Sites from "./pages/Sites";
 import Versions from "./pages/Versions";
 import ChannelGroups from "./pages/ChannelGroups";
+import LiveGroupDetail from "./pages/LiveGroupDetail";
 import LiveChannels from "./pages/LiveChannels";
 import LiveSubscriptions from "./pages/LiveSubscriptions";
 import ExternalLiveSources from "./pages/ExternalLiveSources";
@@ -59,18 +60,23 @@ const NAV_ITEMS = [
 type AuthState = "checking" | "anon" | "authed";
 type PageKey = (typeof NAV_ITEMS)[number]["key"];
 
-/** hash 路由：`#/<page>[/<param>]`；`#/parse` 是外部数据源「从地址解析」入口 */
+/** hash 路由：`#/<page>[/<param>][/<mode>]`；`#/parse` 是外部数据源「从地址解析」入口 */
 interface RouteInfo {
   page: PageKey;
   param?: string;
+  mode?: "view" | "edit";
 }
 function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
-  const [first, second] = raw.split("/");
+  const [first, second, third] = raw.split("/");
   if (first === "parse") return { page: "external", param: "parse" };
   // 旧「频道管理」路由兼容：直接落到拆分后的「直播分组」页
   if (first === "lives") return { page: "liveGroups" };
   if (first === "external-live") return { page: "externalLiveSources", param: second };
+  // 频道组详情：`#/liveGroups/:id`=查看态，`#/liveGroups/:id/edit`=编辑态
+  if (first === "liveGroups" && second && /^\d+$/.test(second)) {
+    return { page: "liveGroups", param: second, mode: third === "edit" ? "edit" : "view" };
+  }
   if (first && NAV_ITEMS.some((m) => m.key === first)) {
     return { page: first as PageKey, ...(second ? { param: second } : {}) };
   }
@@ -98,8 +104,9 @@ function buildCrumbs(route: RouteInfo, activeLabel: string, detailLabel: string 
 
   const isExternalDetail = route.page === "external" && /^\d+$/.test(route.param ?? "");
   const isLiveDetail = route.page === "externalLiveSources" && !!route.param;
+  const isGroupDetail = route.page === "liveGroups" && !!route.param;
   const isParse = route.page === "external" && route.param === "parse";
-  if (isExternalDetail || isLiveDetail || isParse) {
+  if (isExternalDetail || isLiveDetail || isGroupDetail || isParse) {
     crumbs.push({ label: activeLabel, href: routePath(route.page) });
     crumbs.push(isParse ? { label: "从地址解析" } : { label: detailLabel ?? "详情" });
   } else {
@@ -358,7 +365,16 @@ export default function App() {
           {route.page === "overview" && <Overview />}
           {route.page === "resourceSites" && <ResourceSites />}
           {route.page === "sites" && <Sites />}
-          {route.page === "liveGroups" && <ChannelGroups />}
+          {route.page === "liveGroups" &&
+            (route.param ? (
+              <LiveGroupDetail
+                id={route.param}
+                mode={route.mode ?? "view"}
+                onTitleChange={setDetailLabel}
+              />
+            ) : (
+              <ChannelGroups />
+            ))}
           {route.page === "liveChannels" && <LiveChannels />}
           {route.page === "liveSubscriptions" && <LiveSubscriptions />}
           {route.page === "parses" && <Parses />}

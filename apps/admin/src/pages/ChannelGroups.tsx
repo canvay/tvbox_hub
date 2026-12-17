@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Copy, Download, Info, Plus, Trash2, Upload, UserMinus, UserPlus } from "lucide-react";
-import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
+import { Copy, Download, Eye, Info, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import type { LiveGroup } from "@tvbox-hub/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +16,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -29,22 +28,18 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
-import { LiveLineEditor, isLinesValid } from "@/components/live-line-editor";
-
-type ChannelLite = LiveChannel & { groupIds: number[] };
 
 /**
- * 频道分组页：维护频道组（名称/密码）、TXT 导入导出，并管理组内频道归属。
- * 频道可归属多个组：本页可将已有频道加入/移出本组、新增频道并选择归属。
+ * 频道分组页：维护频道组（名称/密码）、TXT 导入导出。点频道数只读查看组内频道；
+ * 组内频道的增删与组的编辑在频道组详情页完成。
  */
 export default function ChannelGroups() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
 
-  /* 分组弹窗 */
+  /* 新建分组弹窗（编辑在详情页） */
   const [groupModalOpen, setGroupModalOpen] = useState(false);
-  const [editingGroup, setEditingGroup] = useState<LiveGroup | null>(null);
   const [groupName, setGroupName] = useState("");
   const [groupPassword, setGroupPassword] = useState("");
   const [groupError, setGroupError] = useState<string | null>(null);
@@ -56,21 +51,9 @@ export default function ChannelGroups() {
   const [exportText, setExportText] = useState("");
   const [importingTxt, setImportingTxt] = useState(false);
 
-  /* 频道清单弹窗 */
+  /* 频道数只读弹窗 */
   const [channelsGroupId, setChannelsGroupId] = useState<number | null>(null);
   const channelsGroup = groups.find((g) => g.id === channelsGroupId) ?? null;
-
-  /* 新增/编辑频道弹窗 */
-  const [channelModalOpen, setChannelModalOpen] = useState(false);
-  const [editingChannelId, setEditingChannelId] = useState<number | null>(null);
-  const [channelName, setChannelName] = useState("");
-  const [channelLines, setChannelLines] = useState<LiveLine[]>([]);
-  const [channelGroupIds, setChannelGroupIds] = useState<number[]>([]);
-  const [channelError, setChannelError] = useState<string | null>(null);
-
-  /* 加入已有频道弹窗 */
-  const [addExistingOpen, setAddExistingOpen] = useState(false);
-  const [addExistingSelected, setAddExistingSelected] = useState<number[]>([]);
 
   /* 删除分组确认 */
   const [deleteGroup, setDeleteGroup] = useState<LiveGroup | null>(null);
@@ -78,19 +61,6 @@ export default function ChannelGroups() {
   const visibleGroups = groups.filter((g) =>
     g.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-
-  // 全库频道（按 id 去重）及其所属组，供「加入已有频道」与「所属组勾选」使用
-  const allChannels = useMemo<ChannelLite[]>(() => {
-    const map = new Map<number, ChannelLite>();
-    for (const g of groups) {
-      for (const ch of g.channels) {
-        const existing = map.get(ch.id);
-        if (existing) existing.groupIds.push(g.id);
-        else map.set(ch.id, { ...ch, groupIds: [g.id] });
-      }
-    }
-    return [...map.values()];
-  }, [groups]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,10 +79,9 @@ export default function ChannelGroups() {
     void load();
   }, [load]);
 
-  function openGroupModal(group: LiveGroup | null) {
-    setEditingGroup(group);
-    setGroupName(group?.name ?? "");
-    setGroupPassword(group?.password ?? "");
+  function openGroupModal() {
+    setGroupName("");
+    setGroupPassword("");
     setGroupError(null);
     setGroupModalOpen(true);
   }
@@ -120,17 +89,15 @@ export default function ChannelGroups() {
   async function handleSaveGroup(e: FormEvent) {
     e.preventDefault();
     if (!groupName.trim()) return setGroupError("请输入分组名称");
-    const url = editingGroup ? `/api/lives/${editingGroup.id}` : "/api/lives";
-    const res = await fetch(url, {
-      method: editingGroup ? "PUT" : "POST",
+    const res = await fetch("/api/lives", {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: groupName.trim(), password: groupPassword.trim() }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) return setGroupError(body.error ?? "保存失败");
-    toast.success(editingGroup ? "分组已更新" : "分组已添加");
+    toast.success("分组已添加");
     setGroupModalOpen(false);
-    setEditingGroup(null);
     await load();
   }
 
@@ -183,99 +150,6 @@ export default function ChannelGroups() {
     }
   }
 
-  function openNewChannel() {
-    setEditingChannelId(null);
-    setChannelName("");
-    setChannelLines([{ url: "" }]);
-    setChannelGroupIds(channelsGroupId !== null ? [channelsGroupId] : []);
-    setChannelError(null);
-    setChannelModalOpen(true);
-  }
-
-  function openEditChannel(ch: ChannelLite) {
-    setEditingChannelId(ch.id);
-    setChannelName(ch.name);
-    setChannelLines(ch.urls.length ? ch.urls : [{ url: "" }]);
-    setChannelGroupIds([...ch.groupIds]);
-    setChannelError(null);
-    setChannelModalOpen(true);
-  }
-
-  async function handleSaveChannel(e: FormEvent) {
-    e.preventDefault();
-    if (!channelName.trim()) return setChannelError("请输入频道名称");
-    if (!isLinesValid(channelLines)) {
-      return setChannelError("每条线路都需填写以 http(s):// 开头的地址，且至少一条");
-    }
-    if (channelGroupIds.length === 0) return setChannelError("请至少选择一个频道组");
-
-    const baseUrl = editingChannelId
-      ? `/api/lives/channels/${editingChannelId}`
-      : `/api/lives/${channelGroupIds[0]}/channels`;
-    const res = await fetch(baseUrl, {
-      method: editingChannelId ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: channelName.trim(), urls: channelLines }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; id?: number };
-    if (!res.ok) return setChannelError(body.error ?? "保存失败");
-
-    const channelId = editingChannelId ?? body.id!;
-    const grpRes = await fetch(`/api/lives/channels/${channelId}/groups`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupIds: channelGroupIds }),
-    });
-    if (!grpRes.ok) {
-      const gbody = (await grpRes.json().catch(() => ({}))) as { error?: string };
-      return setChannelError(gbody.error ?? "保存分组归属失败");
-    }
-    toast.success(editingChannelId ? "频道已更新" : "频道已添加");
-    setChannelModalOpen(false);
-    await load();
-  }
-
-  /** 把频道从本组移出（取消关联），不删频道 */
-  async function handleRemoveFromGroup(ch: ChannelLite) {
-    if (channelsGroupId === null) return;
-    const next = ch.groupIds.filter((id) => id !== channelsGroupId);
-    const res = await fetch(`/api/lives/channels/${ch.id}/groups`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupIds: next }),
-    });
-    if (!res.ok) return toast.error("移出失败");
-    toast.success(`「${ch.name}」已从本组移出`);
-    await load();
-  }
-
-  function openAddExisting() {
-    setAddExistingSelected([]);
-    setAddExistingOpen(true);
-  }
-
-  /** 已有频道加入本组：在原归属基础上追加本组 */
-  async function handleAddExisting() {
-    if (channelsGroupId === null || addExistingSelected.length === 0) return;
-    for (const channelId of addExistingSelected) {
-      const ch = allChannels.find((c) => c.id === channelId);
-      const next = [...new Set([...(ch?.groupIds ?? []), channelsGroupId])];
-      const res = await fetch(`/api/lives/channels/${channelId}/groups`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ groupIds: next }),
-      });
-      if (!res.ok) return toast.error("加入失败，请重试");
-    }
-    toast.success(`已加入 ${addExistingSelected.length} 个频道`);
-    setAddExistingOpen(false);
-    await load();
-  }
-
-  const existingCandidates = allChannels.filter(
-    (ch) => channelsGroupId !== null && !ch.groupIds.includes(channelsGroupId),
-  );
-
   return (
     <Card>
       <CardHeader>
@@ -283,14 +157,14 @@ export default function ChannelGroups() {
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => void openImport()}><Upload />导入 TXT</Button>
           <Button variant="ghost" onClick={() => void openExport()}><Download />导出 TXT</Button>
-          <Button onClick={() => openGroupModal(null)}><Plus />添加分组</Button>
+          <Button onClick={() => openGroupModal()}><Plus />添加分组</Button>
         </div>
       </CardHeader>
       <CardContent>
         <Alert variant="info" className="mb-4">
           <Info />
           <AlertDescription>
-            频道分组对应 TXT 中的「组名,#genre#」行，可设访问密码；一个频道可归属多个组。点「频道数」管理组内频道。
+            频道分组对应 TXT 中的「组名,#genre#」行，可设访问密码；一个频道可归属多个组。点「频道数」查看组内频道，点操作列的查看/编辑进入详情页维护。
           </AlertDescription>
         </Alert>
         <div className="mb-4 flex flex-wrap gap-2">
@@ -325,14 +199,39 @@ export default function ChannelGroups() {
                     {g.password ? <Badge variant="warning">有密码</Badge> : <span className="text-muted-foreground">-</span>}
                   </TableCell>
                   <TableCell className="tabular-nums">
-                    <Button variant="link" size="sm" aria-label={`管理 ${g.name} 的频道`} onClick={() => setChannelsGroupId(g.id)}>
+                    <Button variant="link" size="sm" aria-label={`查看 ${g.name} 的频道`} onClick={() => setChannelsGroupId(g.id)}>
                       {g.channels.length}
                     </Button>
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-0.5">
-                      <Button variant="link" size="sm" onClick={() => openGroupModal(g)}>编辑</Button>
-                      <Button variant="link-danger" size="sm" onClick={() => setDeleteGroup(g)}>删除</Button>
+                    <div className="flex items-center gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="查看详情"
+                        aria-label={`查看详情 ${g.name}`}
+                        onClick={() => { window.location.hash = `#/liveGroups/${g.id}`; }}
+                      >
+                        <Eye />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="编辑"
+                        aria-label={`编辑 ${g.name}`}
+                        onClick={() => { window.location.hash = `#/liveGroups/${g.id}/edit`; }}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        variant="link-danger"
+                        size="icon"
+                        title="删除"
+                        aria-label={`删除 ${g.name}`}
+                        onClick={() => setDeleteGroup(g)}
+                      >
+                        <Trash2 />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -342,10 +241,10 @@ export default function ChannelGroups() {
         )}
       </CardContent>
 
-      {/* 分组弹窗 */}
-      <Dialog open={groupModalOpen} onOpenChange={(open) => { setGroupModalOpen(open); if (!open) setEditingGroup(null); }}>
+      {/* 新建分组弹窗 */}
+      <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>{editingGroup ? "编辑分组" : "添加分组"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>添加分组</DialogTitle></DialogHeader>
           <form onSubmit={handleSaveGroup} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="group-name">分组名称</Label>
@@ -392,7 +291,7 @@ export default function ChannelGroups() {
         </DialogContent>
       </Dialog>
 
-      {/* 频道清单 */}
+      {/* 频道数：只读清单 */}
       <Dialog open={channelsGroup !== null} onOpenChange={(open) => !open && setChannelsGroupId(null)}>
         <DialogContent className="w-[min(92vw,44rem)]">
           <DialogHeader>
@@ -401,107 +300,17 @@ export default function ChannelGroups() {
               <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">{channelsGroup?.channels.length ?? 0} 个</span>
             </DialogTitle>
           </DialogHeader>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={openNewChannel}><Plus />新增频道</Button>
-            <Button size="sm" variant="secondary" onClick={openAddExisting}><UserPlus />加入已有频道</Button>
-          </div>
           <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
             {channelsGroup?.channels.length === 0 && (
               <p className="py-6 text-center text-sm text-muted-foreground">该组还没有频道。</p>
             )}
-            {channelsGroup?.channels.map((ch) => {
-              const lite = allChannels.find((c) => c.id === ch.id) ?? { ...ch, groupIds: [channelsGroupId!] };
-              return (
-                <div key={ch.id} className="flex items-center gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate font-medium">{ch.name}</span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{ch.urls.length} 路</span>
-                  <span className="shrink-0 text-xs text-subtle">{lite.groupIds.length} 组</span>
-                  <Button variant="link" size="sm" onClick={() => openEditChannel(lite)}>线路</Button>
-                  <Button variant="link" size="sm" onClick={() => void handleRemoveFromGroup(lite)}>移出本组</Button>
-                </div>
-              );
-            })}
+            {channelsGroup?.channels.map((ch) => (
+              <div key={ch.id} className="flex items-center gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 truncate font-medium">{ch.name}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{ch.urls.length} 路</span>
+              </div>
+            ))}
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* 新增/编辑频道：复用结构化线路编辑器 + 归属多选 */}
-      <Dialog open={channelModalOpen} onOpenChange={(open) => { setChannelModalOpen(open); if (!open) setEditingChannelId(null); }}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{editingChannelId ? "编辑频道线路与归属" : "新增频道"}</DialogTitle></DialogHeader>
-          <form onSubmit={handleSaveChannel} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="group-channel-name">频道名称</Label>
-              <Input id="group-channel-name" placeholder="如：CCTV-1" maxLength={50} value={channelName} onChange={(e) => setChannelName(e.target.value)} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>播放线路（拖拽排序，可增删）</Label>
-              <LiveLineEditor lines={channelLines} onChange={setChannelLines} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>所属频道组（可多选）</Label>
-              <ul className="flex max-h-36 flex-col gap-0.5 overflow-auto rounded-base border border-border p-1.5">
-                {groups.map((g) => (
-                  <li key={g.id} className="flex items-center gap-2.5 rounded-base px-2 py-1 hover:bg-muted">
-                    <Checkbox
-                      id={`gc-group-${g.id}`}
-                      checked={channelGroupIds.includes(g.id)}
-                      onCheckedChange={(checked) =>
-                        setChannelGroupIds((prev) =>
-                          checked ? [...prev, g.id] : prev.filter((id) => id !== g.id),
-                        )
-                      }
-                      aria-label={`选择分组 ${g.name}`}
-                    />
-                    <Label htmlFor={`gc-group-${g.id}`} className="cursor-pointer text-sm">{g.name}</Label>
-                  </li>
-                ))}
-              </ul>
-              {channelError && <p className="text-xs text-danger">{channelError}</p>}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setChannelModalOpen(false)}>取消</Button>
-              <Button type="submit">确定</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* 加入已有频道 */}
-      <Dialog open={addExistingOpen} onOpenChange={(open) => !open && setAddExistingOpen(false)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>加入已有频道到「{channelsGroup?.name ?? ""}」</DialogTitle></DialogHeader>
-          <p className="text-xs text-muted-foreground">选中的频道会在保留原归属的基础上加入本组。</p>
-          <ul className="flex max-h-80 flex-col gap-0.5 overflow-auto rounded-base border border-border p-1.5">
-            {existingCandidates.length === 0 ? (
-              <li className="py-6 text-center text-sm text-muted-foreground">没有可加入的频道</li>
-            ) : (
-              existingCandidates.map((ch) => (
-                <li key={ch.id} className="flex items-center gap-2.5 rounded-base px-2 py-1.5 hover:bg-muted">
-                  <Checkbox
-                    id={`add-existing-${ch.id}`}
-                    checked={addExistingSelected.includes(ch.id)}
-                    onCheckedChange={(checked) =>
-                      setAddExistingSelected((prev) =>
-                        checked ? [...prev, ch.id] : prev.filter((id) => id !== ch.id),
-                      )
-                    }
-                    aria-label={`加入 ${ch.name}`}
-                  />
-                  <Label htmlFor={`add-existing-${ch.id}`} className="flex min-w-0 flex-1 cursor-pointer flex-col">
-                    <span className="text-sm font-medium">{ch.name}</span>
-                    <span className="text-xs text-subtle">当前 {ch.groupIds.length} 个组 · {ch.urls.length} 路</span>
-                  </Label>
-                </li>
-              ))
-            )}
-          </ul>
-          <DialogFooter>
-            <Button variant="secondary" onClick={() => setAddExistingOpen(false)}>取消</Button>
-            <Button onClick={() => void handleAddExisting()} disabled={addExistingSelected.length === 0}>
-              <UserPlus />加入 {addExistingSelected.length} 个
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

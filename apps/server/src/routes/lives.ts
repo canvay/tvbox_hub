@@ -157,6 +157,24 @@ export function registerLiveRoutes(app: Hono, { db }: AppDatabase) {
     return c.json({ items: await loadGroups(db) });
   });
 
+  // 全库频道（含未归属任何组的频道），供频道组详情页「频道库」检索
+  router.get("/channels", async (c) => {
+    const channels = await db.select().from(liveChannels).orderBy(asc(liveChannels.id));
+    const links = await db.select().from(liveChannelGroups);
+    const groupsByChannel = new Map<number, number[]>();
+    for (const link of links) {
+      const arr = groupsByChannel.get(link.channelId) ?? [];
+      arr.push(link.groupId);
+      groupsByChannel.set(link.channelId, arr);
+    }
+    return c.json({
+      items: channels.map((ch) => ({
+        ...channelToDto(ch),
+        groupIds: (groupsByChannel.get(ch.id) ?? []).sort((a, b) => a - b),
+      })),
+    });
+  });
+
   // 新建分组
   router.post("/", async (c) => {
     const body = await c.req.json<{ name?: string; password?: string }>().catch(() => null);

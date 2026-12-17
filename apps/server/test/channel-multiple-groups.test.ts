@@ -106,6 +106,35 @@ describe("频道多组归属", () => {
     expect(chB.urls).toHaveLength(2);
   });
 
+  it("频道库返回全库频道及所属组，含未归属任何组的频道", async () => {
+    const { req } = await makeApp();
+    const g1 = await addGroup(req, "G1");
+    const g2 = await addGroup(req, "G2");
+    const multi = await addChannel(req, g1.id, "多组频道");
+    const single = await addChannel(req, g1.id, "单组频道");
+
+    // 多组频道追加 g2：保留原归属 g1
+    await req(`/api/lives/channels/${multi.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [g1.id, g2.id] }),
+    });
+    // 单组频道移出所有组：变成零组频道
+    await req(`/api/lives/channels/${single.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [] }),
+    });
+
+    const res = await req("/api/lives/channels");
+    expect(res.status).toBe(200);
+    const lib = (await res.json()) as {
+      items: Array<{ id: number; name: string; groupIds: number[]; urls: unknown[] }>;
+    };
+    expect(lib.items).toHaveLength(2);
+    expect(lib.items.find((c) => c.id === multi.id)!.groupIds).toEqual([g1.id, g2.id]);
+    expect(lib.items.find((c) => c.id === single.id)!.groupIds).toEqual([]);
+    expect(lib.items[0]!.urls.length).toBeGreaterThan(0);
+  });
+
   it("迁移把同名跨组频道合并为一条并保留多组关联", () => {
     const appDb = createDb(":memory:");
     migrateDb(appDb);

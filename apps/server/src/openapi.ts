@@ -1649,6 +1649,49 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/lives/channels": {
+      get: {
+        tags: ["直播源"],
+        operationId: "listLiveChannelLibrary",
+        summary: "频道库列表",
+        description: "返回全库频道（含未归属任何组的频道）及其所属分组 id，供频道组详情页检索添加。",
+        responses: {
+          "200": {
+            description: "频道库列表",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["items"],
+                  properties: {
+                    items: {
+                      type: "array",
+                      items: {
+                        allOf: [
+                          { $ref: "#/components/schemas/LiveChannel" },
+                          {
+                            type: "object",
+                            required: ["groupIds"],
+                            properties: {
+                              groupIds: {
+                                type: "array",
+                                items: { type: "integer", minimum: 1 },
+                                description: "所属分组 id（升序），空数组表示未分组",
+                              },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
     "/api/lives/{id}": {
       put: {
         tags: ["直播源"],
