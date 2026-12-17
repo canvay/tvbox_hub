@@ -28,7 +28,7 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   const inProfile = await mkJava("e2e组合接口甲");
   const notInProfile = await mkJava("e2e组合接口乙");
 
-  await page.getByRole("link", { name: "方案" }).click();
+  await page.getByRole("link", { name: "接口方案", exact: true }).click();
   await page.getByRole("button", { name: "新建方案" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("方案名称").fill("e2e组合方案");
@@ -65,11 +65,11 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   expect(cfg.sites.find((s) => s.name === "e2e组合接口甲")!.jar).toBeFalsy();
 
   // 站点接口列表页：Java 接口地址列显示所属 Jar（用「→」连接）
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   const siteRow = page.getByRole("row", { name: /e2e组合接口甲/ });
   await expect(siteRow).toContainText("→");
   await expect(siteRow).toContainText("e2e组合包");
-  await page.getByRole("link", { name: "方案", exact: true }).click();
+  await page.getByRole("link", { name: "接口方案", exact: true }).click();
 
   const members = (await (
     await page.request.get("/api/profiles/e2e-combo-plan/members")

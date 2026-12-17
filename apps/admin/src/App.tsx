@@ -40,16 +40,16 @@ import { Spinner } from "@/components/ui/spinner";
 const NAV_ITEMS = [
   { key: "overview", label: "概览", icon: MonitorPlay },
   { key: "resourceSites", label: "影视站点", icon: Globe },
-  { key: "sites", label: "站点接口", icon: Database },
-  { key: "liveGroups", label: "频道分组", icon: FolderTree },
+  { key: "sites", label: "影视接口", icon: Database },
+  { key: "liveGroups", label: "直播分组", icon: FolderTree },
   { key: "liveChannels", label: "直播频道", icon: Tv },
-  { key: "liveSubscriptions", label: "直播订阅", icon: Tv },
+  { key: "liveSubscriptions", label: "直播方案", icon: Tv },
   { key: "parses", label: "解析", icon: Puzzle },
   { key: "flags", label: "Flags", icon: Tag },
   { key: "wallpapers", label: "壁纸", icon: Image },
   { key: "spiderJars", label: "Spider Jar", icon: Package },
-  { key: "profiles", label: "方案", icon: Layers },
-  { key: "versions", label: "版本", icon: History },
+  { key: "profiles", label: "接口方案", icon: Layers },
+  { key: "versions", label: "接口版本", icon: History },
   { key: "external", label: "外部数据源", icon: Link2 },
   { key: "externalLiveSources", label: "外部直播源", icon: Link2 },
   { key: "settings", label: "设置", icon: Settings },
@@ -67,7 +67,7 @@ function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [first, second] = raw.split("/");
   if (first === "parse") return { page: "external", param: "parse" };
-  // 旧「频道管理」路由兼容：直接落到拆分后的「频道分组」页
+  // 旧「频道管理」路由兼容：直接落到拆分后的「直播分组」页
   if (first === "lives") return { page: "liveGroups" };
   if (first === "external-live") return { page: "externalLiveSources", param: second };
   if (first && NAV_ITEMS.some((m) => m.key === first)) {
@@ -84,9 +84,9 @@ const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }
   {
     caption: "资源管理",
     icon: Boxes,
-    keys: ["resourceSites", "sites", "liveGroups", "liveChannels", "liveSubscriptions", "parses", "flags", "wallpapers", "spiderJars"],
+    keys: ["resourceSites", "sites", "liveGroups", "liveChannels", "parses", "flags", "wallpapers", "spiderJars"],
   },
-  { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "external", "externalLiveSources"] },
+  { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "liveSubscriptions", "external", "externalLiveSources"] },
 ];
 
 export default function App() {

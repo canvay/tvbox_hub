@@ -24,7 +24,7 @@ test("站点分页：超过一页时分页条可用", async ({ page }) => {
       created.push(((await res.json()) as { id: number }).id);
     }
 
-    await page.getByRole("link", { name: "站点接口", exact: true }).click();
+    await page.getByRole("link", { name: "影视接口", exact: true }).click();
     await expect(page.getByText(/第 1\/\d+ 页/)).toBeVisible();
     await expect(page.getByRole("button", { name: "上一页" })).toBeDisabled();
     expect(await page.locator("tbody tr").count()).toBeLessThanOrEqual(20);

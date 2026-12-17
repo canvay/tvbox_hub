@@ -22,7 +22,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   const jar = (await jarRes.json()) as { id: number };
 
   // 新增站点：Jar 包选项只对 Java 站点接口显示，故建一条 type=3 / spiderType=java 的接口
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await page.getByRole("button", { name: "添加接口" }).click();
   const add = page.getByRole("dialog");
   await add.getByLabel("名称", { exact: true }).fill(NAME);
@@ -57,7 +57,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   });
 
   // 方案里设置该站点的展示与播放覆盖
-  await page.getByRole("link", { name: "方案", exact: true }).click();
+  await page.getByRole("link", { name: "接口方案", exact: true }).click();
   // 等详情数据回填完成（回填 effect 会把编辑态重置回查看态），再进入编辑
   await expect(page.getByText(/方案详情：/)).toBeVisible();
   await page.getByTestId("edit-profile").click();

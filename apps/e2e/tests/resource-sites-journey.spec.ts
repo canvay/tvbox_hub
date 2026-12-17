@@ -62,7 +62,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await hostDialog.getByRole("button", { name: "取消" }).click();
 
   // 新增接口：接口 url 的 host 与站点一致 → 自动关联
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await page.getByRole("button", { name: "添加接口" }).click();
   const apiDialog = page.getByRole("dialog");
   await apiDialog.getByLabel("名称").fill("e2e归组接口");
@@ -87,7 +87,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
 
   // 站点接口页「所属站点」列点击可查看对应站点详情
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await apiRow.getByRole("button", { name: SITE_NAME }).click();
   await expect(page.getByRole("dialog").getByText(`站点详情：${SITE_NAME}`)).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
@@ -98,7 +98,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
   await expect(siteRow).toHaveCount(0);
 
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await expect(apiRow.getByText("未关联")).toBeVisible();
 });
 
@@ -112,7 +112,7 @@ test("配置输出旅程：关联站点的接口以站点名进入方案", async
   await siteDialog.getByLabel("站点名称").fill("e2e展示站");
   await siteDialog.getByRole("button", { name: /确\s*定/ }).click();
 
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await page.getByRole("button", { name: "添加接口" }).click();
   const apiDialog = page.getByRole("dialog");
   await apiDialog.getByLabel("名称").fill("e2e展示接口");
@@ -146,7 +146,7 @@ test("站点接口旅程：手动选择所属站点", async ({ page }) => {
   await siteDialog.getByLabel("站点名称").fill("e2e手动站点");
   await siteDialog.getByRole("button", { name: /确\s*定/ }).click();
 
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await page.getByRole("button", { name: "添加接口" }).click();
   const apiDialog = page.getByRole("dialog");
   await apiDialog.getByLabel("名称").fill("e2e手动关联接口");

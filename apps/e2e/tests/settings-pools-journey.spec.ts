@@ -71,7 +71,7 @@ test("设置项池旅程：三池三页维护、方案编辑器可见、引用�
   await viewDialog.getByRole("button", { name: "关闭" }).click();
 
   // 方案编辑态能看到三池新条目（只读态不展示勾选项，先点编辑）
-  await page.getByRole("link", { name: "方案" }).click();
+  await page.getByRole("link", { name: "接口方案", exact: true }).click();
   await page.getByTestId("edit-profile").click();
   await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
   await page.getByLabel("壁纸（单选，可不设）").click();

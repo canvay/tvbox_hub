@@ -10,7 +10,7 @@ async function gotoSitesPage(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await expect(page.getByRole("button", { name: "添加接口" })).toBeVisible();
 }
 

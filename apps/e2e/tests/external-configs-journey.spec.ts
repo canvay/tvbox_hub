@@ -15,7 +15,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByText("服务端状态")).toBeVisible();
 
   /* 站点管理：导入入口已移除 */
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await expect(page.getByRole("button", { name: /导\s*入/ })).toHaveCount(0);
 
   // 建接口「旧名甲」：与 stub 配置第一条同 api（预置为"已存在"），带手动备注
@@ -221,7 +221,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByText("e2e导入爬虫.jar").first()).toBeVisible();
 
   /* 断言地址一致跳过：甲保持旧名与备注；乙是新导入 */
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   const rowOldA = page.getByRole("row", { name: /旧名甲/ });
   await expect(rowOldA).toBeVisible();
   await expect(rowOldA.getByText("手动备注")).toBeVisible();

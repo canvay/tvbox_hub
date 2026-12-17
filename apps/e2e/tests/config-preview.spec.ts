@@ -23,7 +23,7 @@ test("方案页 JSON 查看：添加站点并加入默认方案后，JSON 中出
   await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 添加一个站点
-  await page.getByRole("link", { name: "站点接口", exact: true }).click();
+  await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await page.getByRole("button", { name: "添加接口" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page
@@ -47,7 +47,7 @@ test("方案页 JSON 查看：添加站点并加入默认方案后，JSON 中出
 
   // 方案页行内 JSON 弹窗（票 24，原配置预览页并入）：查看默认方案输出
   // （串行旅程共用同一临时库，站点计数不固定，只断言格式）
-  await page.getByRole("link", { name: "方案" }).click();
+  await page.getByRole("link", { name: "接口方案", exact: true }).click();
   const defaultRow = page
     .locator("main")
     .getByRole("listitem")
