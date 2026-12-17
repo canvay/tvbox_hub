@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { E2E_ADMIN } from "../playwright.config";
 
 /**
- * Java 接口绑定旅程：外部源解析预览标记无效接口且不可勾选；
+ * Java 接口绑定旅程：外部数据源解析预览标记无效接口且不可勾选；
  * 自带 jar 与顶层全局 jar 两条有效接口显示绑定来源并可导入落库。
  */
 test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并导入落库", async ({ page }) => {
@@ -13,7 +13,7 @@ test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并
   await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 无效 Java 接口：无自带 jar 且配置无顶层 spider
-  await page.getByRole("link", { name: "外部源" }).click();
+  await page.getByRole("link", { name: "外部数据源" }).click();
   await page.getByRole("button", { name: /从地址解析/ }).click();
   await page
     .getByPlaceholder(/粘贴 TVBox 配置地址/)

@@ -46,7 +46,13 @@ const CONFIG_OBJECT = {
   ],
   // 票 21：直播与解析器条目也参与解析导入
   // 命名与 lives-journey / parses-journey 自建的条目错开，避免同名冲突影响串行旅程
-  lives: [{ name: "e2e配置直播组", type: 0, url: "http://localhost:3198/live.txt" }],
+  lives: [
+    { name: "e2e配置直播组", type: 0, url: "http://localhost:3198/live.txt" },
+    {
+      group: "e2e内置直播组",
+      channels: [{ name: "e2e内置频道", urls: ["http://localhost:3198/ch.m3u8"] }],
+    },
+  ],
   parses: [{ name: "e2e导入解析器", type: 0, url: "http://localhost:3198/jx.php" }],
 };
 
@@ -76,6 +82,11 @@ const JAVA_INVALID_CONFIG = JSON.stringify({
 createServer((req, res) => {
   const path = (req.url ?? "").split("?")[0];
   res.setHeader("Content-Type", "application/json");
+  if (path === "/live.txt" || path === "/e2e-source.txt") {
+    res.setHeader("Content-Type", "text/plain");
+    res.end("e2e直播组,#genre#\ne2e外部频道,http://localhost:3198/stream.m3u8$高清\n");
+    return;
+  }
   if (path === "/config.json") {
     res.end(CONFIG_JSON);
     return;

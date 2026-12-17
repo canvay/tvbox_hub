@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Info, Copy, Download, Plus, Upload } from "lucide-react";
+import type { LiveLine } from "@tvbox-hub/shared";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,17 +30,20 @@ import { Spinner } from "@/components/ui/spinner";
 interface LiveChannel {
   id: number;
   name: string;
-  urls: string[];
+  urls: LiveLine[];
 }
 
 interface LiveGroupLocal {
   id: number;
   name: string;
+  password?: string;
   channels: LiveChannel[];
 }
 
+const lineText = (line: LiveLine) => (line.name ? `${line.url}$${line.name}` : line.url);
+
 /**
- * 直播源管理：分组/频道维护 + txt 导入导出。
+ * 频道管理：分组/频道/播放线路维护 + txt 导入导出。
  * 加入方案的频道输出到 /api/config/live.txt（TVBox lives 指向它）。
  */
 export default function Lives() {
@@ -51,6 +55,7 @@ export default function Lives() {
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<LiveGroupLocal | null>(null);
   const [groupName, setGroupName] = useState("");
+  const [groupPassword, setGroupPassword] = useState("");
   const [groupError, setGroupError] = useState<string | null>(null);
 
   /* 频道弹窗 */
@@ -100,6 +105,7 @@ export default function Lives() {
   function openGroupModal(group: LiveGroupLocal | null) {
     setEditingGroup(group);
     setGroupName(group?.name ?? "");
+    setGroupPassword(group?.password ?? "");
     setGroupError(null);
     setGroupModalOpen(true);
   }
@@ -114,7 +120,7 @@ export default function Lives() {
     const res = await fetch(url, {
       method: editingGroup ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: groupName.trim() }),
+      body: JSON.stringify({ name: groupName.trim(), password: groupPassword.trim() }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
@@ -140,7 +146,7 @@ export default function Lives() {
   function openChannelModal(channel: LiveChannel | null) {
     setEditingChannel(channel);
     setChannelName(channel?.name ?? "");
-    setUrlsText(channel?.urls.join("\n") ?? "");
+    setUrlsText(channel?.urls.map(lineText).join("\n") ?? "");
     setChannelError(null);
     setChannelModalOpen(true);
   }
@@ -233,7 +239,7 @@ export default function Lives() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>直播</CardTitle>
+        <CardTitle>频道管理</CardTitle>
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => void openImport()}>
             <Upload />
@@ -317,7 +323,7 @@ export default function Lives() {
                           <div className="min-w-0">
                             <div className="font-medium">{ch.name}</div>
                             <div className="truncate text-xs text-muted-foreground">
-                              {ch.urls.length} 路地址：{ch.urls.join("  |  ")}
+                              {ch.urls.length} 路线路：{ch.urls.map(lineText).join("  |  ")}
                             </div>
                           </div>
                           <div className="flex shrink-0 gap-0.5">
@@ -359,6 +365,13 @@ export default function Lives() {
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
               />
+              <Label htmlFor="group-password">分组密码（可选）</Label>
+              <Input
+                id="group-password"
+                placeholder="填写后该分组需密码，TXT 中写作「组名_密码」"
+                value={groupPassword}
+                onChange={(e) => setGroupPassword(e.target.value)}
+              />
               {groupError && <p className="text-xs text-danger">{groupError}</p>}
             </div>
             <DialogFooter>
@@ -389,11 +402,11 @@ export default function Lives() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="channel-urls">播放地址（每行一路，多路容错自动切换）</Label>
+              <Label htmlFor="channel-urls">播放线路（每行一路，可写「地址$线路名」）</Label>
               <Textarea
                 id="channel-urls"
                 rows={4}
-                placeholder={"http://a.example.com/cctv1.m3u8\nhttp://b.example.com/cctv1.m3u8"}
+                placeholder={"http://a.example.com/cctv1.m3u8$高清\nhttp://b.example.com/cctv1.m3u8$标清"}
                 value={urlsText}
                 onChange={(e) => setUrlsText(e.target.value)}
               />
@@ -426,7 +439,7 @@ export default function Lives() {
               <Alert variant="info">
                 <Info />
                 <AlertDescription>
-                  txt 格式：分组行「分组名,#genre#」，频道行「频道名,地址1#地址2」。同名分组归并、同频道地址合并。
+                  txt 格式：分组行「组名[_密码],#genre#」，频道行「频道名,地址1$线路名#地址2」。同名分组归并、同频道线路合并。
                 </AlertDescription>
               </Alert>
               <Textarea

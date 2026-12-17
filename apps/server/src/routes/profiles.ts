@@ -9,7 +9,15 @@ import {
   setProfileFlagValues,
 } from "../profiles/membership.js";
 import type { AppDatabase } from "../db/index.js";
-import { flagItems, profiles, resourceSites, sites, spiderJars, wallpapers } from "../db/schema.js";
+import {
+  flagItems,
+  liveSubscriptions,
+  profiles,
+  resourceSites,
+  sites,
+  spiderJars,
+  wallpapers,
+} from "../db/schema.js";
 import type { ProfileMembers } from "@tvbox-hub/shared";
 
 /**
@@ -33,10 +41,17 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
     const flags = await db.select().from(flagItems).orderBy(asc(flagItems.id));
     const wpRows = await db.select().from(wallpapers).orderBy(asc(wallpapers.id));
     const jarRows = await db.select().from(spiderJars).orderBy(asc(spiderJars.id));
+    const subRows = await db.select().from(liveSubscriptions).orderBy(asc(liveSubscriptions.id));
     return c.json({
       flagValues: flags.map((f) => f.value),
       wallpapers: wpRows.map((w) => ({ id: w.id, name: w.name, url: w.url })),
       spiderJars: jarRows.map((j) => ({ id: j.id, name: j.name, url: j.url })),
+      subscriptions: subRows.map((s) => ({
+        id: s.id,
+        name: s.name,
+        slug: s.slug,
+        groups: [],
+      })),
     });
   });
 
@@ -196,8 +211,34 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
     const siteIds = body?.siteIds ?? [];
     const channelIds = body?.channelIds ?? [];
     const parseIds = body?.parseIds ?? [];
-    if (!isIdArray(siteIds) || !isIdArray(channelIds) || !isIdArray(parseIds)) {
+    const subscriptionIds = body?.subscriptionIds ?? [];
+    if (
+      !isIdArray(siteIds) ||
+      !isIdArray(channelIds) ||
+      !isIdArray(parseIds) ||
+      !isIdArray(subscriptionIds)
+    ) {
       return c.json({ error: "成员集合必须是不重复的正整数 id 数组" }, 400);
+    }
+    const subscriptionForms = body?.subscriptionForms ?? {};
+    if (
+      typeof subscriptionForms !== "object" ||
+      subscriptionForms === null ||
+      Object.entries(subscriptionForms).some(
+        ([id, form]) =>
+          !Number.isInteger(Number(id)) || (form !== "builtin" && form !== "external"),
+      )
+    ) {
+      return c.json({ error: "subscriptionForms 必须是 { 订阅id: 'builtin' | 'external' }" }, 400);
+    }
+    if (subscriptionIds.length) {
+      const rows = await db
+        .select({ id: liveSubscriptions.id })
+        .from(liveSubscriptions)
+        .where(inArray(liveSubscriptions.id, subscriptionIds));
+      const found = new Set(rows.map((r) => r.id));
+      const missing = subscriptionIds.filter((id) => !found.has(id));
+      if (missing.length) return c.json({ error: `直播订阅不存在：${missing.join("、")}` }, 400);
     }
 
     // 一个真实站点只能以一个接口进入同一方案（未关联站点的接口不受此限）
@@ -274,7 +315,14 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
       }
     }
 
-    await setProfileMembers(db, profile.id, { siteIds, channelIds, parseIds, siteOverrides: overrides });
+    await setProfileMembers(db, profile.id, {
+      siteIds,
+      channelIds,
+      parseIds,
+      subscriptionIds,
+      subscriptionForms,
+      siteOverrides: overrides,
+    });
     const members = await getProfileMembers(db, profile.id);
     const flagValues = await getProfileFlagValues(db, profile.id);
     return c.json({ ...members, flagValues });

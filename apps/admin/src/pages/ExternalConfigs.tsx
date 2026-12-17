@@ -21,6 +21,7 @@ import type {
   BatchSiteCheckResultItem,
   ExternalConfig,
   ParsedLiveEntry,
+  ParsedLiveGroup,
   ParsedParseEntry,
   ParsedSiteEntry,
   ParsedSpiderEntry,
@@ -80,7 +81,8 @@ type PreviewEntry = ParsedSiteEntry & {
   siteId?: number | null;
   siteName?: string | null;
 };
-type PreviewLive = ParsedLiveEntry & { groupExists: boolean };
+type PreviewLive = ParsedLiveEntry & { sourceExists?: boolean };
+type PreviewLiveGroup = ParsedLiveGroup & { groupExists?: boolean };
 type PreviewParse = ParsedParseEntry & { existing: boolean };
 type PreviewSpider = ParsedSpiderEntry & { existing: boolean };
 
@@ -107,12 +109,13 @@ function ImportView({
 }) {
   // 子页每次进入都是全新挂载，状态天然重置
   const [url, setUrl] = useState(initialUrl);
-  // 外部源名称：导入时作为标签打到站点上；解析页内保存为外部源后也会回填
+  // 外部数据源名称：导入时作为标签打到站点上；解析页内保存为外部数据源后也会回填
   const [sourceName, setSourceName] = useState(initialSourceName ?? "");
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewEntry[] | null>(null);
   const [previewLives, setPreviewLives] = useState<PreviewLive[] | null>(null);
+  const [previewBuiltin, setPreviewBuiltin] = useState<PreviewLiveGroup[] | null>(null);
   const [previewParses, setPreviewParses] = useState<PreviewParse[] | null>(null);
   const [previewSpiders, setPreviewSpiders] = useState<PreviewSpider[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -123,7 +126,7 @@ function ImportView({
   /** 每次重新解析后递增，用于重置共享解析块的勾选/筛选状态 */
   const [parseEpoch, setParseEpoch] = useState(0);
   const [importing, setImporting] = useState(false);
-  /* 保存为外部源弹窗：地址行「保存」按钮触发 */
+  /* 保存为外部数据源弹窗：地址行「保存」按钮触发 */
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveForm, setSaveForm] = useState<SourceFormState>(EMPTY_SOURCE_FORM);
   const [savingSource, setSavingSource] = useState(false);
@@ -133,6 +136,7 @@ function ImportView({
     setParseError(null);
     setPreview(null);
     setPreviewLives(null);
+    setPreviewBuiltin(null);
     setPreviewParses(null);
     setPreviewSpiders(null);
     try {
@@ -143,7 +147,8 @@ function ImportView({
       });
       const body = (await res.json().catch(() => ({}))) as {
         sites?: Array<ParsedSiteEntry & { existing: boolean }>;
-        lives?: Array<ParsedLiveEntry & { groupExists: boolean }>;
+        lives?: Array<ParsedLiveEntry & { sourceExists?: boolean }>;
+        builtinLiveGroups?: PreviewLiveGroup[];
         parses?: Array<ParsedParseEntry & { existing: boolean }>;
         spiders?: Array<ParsedSpiderEntry & { existing: boolean }>;
         warnings?: string[];
@@ -161,6 +166,7 @@ function ImportView({
       const spiderEntries = body.spiders ?? [];
       setPreview(sites);
       setPreviewLives(lives);
+      setPreviewBuiltin(body.builtinLiveGroups ?? []);
       setPreviewParses(parseEntries);
       setPreviewSpiders(spiderEntries);
       setWarnings(body.warnings ?? []);
@@ -179,6 +185,7 @@ function ImportView({
       const body = (await submitParsedImport(selection, {
         sites: preview ?? [],
         lives: previewLives ?? [],
+        builtinLiveGroups: previewBuiltin ?? [],
         parses: previewParses ?? [],
         spiders: previewSpiders ?? [],
       })) as {
@@ -218,7 +225,7 @@ function ImportView({
     setSaveOpen(true);
   }
 
-  /** 保存为外部源（可选动作：不保存也可直接解析导入） */
+  /** 保存为外部数据源（可选动作：不保存也可直接解析导入） */
   async function handleSaveSource(e: React.FormEvent) {
     e.preventDefault();
     if (!saveForm.name.trim() || !URL_PATTERN.test(saveForm.url.trim())) {
@@ -243,7 +250,7 @@ function ImportView({
         toast.error(body.error ?? "保存失败");
         return;
       }
-      toast.success("已保存为外部源");
+      toast.success("已保存为外部数据源");
       setSourceName(saveForm.name.trim());
       setSaveOpen(false);
       setSaveForm(EMPTY_SOURCE_FORM);
@@ -342,6 +349,7 @@ function ImportView({
           key={parseEpoch}
           sites={preview ?? []}
           lives={previewLives ?? []}
+          builtinLiveGroups={previewBuiltin ?? []}
           parses={previewParses ?? []}
           spiders={previewSpiders ?? []}
           warnings={warnings}
@@ -351,7 +359,7 @@ function ImportView({
         />
       </CardContent>
 
-      {/* 保存为外部源弹窗 */}
+      {/* 保存为外部数据源弹窗 */}
       <Dialog
         open={saveOpen}
         onOpenChange={(open) => {
@@ -361,7 +369,7 @@ function ImportView({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>保存为外部源</DialogTitle>
+            <DialogTitle>保存为外部数据源</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSaveSource} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
@@ -410,7 +418,7 @@ function ImportView({
 
 /* ---------------- 外部配置源页 ---------------- */
 
-/** 解析子页的入口参数：地址 + 可选外部源名称（用于导入打标签） */
+/** 解析子页的入口参数：地址 + 可选外部数据源名称（用于导入打标签） */
 interface ImportViewState {
   url: string;
   sourceName?: string;
@@ -486,7 +494,7 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
         toast.error(body.error ?? "保存失败");
         return;
       }
-      toast.success(editing ? "外部源已更新" : "外部源已添加");
+      toast.success(editing ? "外部数据源已更新" : "外部数据源已添加");
       if (!editing && body.hasConfigJson === false) {
         toast.warning("配置拉取失败，可稍后点「重新拉取」获取");
       }
@@ -504,7 +512,7 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
       toast.error("删除失败");
       return;
     }
-    toast.success("外部源已删除");
+    toast.success("外部数据源已删除");
     await load();
   }
 
@@ -586,19 +594,19 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
           </Button>
           <Button onClick={openCreate}>
             <Plus />
-            新增外部源
+            新增外部数据源
           </Button>
         </div>
       </CardHeader>
       <CardContent>
         <p className="mb-3 text-xs text-subtle">
-          外部源是保存起来的 TVBox 配置地址收藏夹：随时回来检测、解析、挑站点导入；不被配置方案引用。
+          外部数据源是保存起来的 TVBox 配置地址收藏夹：随时回来检测、解析、挑站点导入；不被配置方案引用。
         </p>
         {loading ? (
           <Spinner />
         ) : items.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有外部源——点右上角「新增外部源」，或直接「从地址解析」用完即走
+            还没有外部数据源——点右上角「新增外部数据源」，或直接「从地址解析」用完即走
           </p>
         ) : (
           <Table>
@@ -670,14 +678,14 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
             </TableBody>
           </Table>
         )}
-        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部源</p>}
+        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部数据源</p>}
       </CardContent>
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? "编辑外部源" : "新增外部源"}</DialogTitle>
+            <DialogTitle>{editing ? "编辑外部数据源" : "新增外部数据源"}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
@@ -725,7 +733,7 @@ export default function ExternalConfigs({ routeParam }: { routeParam?: string })
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>确认删除该外部源？</AlertDialogTitle>
+            <AlertDialogTitle>确认删除该外部数据源？</AlertDialogTitle>
             <AlertDialogDescription>
               删除后「{deleteTarget?.name}」不再出现在列表中；已导入的站点不受影响。
             </AlertDialogDescription>

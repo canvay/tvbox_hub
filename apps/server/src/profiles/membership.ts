@@ -3,6 +3,7 @@ import {
   flagItems,
   profileFlags,
   profileLiveChannels,
+  profileLiveSubscriptions,
   profileParses,
   profileSites,
   profiles,
@@ -71,6 +72,11 @@ export async function getProfileMembers(
     .select({ id: profileParses.parseId })
     .from(profileParses)
     .where(eq(profileParses.profileId, profileId));
+  const subscriptionRows = await db
+    .select({ id: profileLiveSubscriptions.subscriptionId, form: profileLiveSubscriptions.form })
+    .from(profileLiveSubscriptions)
+    .where(eq(profileLiveSubscriptions.profileId, profileId))
+    .orderBy(asc(profileLiveSubscriptions.sortOrder), asc(profileLiveSubscriptions.subscriptionId));
 
   const siteOverrides: SiteMemberOverride[] = siteRows
     .filter((r) =>
@@ -116,6 +122,13 @@ export async function getProfileMembers(
     siteIds: siteRows.map((r) => r.id),
     channelIds: channelRows.map((r) => r.id),
     parseIds: parseRows.map((r) => r.id),
+    subscriptionIds: subscriptionRows.map((r) => r.id),
+    subscriptionForms: Object.fromEntries(
+      subscriptionRows.map((r) => [
+        r.id,
+        r.form === "builtin" ? ("builtin" as const) : ("external" as const),
+      ]),
+    ),
     siteOverrides,
   };
 }
@@ -165,6 +178,24 @@ export async function setProfileMembers(
     await db
       .insert(profileParses)
       .values(members.parseIds.map((parseId) => ({ profileId, parseId })));
+  }
+
+  void (
+    await db
+      .delete(profileLiveSubscriptions)
+      .where(eq(profileLiveSubscriptions.profileId, profileId))
+  );
+  const subscriptionIds = members.subscriptionIds ?? [];
+  if (subscriptionIds.length) {
+    const forms = members.subscriptionForms ?? {};
+    await db.insert(profileLiveSubscriptions).values(
+      subscriptionIds.map((subscriptionId, index) => ({
+        profileId,
+        subscriptionId,
+        sortOrder: index,
+        form: forms[subscriptionId] === "builtin" ? "builtin" : "external",
+      })),
+    );
   }
 }
 

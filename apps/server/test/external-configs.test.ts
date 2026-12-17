@@ -39,7 +39,7 @@ const SAMPLE_CONFIG = JSON.stringify({
 
 const okFetch: typeof fetch = async () => new Response(SAMPLE_CONFIG, { status: 200 });
 
-describe("外部源鉴权", () => {
+describe("外部数据源鉴权", () => {
   it("全部端点未登录 401", async () => {
     const { rawApp } = await makeApp(okFetch);
     expect((await rawApp("/api/external-configs")).status).toBe(401);
@@ -59,7 +59,7 @@ describe("外部源鉴权", () => {
   });
 });
 
-describe("外部源 CRUD", () => {
+describe("外部数据源 CRUD", () => {
   it("新建校验矩阵：名称/URL/备注；同一 URL 可存多条记录", async () => {
     const { req } = await makeApp(okFetch);
 

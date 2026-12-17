@@ -1,10 +1,124 @@
 import { asc, eq, inArray } from "drizzle-orm";
-import { buildRepoConfig, type SiteType, type TvboxRepoConfig } from "@tvbox-hub/shared";
+import {
+  buildRepoConfig,
+  joinGroupName,
+  serializeLiveLine,
+  type SiteType,
+  type TvboxLiveBuiltin,
+  type TvboxLiveEntry,
+  type TvboxRepoConfig,
+} from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
-import { parses, profiles, resourceSites, sites, wallpapers } from "../db/schema.js";
+import {
+  liveSubscriptionGroups,
+  liveSubscriptions,
+  parses,
+  profiles,
+  resourceSites,
+  sites,
+  wallpapers,
+} from "../db/schema.js";
 import { getProfileFlagValues, getProfileMembers } from "./membership.js";
-import { buildTxtFromChannels } from "../routes/lives.js";
+import { buildTxtFromGroups, loadGroups } from "../routes/lives.js";
 import { loadJarAddresses } from "./jar-address.js";
+
+/** 按方案的订阅成员顺序取所有频道组 id（用于方案的 .txt 直播输出） */
+async function profileSubscriptionGroupIds(
+  db: AppDatabase["db"],
+  subscriptionIds: number[],
+): Promise<number[]> {
+  if (subscriptionIds.length === 0) return [];
+  const links = await db
+    .select({
+      subscriptionId: liveSubscriptionGroups.subscriptionId,
+      groupId: liveSubscriptionGroups.groupId,
+    })
+    .from(liveSubscriptionGroups)
+    .where(inArray(liveSubscriptionGroups.subscriptionId, subscriptionIds))
+    .orderBy(asc(liveSubscriptionGroups.sortOrder), asc(liveSubscriptionGroups.groupId));
+  return subscriptionIds.flatMap((id) =>
+    links.filter((l) => l.subscriptionId === id).map((l) => l.groupId),
+  );
+}
+
+/** 方案直播 TXT：完全由订阅成员驱动，按订阅内的组顺序输出 */
+export async function buildTxtForProfile(
+  db: AppDatabase["db"],
+  profileId: number,
+): Promise<string> {
+  const members = await getProfileMembers(db, profileId);
+  const groupIds = await profileSubscriptionGroupIds(db, members.subscriptionIds ?? []);
+  return buildTxtFromGroups(db, groupIds);
+}
+
+/** 按方案成员里的订阅构建 lives：外链形式给订阅地址，内置形式展开组/频道 */
+async function buildLivesFromSubscriptions(
+  db: AppDatabase["db"],
+  members: Awaited<ReturnType<typeof getProfileMembers>>,
+  baseUrl: string,
+): Promise<TvboxLiveEntry[]> {
+  const subscriptionIds = members.subscriptionIds ?? [];
+  if (subscriptionIds.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(liveSubscriptions)
+    .where(inArray(liveSubscriptions.id, subscriptionIds));
+  const subById = new Map(rows.map((s) => [s.id, s] as const));
+  const groups = await loadGroups(db);
+  const groupById = new Map(groups.map((g) => [g.id, g] as const));
+  const links = await db
+    .select()
+    .from(liveSubscriptionGroups)
+    .where(inArray(liveSubscriptionGroups.subscriptionId, subscriptionIds))
+    .orderBy(asc(liveSubscriptionGroups.sortOrder), asc(liveSubscriptionGroups.groupId));
+
+  const result: TvboxLiveEntry[] = [];
+  const builtinByName = new Map<string, TvboxLiveBuiltin>();
+
+  for (const subId of subscriptionIds) {
+    const sub = subById.get(subId);
+    if (!sub) continue;
+    const form = members.subscriptionForms?.[subId] ?? "external";
+    if (form === "external") {
+      result.push({
+        name: sub.name,
+        type: 0,
+        url: new URL(`/api/live/s/${sub.slug}.txt`, baseUrl).href,
+        ...(sub.epg ? { epg: sub.epg } : {}),
+        ...(sub.playerType != null ? { playerType: sub.playerType } : {}),
+      });
+      continue;
+    }
+    for (const link of links.filter((l) => l.subscriptionId === subId)) {
+      const g = groupById.get(link.groupId);
+      if (!g) continue;
+      const channels = g.channels.map((ch) => ({
+        name: ch.name,
+        urls: ch.urls.map(serializeLiveLine),
+      }));
+      if (channels.length === 0) continue;
+      const groupName = joinGroupName(g.name, g.password ?? undefined);
+      const existing = builtinByName.get(groupName);
+      if (existing) {
+        for (const ch of channels) {
+          const target = existing.channels.find((c) => c.name === ch.name);
+          if (!target) {
+            existing.channels.push(ch);
+          } else {
+            for (const u of ch.urls) {
+              if (!target.urls.includes(u)) target.urls.push(u);
+            }
+          }
+        }
+      } else {
+        const entry: TvboxLiveBuiltin = { group: groupName, channels };
+        builtinByName.set(groupName, entry);
+        result.push(entry);
+      }
+    }
+  }
+  return result;
+}
 
 /**
  * 渲染一个方案的单仓配置（票 14：默认方案与自定义方案共用同一渲染逻辑）。
@@ -34,10 +148,7 @@ export async function renderRepoConfig(
         .orderBy(asc(parses.id))
     : [];
 
-  const liveTxt = await buildTxtFromChannels(db, members.channelIds);
-  const lives = liveTxt.trim()
-    ? [{ name: "直播", type: 0, url: opts.liveTxtUrl }]
-    : [];
+  const lives: TvboxLiveEntry[] = await buildLivesFromSubscriptions(db, members, opts.liveTxtUrl);
 
   const flags = await getProfileFlagValues(db, opts.profileId);
 

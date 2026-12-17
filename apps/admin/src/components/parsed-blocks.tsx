@@ -6,6 +6,7 @@ import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucid
 import type {
   BatchSiteCheckResultItem,
   ParsedLiveEntry,
+  ParsedLiveGroup,
   ParsedParseEntry,
   ParsedSiteEntry,
   ParsedSpiderEntry,
@@ -17,6 +18,7 @@ import {
   PARSE_TYPE_LABELS,
   SITE_TYPE_LABELS,
   SPIDER_TYPE_SHORT_LABELS,
+  joinGroupName,
   parseLooseJson,
 } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -50,7 +52,8 @@ export type PreviewEntry = ParsedSiteEntry & {
   siteId?: number | null;
   siteName?: string | null;
 };
-export type PreviewLive = ParsedLiveEntry & { groupExists?: boolean };
+export type PreviewLive = ParsedLiveEntry & { sourceExists?: boolean };
+export type PreviewLiveGroup = ParsedLiveGroup & { groupExists?: boolean };
 export type PreviewParse = ParsedParseEntry & { existing?: boolean };
 export type PreviewSpider = ParsedSpiderEntry & { existing?: boolean };
 
@@ -63,6 +66,7 @@ function jarNameFromUrl(url: string): string {
 export interface ParsedSelection {
   sites: number[];
   lives: number[];
+  builtinLiveGroups: number[];
   parses: number[];
   spiders: number[];
   /** 用户在检测后选定、需覆盖解析结果的目标资源站 host（按下标索引） */
@@ -72,6 +76,7 @@ export interface ParsedSelection {
 export interface ParsedSets {
   sites: PreviewEntry[];
   lives: PreviewLive[];
+  builtinLiveGroups: PreviewLiveGroup[];
   parses: PreviewParse[];
   spiders: PreviewSpider[];
 }
@@ -94,6 +99,11 @@ export async function submitParsedImport(
           }
         : {}),
       ...(selection.lives.length ? { lives: selection.lives.map((i) => sets.lives[i]!) } : {}),
+      ...(selection.builtinLiveGroups?.length
+        ? {
+            builtinLiveGroups: selection.builtinLiveGroups.map((i) => sets.builtinLiveGroups[i]!),
+          }
+        : {}),
       ...(selection.parses.length
         ? {
             parses: selection.parses.map((i) => ({
@@ -170,6 +180,7 @@ function toggleIn(setter: React.Dispatch<React.SetStateAction<Set<number>>>, ind
 export function ParsedBlocks({
   sites,
   lives,
+  builtinLiveGroups = [],
   parses,
   spiders,
   warnings,
@@ -179,6 +190,7 @@ export function ParsedBlocks({
 }: {
   sites: PreviewEntry[];
   lives: PreviewLive[];
+  builtinLiveGroups?: PreviewLiveGroup[];
   parses: PreviewParse[];
   spiders: PreviewSpider[];
   warnings: string[];
@@ -191,6 +203,7 @@ export function ParsedBlocks({
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selectedLives, setSelectedLives] = useState<Set<number>>(new Set());
+  const [selectedBuiltin, setSelectedBuiltin] = useState<Set<number>>(new Set());
   const [selectedParses, setSelectedParses] = useState<Set<number>>(new Set());
   const [selectedSpiders, setSelectedSpiders] = useState<Set<number>>(new Set());
   const [selectedSiteTypes, setSelectedSiteTypes] = useState<number[]>([]);
@@ -198,6 +211,7 @@ export function ParsedBlocks({
   const [parseTypeFilter, setParseTypeFilter] = useState("all");
   const [openSites, setOpenSites] = useState(true);
   const [openLives, setOpenLives] = useState(true);
+  const [openBuiltin, setOpenBuiltin] = useState(true);
   const [openParses, setOpenParses] = useState(true);
   const [openSpiders, setOpenSpiders] = useState(true);
   const [openWarnings, setOpenWarnings] = useState(false);
@@ -211,6 +225,8 @@ export function ParsedBlocks({
   const [hostPickerFor, setHostPickerFor] = useState<number | null>(null);
   const [extFor, setExtFor] = useState<number | null>(null);
   const [rawJsonFor, setRawJsonFor] = useState<number | null>(null);
+  const [rawLiveFor, setRawLiveFor] = useState<number | null>(null);
+  const [rawBuiltinFor, setRawBuiltinFor] = useState<number | null>(null);
   const [checkingAll, setCheckingAll] = useState(false);
   const [checkingOne, setCheckingOne] = useState<number | null>(null);
 
@@ -239,6 +255,38 @@ export function ParsedBlocks({
       // 原文解析失败时保持空索引，操作里给出「无对应条目」提示
     }
     return map;
+  }, [rawText]);
+
+  /**
+   * 原文 lives[] 分别按展示名 / 分组名建索引，供直播与内置分组「原始配置」查回条目。
+   * 外部条目：label = name（无 name 时为「直播第 N 条」），与解析一致；
+   * 内置条目：按 joinGroupName(name, password) 对齐原文 group 字段（含 `_密码`）。
+   * 匹配不到时提示原文无对应条目。
+   */
+  const rawLiveIndexes = useMemo(() => {
+    const byName = new Map<string, Record<string, unknown>>();
+    const byGroup = new Map<string, Record<string, unknown>>();
+    if (!rawText) return { byName, byGroup };
+    try {
+      const value = parseLooseJson(rawText) as { lives?: unknown };
+      const list = Array.isArray(value?.lives) ? value.lives : [];
+      list.forEach((item, i) => {
+        if (!item || typeof item !== "object") return;
+        const l = item as Record<string, unknown>;
+        if (Array.isArray(l.channels)) {
+          if (typeof l.group === "string" && l.group.trim() && !byGroup.has(l.group.trim())) {
+            byGroup.set(l.group.trim(), l);
+          }
+          return;
+        }
+        const label =
+          typeof l.name === "string" && l.name.trim() ? l.name.trim() : `直播第 ${i + 1} 条`;
+        if (!byName.has(label)) byName.set(label, l);
+      });
+    } catch {
+      // 原文解析失败时保持空索引，操作里给出「无对应条目」提示
+    }
+    return { byName, byGroup };
   }, [rawText]);
 
   /** 区块内的全选/反选按钮：只作用于本区块的可见条目 */
@@ -356,8 +404,10 @@ export function ParsedBlocks({
     setPageSpiders(1);
   }
 
-  const totalSelected = selected.size + selectedLives.size + selectedParses.size + selectedSpiders.size;
-  const totalEntries = sites.length + lives.length + parses.length + spiders.length;
+  const totalSelected =
+    selected.size + selectedLives.size + selectedBuiltin.size + selectedParses.size + selectedSpiders.size;
+  const totalEntries =
+    sites.length + lives.length + builtinLiveGroups.length + parses.length + spiders.length;
 
   /** 站点级批量检测：给定的预览下标集合（不落库，仅展示） */
   async function runChecks(indexes: number[], single?: number) {
@@ -406,6 +456,7 @@ export function ParsedBlocks({
     const selection: ParsedSelection = {
       sites: [...selected],
       lives: [...selectedLives],
+      builtinLiveGroups: [...selectedBuiltin],
       parses: [...selectedParses],
       spiders: [...selectedSpiders],
       hostOverrides,
@@ -789,15 +840,16 @@ export function ParsedBlocks({
                       </div>
                     )}
                     <p className="px-3 pt-2 text-xs text-subtle">
-                      每条落为一个分组 + 一条频道；频道展开用「直播源」页 TXT 导入
+                      外部订阅条目：每条落为一个外部直播源，可到「外部直播源」页抓取并解析导入频道
                     </p>
                     <Table>
                       <TableHeader>
                         <TableRow>
                           {selectMode && <TableHead className="w-10">选择</TableHead>}
-                          <TableHead>分组名</TableHead>
-                          <TableHead>源地址</TableHead>
+                          <TableHead>名称</TableHead>
+                          <TableHead>订阅地址</TableHead>
                           <TableHead>标记</TableHead>
+                          <TableHead className="w-20">操作</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -819,9 +871,20 @@ export function ParsedBlocks({
                                 <ExternalLink href={entry.url} className="text-muted-foreground" />
                               </TableCell>
                               <TableCell>
-                                {entry.groupExists && (
-                                  <Badge variant="warning">同名分组已存在 · 导入将并入该组</Badge>
+                                {entry.sourceExists && (
+                                  <Badge variant="warning">外部直播源已存在 · 导入将更新</Badge>
                                 )}
+                              </TableCell>
+                              <TableCell>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  title="原始配置"
+                                  aria-label={`查看 ${entry.name} 的原始配置`}
+                                  onClick={() => setRawLiveFor(index)}
+                                >
+                                  <FileJson />
+                                </Button>
                               </TableCell>
                             </TableRow>
                           );
@@ -836,6 +899,149 @@ export function ParsedBlocks({
                       onPageChange={setPageLives}
                       onPageSizeChange={changePreviewPageSize}
                     />
+                    <Dialog
+                      open={rawLiveFor !== null}
+                      onOpenChange={(open) => {
+                        if (!open) setRawLiveFor(null);
+                      }}
+                    >
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>
+                            原始配置 · {rawLiveFor !== null ? lives[rawLiveFor]?.name : ""}
+                          </DialogTitle>
+                        </DialogHeader>
+                        {(() => {
+                          const raw =
+                            rawLiveFor !== null
+                              ? rawLiveIndexes.byName.get(lives[rawLiveFor]?.name ?? "")
+                              : undefined;
+                          return raw ? (
+                            <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                              <JSONView
+                                value={raw}
+                                displayDataTypes={false}
+                                shortenTextAfterLength={80}
+                                style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
+                              />
+                            </div>
+                          ) : (
+                            <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                          );
+                        })()}
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+                )}
+              </section>
+            )}
+            {/* 内置 JSON 直播区块：直接导入为频道组与频道 */}
+            {builtinLiveGroups.length > 0 && (
+              <section className="rounded-base border border-border">
+                <SectionHeader
+                  label="内置直播分组"
+                  count={builtinLiveGroups.length}
+                  selectedCount={selectedBuiltin.size}
+                  open={openBuiltin}
+                  onToggle={() => setOpenBuiltin((o) => !o)}
+                />
+                {openBuiltin && (
+                  <div className="border-t border-border">
+                    {selectMode && (
+                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                        {sectionSelectOps(
+                          builtinLiveGroups.map((_, i) => i),
+                          setSelectedBuiltin,
+                        )}
+                      </div>
+                    )}
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          {selectMode && <TableHead className="w-10">选择</TableHead>}
+                          <TableHead>分组名</TableHead>
+                          <TableHead>频道</TableHead>
+                          <TableHead>标记</TableHead>
+                          <TableHead className="w-20">操作</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {builtinLiveGroups.map((g, index) => (
+                          <TableRow key={index}>
+                            {selectMode && (
+                              <TableCell>
+                                <Checkbox
+                                  checked={selectedBuiltin.has(index)}
+                                  onCheckedChange={(checked) =>
+                                    toggleIn(setSelectedBuiltin, index, checked === true)
+                                  }
+                                  aria-label={`选择内置分组 ${g.name}`}
+                                />
+                              </TableCell>
+                            )}
+                            <TableCell className="font-medium">
+                              {g.name}
+                              {g.password && (
+                                <span className="ml-2 text-xs text-muted-foreground">
+                                  密码：{g.password}
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {g.channels.length} 个频道
+                            </TableCell>
+                            <TableCell>
+                              {g.groupExists && <Badge variant="warning">同名分组已存在 · 将归并</Badge>}
+                            </TableCell>
+                            <TableCell>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="原始配置"
+                                aria-label={`查看内置分组 ${g.name} 的原始配置`}
+                                onClick={() => setRawBuiltinFor(index)}
+                              >
+                                <FileJson />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                    <Dialog
+                      open={rawBuiltinFor !== null}
+                      onOpenChange={(open) => {
+                        if (!open) setRawBuiltinFor(null);
+                      }}
+                    >
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>
+                            原始配置 · 内置分组{" "}
+                            {rawBuiltinFor !== null ? builtinLiveGroups?.[rawBuiltinFor]?.name : ""}
+                          </DialogTitle>
+                        </DialogHeader>
+                        {(() => {
+                          const g =
+                            rawBuiltinFor !== null ? builtinLiveGroups?.[rawBuiltinFor] : undefined;
+                          const raw = g
+                            ? rawLiveIndexes.byGroup.get(joinGroupName(g.name, g.password))
+                            : undefined;
+                          return raw ? (
+                            <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                              <JSONView
+                                value={raw}
+                                displayDataTypes={false}
+                                shortenTextAfterLength={80}
+                                style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
+                              />
+                            </div>
+                          ) : (
+                            <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                          );
+                        })()}
+                      </DialogContent>
+                    </Dialog>
                   </div>
                 )}
               </section>

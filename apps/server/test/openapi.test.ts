@@ -71,6 +71,7 @@ describe("OpenAPI 规范", () => {
       ["/api/config/live.txt", "get"],
       ["/api/config/repo.json", "get"],
       ["/api/config/p/{file}", "get"],
+      ["/api/live/s/{file}", "get"],
     ] as const;
     for (const [path, method] of publicOps) {
       const op = openapiSpec.paths[path]?.[method] as { security?: unknown } | undefined;

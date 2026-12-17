@@ -30,7 +30,7 @@ test("检测旅程：站点可用变绿、失效变红、健康记录可查", as
   await gotoResourceSitesPage(page);
 
   // 可达上游：stub-upstream.mjs 提供 maccms 形状 JSON；检测只看 host 连通性
-  await addResourceSite(page, "localhost:3198", "e2e好站");
+  await addResourceSite(page, "127.0.0.1:3198", "e2e好站");
   const goodRow = page.getByRole("row", { name: /e2e好站/ });
   await goodRow.getByRole("button", { name: "检测", exact: true }).click();
   await expect(goodRow.getByText("可用")).toBeVisible();

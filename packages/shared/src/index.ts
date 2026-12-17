@@ -184,7 +184,17 @@ export interface TvboxLive {
   type: number;
   url: string;
   epg?: string;
+  playerType?: number;
 }
+
+/** 单仓配置 lives 的内置形式：直接在配置里写分组与频道 */
+export interface TvboxLiveBuiltin {
+  group: string;
+  channels: Array<{ name: string; urls: string[] }>;
+}
+
+/** lives 数组条目：外部订阅形式或内置分组形式 */
+export type TvboxLiveEntry = TvboxLive | TvboxLiveBuiltin;
 
 /** 单仓配置里的解析器（票 10 填充） */
 export interface TvboxParse {
@@ -201,7 +211,7 @@ export interface TvboxRepoConfig {
   spider: string;
   wallpaper?: string;
   sites: TvboxSite[];
-  lives: TvboxLive[];
+  lives: TvboxLiveEntry[];
   parses: TvboxParse[];
   rules: unknown[];
   flags: string[];
@@ -233,7 +243,7 @@ export interface SiteConfigInput {
 export interface BuildRepoConfigInput {
   /** 方案成员站点；key 由 hub_<id> 生成，保证唯一且稳定 */
   sites: SiteConfigInput[];
-  lives?: TvboxLive[];
+  lives?: TvboxLiveEntry[];
   parses?: TvboxParse[];
   /** 方案搭配的 flags（未提供时用 DEFAULT_FLAGS 兜底，保持旧行为） */
   flags?: string[];
@@ -340,10 +350,13 @@ export interface ParsedSiteEntry {
   } | null;
 }
 
-/** 解析出的单个直播源条目（TVBox lives 元素：通常是一个 TXT 直播源地址） */
+/** 解析出的外部订阅直播条目（TVBox lives 元素：name + url，可带 type/epg/playerType） */
 export interface ParsedLiveEntry {
   name: string;
   url: string;
+  type?: string;
+  epg?: string;
+  playerType?: number;
 }
 
 /** 解析出的单个解析器条目 */
@@ -372,6 +385,8 @@ export interface ParseConfigResult {
   sites: ParsedSiteEntry[];
   /** 直播源条目（票 21 起提取；旧调用方按需取用） */
   lives: ParsedLiveEntry[];
+  /** 内置 JSON lives 条目解析出的频道组（与外部订阅条目分开） */
+  builtinLiveGroups: ParsedLiveGroup[];
   /** 解析器条目（票 21 起提取） */
   parses: ParsedParseEntry[];
   /** spider jar 条目（票 25 起提取；名称从 URL 文件名派生） */
@@ -384,7 +399,7 @@ export interface ParseConfigResult {
 /* 外部配置源（票 19：保存的 TVBox 配置地址收藏夹）                       */
 /* ------------------------------------------------------------------ */
 
-/** 地址级检测状态（外部源记录只持久化最近一次，不存历史） */
+/** 地址级检测状态（外部数据源记录只持久化最近一次，不存历史） */
 export const EXTERNAL_CHECK_STATUSES = ["unknown", "ok", "fail"] as const;
 export type ExternalCheckStatus = (typeof EXTERNAL_CHECK_STATUSES)[number];
 
@@ -774,13 +789,52 @@ export function parseTvboxConfig(
     });
   });
 
-  /* 直播条目（票 21）：name + url 即可入库（一组一频道），type/epg 不参与 */
+  /* 直播条目：按 channels / url 分流——内置结构直接解析为组，外部订阅落成条目 */
   const lives: ParsedLiveEntry[] = [];
+  const builtinLiveGroups: ParsedLiveGroup[] = [];
   const seenLiveUrls = new Set<string>();
   if (Array.isArray(obj.lives)) {
     obj.lives.forEach((entry, index) => {
-      const l = entry as { name?: unknown; url?: unknown };
-      const label = typeof l.name === "string" && l.name.trim() ? l.name.trim() : `直播第 ${index + 1} 条`;
+      const kind = classifyLiveEntry(entry);
+      if (kind === "builtin") {
+        const parsed = parseLiveBuiltin([entry]);
+        warnings.push(...parsed.warnings);
+        for (const group of parsed.groups) {
+          const existing = builtinLiveGroups.find(
+            (g) => g.name === group.name && g.password === group.password,
+          );
+          if (!existing) {
+            builtinLiveGroups.push(group);
+            continue;
+          }
+          for (const ch of group.channels) {
+            const target = existing.channels.find((c) => c.name === ch.name);
+            if (!target) {
+              existing.channels.push(ch);
+              continue;
+            }
+            for (const line of ch.urls) {
+              if (!target.urls.some((u) => serializeLiveLine(u) === serializeLiveLine(line))) {
+                target.urls.push(line);
+              }
+            }
+          }
+        }
+        return;
+      }
+      if (kind === "invalid") {
+        warnings.push(`直播第 ${index + 1} 条：既无 channels 也无 url，已跳过`);
+        return;
+      }
+      const l = entry as {
+        name?: unknown;
+        url?: unknown;
+        type?: unknown;
+        epg?: unknown;
+        playerType?: unknown;
+      };
+      const label =
+        typeof l.name === "string" && l.name.trim() ? l.name.trim() : `直播第 ${index + 1} 条`;
       const rawUrl = typeof l.url === "string" ? l.url.trim() : "";
       if (!rawUrl) {
         warnings.push(`${label}：直播条目缺少 url，已跳过`);
@@ -792,7 +846,13 @@ export function parseTvboxConfig(
         return;
       }
       seenLiveUrls.add(url);
-      lives.push({ name: label, url });
+      lives.push({
+        name: label,
+        url,
+        ...(typeof l.type === "string" ? { type: l.type } : {}),
+        ...(typeof l.epg === "string" && l.epg.trim() ? { epg: l.epg.trim() } : {}),
+        ...(typeof l.playerType === "number" ? { playerType: l.playerType } : {}),
+      });
     });
   }
 
@@ -897,31 +957,39 @@ export function parseTvboxConfig(
     });
   }
 
-  return { sites, lives, parses, spiders, warnings };
+  return { sites, lives, builtinLiveGroups, parses, spiders, warnings };
 }
 
 /* ------------------------------------------------------------------ */
-/* 直播源（txt 格式解析 / 序列化 / lives 输出）                           */
+/* 直播源（播放线路 / 组密码 / TXT / M3U / 内置结构）                      */
 /* ------------------------------------------------------------------ */
 
-/** 直播频道（API 传输形态，urls 为多路容错地址）。是否进某方案的配置由方案成员关系决定 */
+/** 播放线路：一条带可选名称的播放地址，TXT 中写作「地址$线路名」 */
+export interface LiveLine {
+  url: string;
+  name?: string;
+}
+
+/** 直播频道。是否进入某方案由方案成员经直播订阅决定 */
 export interface LiveChannel {
   id: number;
   name: string;
-  urls: string[];
+  urls: LiveLine[];
 }
 
 /** 直播频道分组（含频道列表） */
 export interface LiveGroup {
   id: number;
   name: string;
+  password?: string;
   channels: LiveChannel[];
 }
 
-/** txt 解析出的分组（未入库的中间形态） */
+/** 解析出的分组（未入库的中间形态） */
 export interface ParsedLiveGroup {
   name: string;
-  channels: Array<{ name: string; urls: string[] }>;
+  password?: string;
+  channels: Array<{ name: string; urls: LiveLine[] }>;
 }
 
 export interface ParseLiveTxtResult {
@@ -929,12 +997,65 @@ export interface ParseLiveTxtResult {
   warnings: string[];
 }
 
+/** 按最后一个下划线从 `组名_密码` 拆出组名与密码 */
+export function splitGroupName(raw: string): { name: string; password?: string } {
+  const i = raw.lastIndexOf("_");
+  if (i > 0 && i < raw.length - 1) {
+    return { name: raw.slice(0, i), password: raw.slice(i + 1) };
+  }
+  return { name: raw };
+}
+
+/** 组名与密码拼回 TXT 中的 `组名_密码` */
+export function joinGroupName(name: string, password?: string): string {
+  return password ? `${name}_${password}` : name;
+}
+
+/** 解析一条 TXT 地址片段；`$名称` 仅在后缀不含 `/` 与 `.` 时才视为线路名 */
+export function parseLiveLine(raw: string): LiveLine | null {
+  const value = raw.trim();
+  const i = value.lastIndexOf("$");
+  const namePart = i > 0 ? value.slice(i + 1) : "";
+  const isName = namePart.length > 0 && !namePart.includes("/") && !namePart.includes(".");
+  const urlPart = isName ? value.slice(0, i) : value;
+  if (!/^https?:\/\//i.test(urlPart)) return null;
+  const line: LiveLine = { url: urlPart.trim() };
+  if (isName) line.name = namePart.trim();
+  return line;
+}
+
+/** 线路序列化为 TXT 地址片段 */
+export function serializeLiveLine(line: LiveLine): string {
+  return line.name ? `${line.url}$${line.name}` : line.url;
+}
+
+/** 兼容旧数据：字符串数组与结构化线路混排时统一为 LiveLine[]（含拆 `$名称`） */
+export function normalizeLiveLines(value: unknown): LiveLine[] {
+  if (!Array.isArray(value)) return [];
+  const out: LiveLine[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      const line = parseLiveLine(item);
+      if (line) out.push(line);
+      continue;
+    }
+    if (item && typeof item === "object") {
+      const raw = item as { url?: unknown; name?: unknown };
+      if (typeof raw.url === "string" && /^https?:\/\//i.test(raw.url.trim())) {
+        const line: LiveLine = { url: raw.url.trim() };
+        if (typeof raw.name === "string" && raw.name.trim()) line.name = raw.name.trim();
+        out.push(line);
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * 解析 TVBox 直播源 txt 格式：
- *   分组名,#genre#
- *   频道名,url1#url2     （# 分隔多路容错地址）
- * - 同分组内同名频道多行出现时合并地址（社区惯例：一行一路源）
- * - 非法行跳过并记入 warnings
+ *   组名[#密码],#genre#
+ *   频道名,地址1#地址2       （# 分隔多路；地址可带 $线路名）
+ * - 同组内同名频道多行出现时合并线路；非法行记入 warnings
  */
 export function parseLiveTxt(text: string): ParseLiveTxtResult {
   const warnings: string[] = [];
@@ -947,10 +1068,11 @@ export function parseLiveTxt(text: string): ParseLiveTxtResult {
 
     const genre = line.match(/^(.+?)\s*,\s*#genre#\s*$/i);
     if (genre) {
-      const name = genre[1]!.trim();
-      current = groups.find((g) => g.name === name) ?? null;
+      const { name, password } = splitGroupName(genre[1]!.trim());
+      current =
+        groups.find((g) => g.name === name && g.password === password) ?? null;
       if (!current) {
-        current = { name, channels: [] };
+        current = { name, ...(password ? { password } : {}), channels: [] };
         groups.push(current);
       }
       continue;
@@ -961,8 +1083,8 @@ export function parseLiveTxt(text: string): ParseLiveTxtResult {
       const name = channel[1]!.trim();
       const urls = channel[2]!
         .split("#")
-        .map((u) => u.trim())
-        .filter((u) => u && /^https?:\/\//i.test(u));
+        .map(parseLiveLine)
+        .filter((u): u is LiveLine => u !== null);
       if (urls.length === 0) {
         warnings.push(`${name}：无有效 http(s) 地址，已跳过`);
         continue;
@@ -974,7 +1096,9 @@ export function parseLiveTxt(text: string): ParseLiveTxtResult {
       const existing = current.channels.find((ch) => ch.name === name);
       if (existing) {
         for (const u of urls) {
-          if (!existing.urls.includes(u)) existing.urls.push(u);
+          if (!existing.urls.some((e) => serializeLiveLine(e) === serializeLiveLine(u))) {
+            existing.urls.push(u);
+          }
         }
       } else {
         current.channels.push({ name, urls });
@@ -988,17 +1112,209 @@ export function parseLiveTxt(text: string): ParseLiveTxtResult {
   return { groups, warnings };
 }
 
+/** 解析 M3U/M3U8：#EXTINF 的 group-title 分组、逗号后显示名、tvg-name 候补 */
+export function parseLiveM3u(text: string): ParseLiveTxtResult {
+  const warnings: string[] = [];
+  const groups: ParsedLiveGroup[] = [];
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  const first = lines.find((l) => l.length > 0) ?? "";
+  if (!/^#EXTM3U/i.test(first)) {
+    return { groups, warnings: ["不是 M3U 文件（首行缺少 #EXTM3U）"] };
+  }
+
+  const attr = (line: string, key: string): string | undefined =>
+    line.match(new RegExp(`${key}="([^"]*)"`, "i"))?.[1];
+  let pending: { name: string; password?: string; channel: string } | null = null;
+
+  for (const line of lines) {
+    if (!line) continue;
+    if (/^#EXTINF:/i.test(line)) {
+      const comma = line.lastIndexOf(",");
+      const display = comma >= 0 ? line.slice(comma + 1).trim() : "";
+      const channel = display || attr(line, "tvg-name")?.trim() || "";
+      if (!channel) {
+        warnings.push(`EXTINF 缺少频道名：${line.slice(0, 40)}`);
+        pending = null;
+        continue;
+      }
+      const { name, password } = splitGroupName(attr(line, "group-title")?.trim() || "未分组");
+      pending = { name, ...(password ? { password } : {}), channel };
+      continue;
+    }
+    if (line.startsWith("#")) continue;
+    if (!pending) {
+      warnings.push(`地址前缺少 EXTINF：${line.slice(0, 40)}`);
+      continue;
+    }
+    if (!/^https?:\/\//i.test(line)) {
+      warnings.push(`无效地址已跳过：${line.slice(0, 40)}`);
+      pending = null;
+      continue;
+    }
+    const { name, password, channel } = pending;
+    let group = groups.find((g) => g.name === name && g.password === password) ?? null;
+    if (!group) {
+      group = { name, ...(password ? { password } : {}), channels: [] };
+      groups.push(group);
+    }
+    const existing = group.channels.find((ch) => ch.name === channel);
+    if (existing) {
+      if (!existing.urls.some((u) => u.url === line)) existing.urls.push({ url: line });
+    } else {
+      group.channels.push({ name: channel, urls: [{ url: line }] });
+    }
+    pending = null;
+  }
+
+  return { groups, warnings };
+}
+
+/** 自动识别 TXT / M3U 后解析 */
+export function parseLiveFile(text: string): ParseLiveTxtResult {
+  const first = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+  return /^#EXTM3U/i.test(first) ? parseLiveM3u(text) : parseLiveTxt(text);
+}
+
+/** 外部配置 lives 条目的格式分类 */
+export type LiveEntryKind = "builtin" | "external" | "invalid";
+
+export function classifyLiveEntry(entry: unknown): LiveEntryKind {
+  if (!entry || typeof entry !== "object") return "invalid";
+  const e = entry as { channels?: unknown; url?: unknown };
+  if (Array.isArray(e.channels)) return "builtin";
+  if (typeof e.url === "string" && e.url.trim()) return "external";
+  return "invalid";
+}
+
+/** 解析内置 JSON lives 条目（{ group, channels } 数组） */
+export function parseLiveBuiltin(entries: unknown[]): ParseLiveTxtResult {
+  const warnings: string[] = [];
+  const groups: ParsedLiveGroup[] = [];
+
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") {
+      warnings.push("忽略非对象的内置直播项");
+      continue;
+    }
+    const e = entry as { group?: unknown; channels?: unknown };
+    if (typeof e.group !== "string" || !e.group.trim() || !Array.isArray(e.channels)) {
+      warnings.push("忽略缺少 group / channels 的内置直播项");
+      continue;
+    }
+    const { name, password } = splitGroupName(e.group.trim());
+    let group = groups.find((g) => g.name === name && g.password === password) ?? null;
+    if (!group) {
+      group = { name, ...(password ? { password } : {}), channels: [] };
+      groups.push(group);
+    }
+    for (const rawCh of e.channels) {
+      if (!rawCh || typeof rawCh !== "object") continue;
+      const ch = rawCh as { name?: unknown; urls?: unknown };
+      if (typeof ch.name !== "string" || !ch.name.trim()) continue;
+      const urls = normalizeLiveLines(ch.urls);
+      if (urls.length === 0) {
+        warnings.push(`${ch.name.trim()}：无有效地址，已跳过`);
+        continue;
+      }
+      const chName = ch.name.trim();
+      const existing = group.channels.find((c) => c.name === chName);
+      if (existing) {
+        for (const u of urls) {
+          if (!existing.urls.some((e2) => serializeLiveLine(e2) === serializeLiveLine(u))) {
+            existing.urls.push(u);
+          }
+        }
+      } else {
+        group.channels.push({ name: chName, urls });
+      }
+    }
+  }
+
+  return { groups, warnings };
+}
+
 /** 序列化为 txt 格式（分组间空行分隔） */
 export function serializeLiveTxt(groups: ParsedLiveGroup[]): string {
   return (
     groups
       .map(
         (g) =>
-          `${g.name},#genre#\n` +
-          g.channels.map((ch) => `${ch.name},${ch.urls.join("#")}`).join("\n"),
+          `${joinGroupName(g.name, g.password)},#genre#\n` +
+          g.channels
+            .map((ch) => `${ch.name},${ch.urls.map(serializeLiveLine).join("#")}`)
+            .join("\n"),
       )
       .join("\n\n") + (groups.length ? "\n" : "")
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* 直播订阅                                                            */
+/* ------------------------------------------------------------------ */
+
+/** 直播订阅成员：频道组及其在订阅中的展示顺序 */
+export interface LiveSubscriptionGroup {
+  id: number;
+  name: string;
+  password?: string;
+  sortOrder: number;
+}
+
+/** 直播订阅：若干频道组的有序集合，对外提供 TXT 订阅地址 */
+export interface LiveSubscription {
+  id: number;
+  name: string;
+  slug: string;
+  epg?: string;
+  playerType?: number;
+  groups: LiveSubscriptionGroup[];
+}
+
+/** slug 规则与方案一致，但订阅有独立地址命名空间，不沿用方案保留字 */
+export const LIVE_SUBSCRIPTION_SLUG_PATTERN = /^[a-z0-9-]{1,32}$/;
+
+export function validateLiveSubscriptionSlug(slug: string): string | null {
+  if (!slug) return "slug 不能为空";
+  if (!LIVE_SUBSCRIPTION_SLUG_PATTERN.test(slug)) {
+    return "slug 只能包含小写字母、数字和连字符（1~32 位）";
+  }
+  return null;
+}
+
+/** 外部直播源的格式分类：按最近一次抓取的快照自动识别 */
+export const EXTERNAL_LIVE_CATEGORIES = ["txt", "m3u"] as const;
+export type ExternalLiveCategory = (typeof EXTERNAL_LIVE_CATEGORIES)[number];
+export const EXTERNAL_LIVE_CATEGORY_LABELS: Record<ExternalLiveCategory, string> = {
+  txt: "TXT",
+  m3u: "M3U",
+};
+
+/** 按订阅原文识别格式：首行 #EXTM3U 为 m3u，否则 txt */
+export function detectExternalLiveCategory(text: string): ExternalLiveCategory {
+  const first = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+  return /^#EXTM3U/i.test(first) ? "m3u" : "txt";
+}
+
+/** 外部直播源：外部订阅条目落成的一等实体，查看与解析只读最近快照 */
+export interface ExternalLiveSource {
+  id: number;
+  name: string;
+  type?: string;
+  url: string;
+  epg?: string;
+  playerType?: number;
+  /** 按最近快照自动识别的格式；无快照时为 undefined */
+  category?: ExternalLiveCategory;
+  hasSnapshot: boolean;
+  via?: string;
+  fetchedAt?: string;
+}
+
+/** 外部直播源连通性探测结果：纯即时探测，不落库、不改写快照 */
+export interface ExternalLiveSourceCheckResult {
+  ok: boolean;
+  latencyMs: number;
+  reason: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1075,6 +1391,10 @@ export interface ProfileMembers {
   siteIds: number[];
   channelIds: number[];
   parseIds: number[];
+  /** 成员直播订阅 id；数组顺序即输出顺序 */
+  subscriptionIds?: number[];
+  /** 每个成员订阅的输出形式：内置展开或外链地址 */
+  subscriptionForms?: Record<number, "builtin" | "external">;
   /** 站点展示/播放覆盖（仅列出的站点有覆盖；写入时整体替换） */
   siteOverrides?: SiteMemberOverride[];
 }

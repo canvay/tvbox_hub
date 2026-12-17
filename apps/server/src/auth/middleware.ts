@@ -9,9 +9,10 @@ import { SESSION_COOKIE } from "./index.js";
  * - 前缀 /api/auth/ 登录/登出本身
  * - 前缀 /api/config/p/ —— 自定义方案输出 /api/config/p/{slug}.json|.txt（票 14）
  * - 精确路径 /api/config/repo.json、/api/config/live.txt —— 默认方案输出（客户端无法携带登录态）
- * 注意：/api/config/ 其余子路径（版本管理等）与方案管理端点 /api/profiles/* 受登录保护。
+ * - 前缀 /api/live/s/ —— 直播订阅 TXT 地址（客户端无法携带登录态）
+ * 注意：/api/config/ 其余子路径（版本管理等）与管理端点 /api/profiles/*、/api/live-subscriptions/* 受登录保护。
  */
-const PUBLIC_PREFIXES = ["/api/ping", "/api/auth/", "/api/config/p/"];
+const PUBLIC_PREFIXES = ["/api/ping", "/api/auth/", "/api/config/p/", "/api/live/s/"];
 const PUBLIC_PATHS = ["/api/config/repo.json", "/api/config/live.txt"];
 
 function isPublic(path: string): boolean {

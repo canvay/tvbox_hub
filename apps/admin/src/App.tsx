@@ -24,6 +24,9 @@ import ResourceSites from "./pages/ResourceSites";
 import Sites from "./pages/Sites";
 import Versions from "./pages/Versions";
 import Lives from "./pages/Lives";
+import LiveSubscriptions from "./pages/LiveSubscriptions";
+import ExternalLiveSources from "./pages/ExternalLiveSources";
+import ExternalLiveSourceDetail from "./pages/ExternalLiveSourceDetail";
 import Parses from "./pages/Parses";
 import Profiles from "./pages/Profiles";
 import PoolPage from "./pages/PoolPage";
@@ -37,21 +40,23 @@ const NAV_ITEMS = [
   { key: "overview", label: "概览", icon: MonitorPlay },
   { key: "resourceSites", label: "影视站点", icon: Globe },
   { key: "sites", label: "站点接口", icon: Database },
-  { key: "lives", label: "直播", icon: Tv },
+  { key: "lives", label: "频道管理", icon: Tv },
+  { key: "liveSubscriptions", label: "直播订阅", icon: Tv },
   { key: "parses", label: "解析", icon: Puzzle },
   { key: "flags", label: "Flags", icon: Tag },
   { key: "wallpapers", label: "壁纸", icon: Image },
   { key: "spiderJars", label: "Spider Jar", icon: Package },
   { key: "profiles", label: "方案", icon: Layers },
   { key: "versions", label: "版本", icon: History },
-  { key: "external", label: "外部源", icon: Link2 },
+  { key: "external", label: "外部数据源", icon: Link2 },
+  { key: "externalLiveSources", label: "外部直播源", icon: Link2 },
   { key: "settings", label: "设置", icon: Settings },
 ] as const;
 
 type AuthState = "checking" | "anon" | "authed";
 type PageKey = (typeof NAV_ITEMS)[number]["key"];
 
-/** hash 路由：`#/<page>[/<param>]`；`#/parse` 是外部源「从地址解析」入口 */
+/** hash 路由：`#/<page>[/<param>]`；`#/parse` 是外部数据源「从地址解析」入口 */
 interface RouteInfo {
   page: PageKey;
   param?: string;
@@ -60,6 +65,7 @@ function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [first, second] = raw.split("/");
   if (first === "parse") return { page: "external", param: "parse" };
+  if (first === "external-live") return { page: "externalLiveSources", param: second };
   if (first && NAV_ITEMS.some((m) => m.key === first)) {
     return { page: first as PageKey, ...(second ? { param: second } : {}) };
   }
@@ -74,9 +80,9 @@ const NAV_GROUPS: Array<{ caption: string; icon: typeof Boxes; keys: PageKey[] }
   {
     caption: "资源管理",
     icon: Boxes,
-    keys: ["resourceSites", "sites", "lives", "parses", "flags", "wallpapers", "spiderJars"],
+    keys: ["resourceSites", "sites", "lives", "liveSubscriptions", "parses", "flags", "wallpapers", "spiderJars"],
   },
-  { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "external"] },
+  { caption: "配置管理", icon: FolderTree, keys: ["profiles", "versions", "external", "externalLiveSources"] },
 ];
 
 export default function App() {
@@ -322,12 +328,19 @@ export default function App() {
           {route.page === "resourceSites" && <ResourceSites />}
           {route.page === "sites" && <Sites />}
           {route.page === "lives" && <Lives />}
+          {route.page === "liveSubscriptions" && <LiveSubscriptions />}
           {route.page === "parses" && <Parses />}
           {route.page === "flags" && <PoolPage kind="flags" />}
           {route.page === "wallpapers" && <PoolPage kind="wallpapers" />}
           {route.page === "spiderJars" && <PoolPage kind="spider-jars" />}
           {route.page === "profiles" && <Profiles />}
           {route.page === "external" && <ExternalConfigs routeParam={route.param} />}
+          {route.page === "externalLiveSources" &&
+            (route.param ? (
+              <ExternalLiveSourceDetail id={route.param} />
+            ) : (
+              <ExternalLiveSources />
+            ))}
           {route.page === "versions" && <Versions />}
           {route.page === "settings" && <SettingsPage onSaved={() => void handleAccountSaved()} />}
         </main>

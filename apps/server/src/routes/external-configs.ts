@@ -145,7 +145,7 @@ export function registerExternalConfigRoutes(
   router.put("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
-      return c.json({ error: "非法的外部源 id" }, 400);
+      return c.json({ error: "非法的外部数据源 id" }, 400);
     }
     const body = await c.req.json().catch(() => null);
     const v = validateInput(body, { partial: true });
@@ -162,17 +162,17 @@ export function registerExternalConfigRoutes(
       })
       .where(eq(externalConfigs.id, id))
       .returning();
-    if (!row) return c.json({ error: "外部源不存在" }, 404);
+    if (!row) return c.json({ error: "外部数据源不存在" }, 404);
     return c.json(toDto(row));
   });
 
   router.delete("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
-      return c.json({ error: "非法的外部源 id" }, 400);
+      return c.json({ error: "非法的外部数据源 id" }, 400);
     }
     const [row] = await db.delete(externalConfigs).where(eq(externalConfigs.id, id)).returning();
-    if (!row) return c.json({ error: "外部源不存在" }, 404);
+    if (!row) return c.json({ error: "外部数据源不存在" }, 404);
     return c.json({ ok: true });
   });
 
@@ -181,10 +181,10 @@ export function registerExternalConfigRoutes(
   router.get("/:id/raw", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
-      return c.json({ error: "非法的外部源 id" }, 400);
+      return c.json({ error: "非法的外部数据源 id" }, 400);
     }
     const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
-    if (!record) return c.json({ error: "外部源不存在" }, 404);
+    if (!record) return c.json({ error: "外部数据源不存在" }, 404);
     return c.json({
       text: record.lastConfigJson,
       via: record.lastFetchVia,
@@ -197,10 +197,10 @@ export function registerExternalConfigRoutes(
   router.post("/:id/raw", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
-      return c.json({ error: "非法的外部源 id" }, 400);
+      return c.json({ error: "非法的外部数据源 id" }, 400);
     }
     const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
-    if (!record) return c.json({ error: "外部源不存在" }, 404);
+    if (!record) return c.json({ error: "外部数据源不存在" }, 404);
 
     try {
       const fetched = await fetchConfigText(record.url, fetchFn);
@@ -228,12 +228,12 @@ export function registerExternalConfigRoutes(
   router.get("/:id/parsed", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
-      return c.json({ error: "非法的外部源 id" }, 400);
+      return c.json({ error: "非法的外部数据源 id" }, 400);
     }
     const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
-    if (!record) return c.json({ error: "外部源不存在" }, 404);
+    if (!record) return c.json({ error: "外部数据源不存在" }, 404);
     if (record.lastConfigJson === null) {
-      return c.json({ error: "该外部源还没有配置原文快照，请先重新拉取" }, 422);
+      return c.json({ error: "该外部数据源还没有配置原文快照，请先重新拉取" }, 422);
     }
     let parsed;
     try {
@@ -252,10 +252,10 @@ export function registerExternalConfigRoutes(
   router.post("/:id/check", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) {
-      return c.json({ error: "非法的外部源 id" }, 400);
+      return c.json({ error: "非法的外部数据源 id" }, 400);
     }
     const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
-    if (!record) return c.json({ error: "外部源不存在" }, 404);
+    if (!record) return c.json({ error: "外部数据源不存在" }, 404);
 
     // 响应耗时 = 从发起抓取到解析完成的毫秒数（失败路径同样计时）
     const startedAt = Date.now();

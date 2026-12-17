@@ -115,6 +115,7 @@ export type NewConfigVersionRow = typeof configVersions.$inferInsert;
 export const liveGroups = sqliteTable("live_groups", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
+  password: text("password"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -126,7 +127,7 @@ export const liveGroups = sqliteTable("live_groups", {
 export type LiveGroupRow = typeof liveGroups.$inferSelect;
 export type NewLiveGroupRow = typeof liveGroups.$inferInsert;
 
-/** 直播频道：urls 存 JSON 数组（多路容错地址） */
+/** 直播频道：urls 存 JSON 数组（带可选名称的播放线路） */
 export const liveChannels = sqliteTable("live_channels", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   groupId: integer("group_id")
@@ -144,6 +145,62 @@ export const liveChannels = sqliteTable("live_channels", {
 
 export type LiveChannelRow = typeof liveChannels.$inferSelect;
 export type NewLiveChannelRow = typeof liveChannels.$inferInsert;
+
+/** 直播订阅：若干频道组的有序集合，slug 对外提供 TXT 订阅地址 */
+export const liveSubscriptions = sqliteTable("live_subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  epg: text("epg"),
+  playerType: integer("player_type"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type LiveSubscriptionRow = typeof liveSubscriptions.$inferSelect;
+
+/** 直播订阅 ↔ 频道组（组合键，带展示顺序） */
+export const liveSubscriptionGroups = sqliteTable(
+  "live_subscription_groups",
+  {
+    subscriptionId: integer("subscription_id")
+      .notNull()
+      .references(() => liveSubscriptions.id, { onDelete: "cascade" }),
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => liveGroups.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.subscriptionId, t.groupId] })],
+);
+
+/** 外部直播源：外部订阅条目落成的一等实体，url 唯一；查看只读最近快照 */
+export const externalLiveSources = sqliteTable("external_live_sources", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  type: text("type"),
+  url: text("url").notNull().unique(),
+  epg: text("epg"),
+  playerType: integer("player_type"),
+  /** 按最近快照自动识别的格式：txt / m3u；无快照时为 null */
+  category: text("category"),
+  /** 最近一次抓取的 TXT/M3U 原文；查看与解析只读它，不联网 */
+  lastContent: text("last_content"),
+  lastFetchVia: text("last_fetch_via"),
+  lastFetchedAt: integer("last_fetched_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export type ExternalLiveSourceRow = typeof externalLiveSources.$inferSelect;
 
 /** 解析器表（源池）：是否进入某个方案的 parses 由方案成员关系决定 */
 export const parses = sqliteTable("parses", {
@@ -325,6 +382,22 @@ export const profileLiveChannels = sqliteTable(
       .references(() => liveChannels.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.profileId, t.channelId] })],
+);
+
+/** 方案↔直播订阅成员关系（form 决定 lives 输出内置还是外链） */
+export const profileLiveSubscriptions = sqliteTable(
+  "profile_live_subscriptions",
+  {
+    profileId: integer("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    subscriptionId: integer("subscription_id")
+      .notNull()
+      .references(() => liveSubscriptions.id, { onDelete: "cascade" }),
+    form: text("form").notNull().default("external"),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.profileId, t.subscriptionId] })],
 );
 
 /** 方案↔解析器成员关系 */

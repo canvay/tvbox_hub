@@ -7,6 +7,8 @@ import {
   SPIDER_TYPES,
   extractHost,
   inferSpiderType,
+  joinGroupName,
+  normalizeLiveLines,
   parseJarAddress,
   parseTvboxConfig,
   type HealthStatus,
@@ -21,8 +23,8 @@ import {
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
 import {
+  externalLiveSources,
   healthChecks,
-  liveChannels,
   liveGroups,
   parses,
   resourceSites,
@@ -31,6 +33,8 @@ import {
   type SiteRow,
 } from "../db/schema.js";
 import { checkHostConnectivity } from "../health/check.js";
+import { importParsedGroups } from "./lives.js";
+import { upsertExternalLiveSource } from "./external-live-sources.js";
 import { fetchConfigText, type FetchResult } from "../config-fetch.js";
 import { enrichSpiderHosts, loadRuleText } from "../spider-host.js";
 
@@ -482,17 +486,19 @@ export function registerSiteRoutes(
     // 非 jar 爬虫源：抓脚本内容解析资源站 host（jar 类型跳过，失败不阻断预览）
     await enrichSpiderHosts(parsed.sites, fetchFn);
 
-    const [existingSiteUrls, existingParseUrls, existingGroupNames, existingSpiderUrls] =
+    const [existingSiteUrls, existingParseUrls, existingGroupNames, existingSpiderUrls, existingLiveUrls] =
       await Promise.all([
         db.select({ url: sites.url }).from(sites),
         db.select({ url: parses.url }).from(parses),
         db.select({ name: liveGroups.name }).from(liveGroups),
         db.select({ url: spiderJars.url }).from(spiderJars),
+        db.select({ url: externalLiveSources.url }).from(externalLiveSources),
       ]);
     const siteUrls = new Set(existingSiteUrls.map((r) => r.url));
     const parseUrls = new Set(existingParseUrls.map((r) => r.url));
     const groupNames = new Set(existingGroupNames.map((r) => r.name));
     const spiderUrls = new Set(existingSpiderUrls.map((r) => r.url));
+    const liveSourceUrls = new Set(existingLiveUrls.map((r) => r.url));
 
     // 按解析出的 host 命中真实站点：未命中保持未关联（预览只读，建站发生在导入执行时）
     const resourceSiteRows = await db
@@ -509,7 +515,11 @@ export function registerSiteRoutes(
           siteName: matched?.name ?? null,
         };
       }),
-      lives: parsed.lives.map((l) => ({ ...l, groupExists: groupNames.has(l.name) })),
+      lives: parsed.lives.map((l) => ({ ...l, sourceExists: liveSourceUrls.has(l.url) })),
+      builtinLiveGroups: parsed.builtinLiveGroups.map((g) => ({
+        ...g,
+        groupExists: groupNames.has(joinGroupName(g.name, g.password)),
+      })),
       parses: parsed.parses.map((p) => ({ ...p, existing: parseUrls.has(p.url) })),
       spiders: parsed.spiders.map((s) => ({ ...s, existing: spiderUrls.has(s.url) })),
       warnings: parsed.warnings,
@@ -523,21 +533,29 @@ export function registerSiteRoutes(
   // 站点接口按地址判重：地址一致直接跳过，不覆盖
   // 站点接口按目标站 host 关联资源站点，host 不存在则以 host 为身份与展示名新建
   // 解析器/Jar 包可带 overwrite: true —— 地址命中库内时覆盖更新
-  // 直播条目（票 21）：按组名复用已有分组（无则新建），组内建一条频道（urls=[地址]）
+  // 直播：内置格式直接建组/频道；外部订阅条目落成 url 唯一的外部直播源
   router.post("/import", async (c) => {
     const body = await c.req
-      .json<{ sites?: unknown; lives?: unknown; parses?: unknown; spiders?: unknown }>()
+      .json<{
+        sites?: unknown;
+        lives?: unknown;
+        builtinLiveGroups?: unknown;
+        parses?: unknown;
+        spiders?: unknown;
+      }>()
       .catch(() => null);
     if (!body) {
       return c.json({ error: "请提供要导入的条目列表" }, 400);
     }
     const rawSites = Array.isArray(body.sites) ? body.sites : [];
     const rawLives = Array.isArray(body.lives) ? body.lives : [];
+    const rawBuiltinGroups = Array.isArray(body.builtinLiveGroups) ? body.builtinLiveGroups : [];
     const rawParses = Array.isArray(body.parses) ? body.parses : [];
     const rawSpiders = Array.isArray(body.spiders) ? body.spiders : [];
     if (
       rawSites.length === 0 &&
       rawLives.length === 0 &&
+      rawBuiltinGroups.length === 0 &&
       rawParses.length === 0 &&
       rawSpiders.length === 0
     ) {
@@ -706,12 +724,39 @@ export function registerSiteRoutes(
       inserted.push(row!);
     }
 
-    /* ---------------- 直播（一组一频道，组名复用） ---------------- */
+    /* ---------------- 直播：内置直导 + 外部订阅落成实体 ---------------- */
     const LIVENESS_NAME_MAX = 50;
     const LIVE_URL_MAX = 500;
     let livesImported = 0;
-    // 组名 → 组 id 缓存，避免逐条查询；导入过程中新建的组也进缓存
-    const groupNameCache = new Map<string, number>();
+
+    // 内置格式：直接建频道组/频道（同名归并、同名频道合并线路）
+    if (rawBuiltinGroups.length) {
+      const groups = rawBuiltinGroups.flatMap((raw) => {
+        if (!raw || typeof raw !== "object") return [];
+        const g = raw as { name?: unknown; password?: unknown; channels?: unknown };
+        if (typeof g.name !== "string" || !g.name.trim() || !Array.isArray(g.channels)) return [];
+        const channels = g.channels.flatMap((rawCh) => {
+          if (!rawCh || typeof rawCh !== "object") return [];
+          const ch = rawCh as { name?: unknown; urls?: unknown };
+          const urls = normalizeLiveLines(ch.urls);
+          if (typeof ch.name !== "string" || !ch.name.trim() || urls.length === 0) return [];
+          return [{ name: ch.name.trim(), urls }];
+        });
+        if (channels.length === 0) return [];
+        return [
+          {
+            name: g.name.trim(),
+            ...(typeof g.password === "string" && g.password.trim()
+              ? { password: g.password.trim() }
+              : {}),
+            channels,
+          },
+        ];
+      });
+      if (groups.length) await importParsedGroups(db, groups);
+    }
+
+    // 外部订阅格式：url 唯一，重复导入即更新，不再直接建组/频道
     for (const raw of rawLives as Array<Record<string, unknown>>) {
       const name = typeof raw.name === "string" ? raw.name.trim() : "";
       const url = typeof raw.url === "string" ? raw.url.trim() : "";
@@ -719,34 +764,13 @@ export function registerSiteRoutes(
         skipped.push(`${name || "未知直播条目"}：直播数据不完整`);
         continue;
       }
-      let groupId = groupNameCache.get(name);
-      if (groupId === undefined) {
-        const [group] = await db.select().from(liveGroups).where(eq(liveGroups.name, name));
-        if (group) {
-          groupId = group.id;
-        } else {
-          const [created] = await db.insert(liveGroups).values({ name }).returning();
-          groupId = created!.id;
-        }
-        groupNameCache.set(name, groupId);
-      }
-      // 同组内同地址的频道去重跳过（重复导入同一配置不产生重复频道）
-      const groupChannels = await db
-        .select({ urls: liveChannels.urls })
-        .from(liveChannels)
-        .where(eq(liveChannels.groupId, groupId));
-      const alreadyThere = groupChannels.some((ch) => {
-        try {
-          return (JSON.parse(ch.urls) as string[]).includes(url);
-        } catch {
-          return false;
-        }
+      await upsertExternalLiveSource(db, {
+        name,
+        url,
+        ...(typeof raw.type === "string" ? { type: raw.type } : {}),
+        ...(typeof raw.epg === "string" ? { epg: raw.epg } : {}),
+        ...(typeof raw.playerType === "number" ? { playerType: raw.playerType } : {}),
       });
-      if (alreadyThere) {
-        skipped.push(`${name}：直播频道地址已存在于同名分组`);
-        continue;
-      }
-      await db.insert(liveChannels).values({ groupId, name, urls: JSON.stringify([url]) });
       livesImported++;
     }
 

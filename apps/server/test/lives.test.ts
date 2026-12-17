@@ -3,7 +3,19 @@ import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import { setDefaultMembers } from "../src/profiles/membership.js";
-import { parseLiveTxt, serializeLiveTxt } from "@tvbox-hub/shared";
+import {
+  classifyLiveEntry,
+  joinGroupName,
+  normalizeLiveLines,
+  parseLiveBuiltin,
+  parseLiveFile,
+  parseLiveLine,
+  parseLiveM3u,
+  parseLiveTxt,
+  serializeLiveLine,
+  serializeLiveTxt,
+  splitGroupName,
+} from "@tvbox-hub/shared";
 import type { LiveGroup } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -95,7 +107,7 @@ describe("直播源端点", () => {
     const list = (await (await req("/api/lives")).json()) as { items: LiveGroup[] };
     expect(list.items).toHaveLength(1);
     expect(list.items[0]!.channels).toHaveLength(1);
-    expect(list.items[0]!.channels[0]!.urls).toEqual(["http://a.example.com/cctv1.m3u8"]);
+    expect(list.items[0]!.channels[0]!.urls).toEqual([{ url: "http://a.example.com/cctv1.m3u8" }]);
 
     // 改名频道、追加地址
     const upd = await req(`/api/lives/channels/${channelId}`, {
@@ -106,7 +118,7 @@ describe("直播源端点", () => {
       }),
     });
     expect(upd.status).toBe(200);
-    const ch = (await upd.json()) as { name: string; urls: string[] };
+    const ch = (await upd.json()) as { name: string; urls: Array<{ url: string; name?: string }> };
     expect(ch.name).toBe("CCTV-1 综合");
     expect(ch.urls).toHaveLength(2);
 
@@ -145,44 +157,67 @@ describe("直播源端点", () => {
     expect(cctv.urls).toHaveLength(2); // 原频道地址不受影响、无重复
   });
 
-  it("成员关系生效：成员频道出现在 live.txt，非成员不出现", async () => {
-    const { channelId } = await createGroupAndChannel("成员输出组");
-    const { channelId: outsideId } = await createGroupAndChannel("非成员组");
+  it("成员关系生效：订阅成员的频道出现在 live.txt，非成员不出现", async () => {
+    const { groupId } = await createGroupAndChannel("成员输出组");
+    await createGroupAndChannel("非成员组");
 
-    // 成员关系：只含成员输出组的频道
+    const created = await req("/api/live-subscriptions", {
+      method: "POST",
+      body: JSON.stringify({ name: "成员订阅", slug: "member-live" }),
+    });
+    const sub = (await created.json()) as { id: number };
+    await req(`/api/live-subscriptions/${sub.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [groupId] }),
+    });
     await setDefaultMembers(appDb.db, {
       siteIds: [],
-      channelIds: [channelId],
+      channelIds: [],
       parseIds: [],
+      subscriptionIds: [sub.id],
+      subscriptionForms: { [sub.id]: "external" },
     });
 
-    // live.txt 公开可访问，含成员频道、不含非成员
     const txt1 = await req("/api/config/live.txt");
     expect(txt1.status).toBe(200);
     const text1 = await txt1.text();
     expect(text1).toContain("CCTV-1");
     expect(text1).not.toContain("非成员组");
 
-    // 移出成员 → 不输出
-    await setDefaultMembers(appDb.db, { siteIds: [], channelIds: [], parseIds: [] });
-    const text2 = await (await req("/api/config/live.txt")).text();
-    expect(text2).not.toContain("成员输出组");
-    void outsideId;
-  });
-
-  it("repo.json 的 lives 指向 live.txt（有成员频道时）", async () => {
-    const { channelId } = await createGroupAndChannel("lives输出组");
     await setDefaultMembers(appDb.db, {
       siteIds: [],
-      channelIds: [channelId],
+      channelIds: [],
       parseIds: [],
+      subscriptionIds: [],
+    });
+    const text2 = await (await req("/api/config/live.txt")).text();
+    expect(text2).not.toContain("成员输出组");
+  });
+
+  it("repo.json 的 lives 指向订阅地址（外链形式）", async () => {
+    const { groupId } = await createGroupAndChannel("lives输出组");
+    const created = await req("/api/live-subscriptions", {
+      method: "POST",
+      body: JSON.stringify({ name: "lives 订阅", slug: "lives-sub" }),
+    });
+    const sub = (await created.json()) as { id: number };
+    await req(`/api/live-subscriptions/${sub.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [groupId] }),
+    });
+    await setDefaultMembers(appDb.db, {
+      siteIds: [],
+      channelIds: [],
+      parseIds: [],
+      subscriptionIds: [sub.id],
+      subscriptionForms: { [sub.id]: "external" },
     });
 
     const res = await req("/api/config/repo.json");
     const cfg = (await res.json()) as { lives: Array<{ type: number; url: string }> };
     expect(cfg.lives).toHaveLength(1);
     expect(cfg.lives[0]!.type).toBe(0);
-    expect(cfg.lives[0]!.url).toContain("/api/config/live.txt");
+    expect(cfg.lives[0]!.url).toContain("/api/live/s/lives-sub.txt");
   });
 
   it("txt 导出含全部分组（与方案成员无关，备份用途）", async () => {
@@ -199,5 +234,98 @@ describe("直播源端点", () => {
     expect(del.status).toBe(200);
     const list = (await (await req("/api/lives")).json()) as { items: LiveGroup[] };
     expect(list.items.find((g) => g.name === "级联删除组")).toBeUndefined();
+  });
+});
+
+describe("线路名与组密码", () => {
+  it("TXT 解析线路名并从组名拆出密码，导出时拼回", () => {
+    const text =
+      "密码频道_1234,#genre#\n加密台,http://a.example.com/x.m3u8$高清#http://b.example.com/x.m3u8$标清";
+    const { groups, warnings } = parseLiveTxt(text);
+    expect(warnings).toHaveLength(0);
+    expect(groups[0]!.name).toBe("密码频道");
+    expect(groups[0]!.password).toBe("1234");
+    expect(groups[0]!.channels[0]!.urls).toEqual([
+      { url: "http://a.example.com/x.m3u8", name: "高清" },
+      { url: "http://b.example.com/x.m3u8", name: "标清" },
+    ]);
+    expect(serializeLiveTxt(groups).trim()).toBe(text.trim());
+  });
+
+  it("旧地址与混排线路统一为对象，含 $ 的 URL 不误拆", () => {
+    expect(
+      normalizeLiveLines(["http://a.m3u8", { url: "http://b.m3u8", name: "HD" }]),
+    ).toEqual([{ url: "http://a.m3u8" }, { url: "http://b.m3u8", name: "HD" }]);
+    expect(parseLiveLine("http://x.com/a$b.m3u8")).toEqual({ url: "http://x.com/a$b.m3u8" });
+    expect(joinGroupName("组", "pw")).toBe("组_pw");
+    expect(splitGroupName("组_pw")).toEqual({ name: "组", password: "pw" });
+    expect(serializeLiveLine({ url: "http://a", name: "HD" })).toBe("http://a$HD");
+  });
+
+  it("组密码与线路名经 API 保存并在 TXT 往返", async () => {
+    const { req } = await makeApp();
+    const g = await req("/api/lives", {
+      method: "POST",
+      body: JSON.stringify({ name: "VIP", password: "8888" }),
+    });
+    expect(g.status).toBe(201);
+    const group = (await g.json()) as { id: number; password?: string };
+    expect(group.password).toBe("8888");
+    const c = await req(`/api/lives/${group.id}/channels`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: "频道",
+        urls: [{ url: "http://a.example.com/c.m3u8", name: "高清" }],
+      }),
+    });
+    expect(c.status).toBe(201);
+    const txt = await (await req("/api/lives/export-txt")).text();
+    expect(txt).toContain("VIP_8888,#genre#");
+    expect(txt).toContain("频道,http://a.example.com/c.m3u8$高清");
+  });
+});
+
+describe("M3U 与直播条目格式判定", () => {
+  it("解析 M3U 的 group-title、显示名与 tvg-name 候补", () => {
+    const m3u = `#EXTM3U
+#EXTINF:-1 tvg-id="cctv1" tvg-name="CCTV-1" group-title="央视频道",CCTV-1 综合
+http://a.example.com/cctv1.m3u8
+#EXTINF:-1 tvg-name="湖南卫视" group-title="卫视频道_1234",
+http://b.example.com/hnws.m3u8`;
+    const { groups, warnings } = parseLiveM3u(m3u);
+    expect(warnings).toHaveLength(0);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]!.name).toBe("央视频道");
+    expect(groups[0]!.channels[0]!.name).toBe("CCTV-1 综合");
+    expect(groups[1]!.password).toBe("1234");
+    expect(groups[1]!.channels[0]!.name).toBe("湖南卫视");
+  });
+
+  it("parseLiveFile 自动识别 TXT 与 M3U", () => {
+    expect(parseLiveFile("组,#genre#\n频道,http://a.m3u8").groups[0]!.name).toBe("组");
+    expect(
+      parseLiveFile('#EXTM3U\n#EXTINF:-1 group-title="组",频道\nhttp://a.m3u8').groups[0]!.name,
+    ).toBe("组");
+  });
+
+  it("按 channels / url / 皆无 判定条目格式", () => {
+    expect(classifyLiveEntry({ group: "x", channels: [] })).toBe("builtin");
+    expect(classifyLiveEntry({ name: "x", url: "http://x" })).toBe("external");
+    expect(classifyLiveEntry({ name: "x" })).toBe("invalid");
+    expect(classifyLiveEntry(null)).toBe("invalid");
+  });
+
+  it("解析内置 lives 条目为组、频道与线路", () => {
+    const { groups, warnings } = parseLiveBuiltin([
+      {
+        group: "央视频道",
+        channels: [{ name: "CCTV-1", urls: ["http://a.m3u8$高清", "http://b.m3u8$标清"] }],
+      },
+      { group: "密码频道_1234", channels: [{ name: "某台", urls: ["http://c.m3u8"] }] },
+    ]);
+    expect(warnings).toHaveLength(0);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]!.channels[0]!.urls[0]!.name).toBe("高清");
+    expect(groups[1]!.password).toBe("1234");
   });
 });

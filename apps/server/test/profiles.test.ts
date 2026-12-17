@@ -261,10 +261,9 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
       .insert(liveGroups)
       .values({ name: "测试分组" })
       .returning();
-    const [channel] = await appDb.db
+    await appDb.db
       .insert(liveChannels)
-      .values({ groupId: group!.id, name: "频道甲", urls: JSON.stringify(["http://a.com/1.m3u8"]) })
-      .returning();
+      .values({ groupId: group!.id, name: "频道甲", urls: JSON.stringify([{ url: "http://a.com/1.m3u8" }]) });
 
     await req("/api/profiles", {
       method: "POST",
@@ -274,10 +273,25 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
     const txt0 = await req("/api/config/p/live-test.txt");
     expect(await txt0.text()).not.toContain("频道甲");
 
-    // 勾选频道成员 → txt 输出；json lives 指向 /api/config/p/live-test.txt
+    // 订阅成员 → txt 输出；json lives 外链指向订阅地址
+    const created = await req("/api/live-subscriptions", {
+      method: "POST",
+      body: JSON.stringify({ name: "方案订阅", slug: "profile-live" }),
+    });
+    const sub = (await created.json()) as { id: number };
+    await req(`/api/live-subscriptions/${sub.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [group!.id] }),
+    });
     await req("/api/profiles/live-test/members", {
       method: "PUT",
-      body: JSON.stringify({ siteIds: [], channelIds: [channel!.id], parseIds: [] }),
+      body: JSON.stringify({
+        siteIds: [],
+        channelIds: [],
+        parseIds: [],
+        subscriptionIds: [sub.id],
+        subscriptionForms: { [sub.id]: "external" },
+      }),
     });
     const txt1 = await req("/api/config/p/live-test.txt");
     expect(txt1.status).toBe(200);
@@ -287,7 +301,7 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
       await req("/api/config/p/live-test.json")
     ).json()) as TvboxRepoConfig;
     expect(cfg.lives).toHaveLength(1);
-    expect(cfg.lives[0]!.url).toContain("/api/config/p/live-test.txt");
+    expect(cfg.lives[0]!.url).toContain("/api/live/s/profile-live.txt");
     // 默认方案的 live.txt 不受影响
     const defaultTxt = await req("/api/config/live.txt");
     expect(await defaultTxt.text()).not.toContain("频道甲");

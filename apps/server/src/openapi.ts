@@ -151,6 +151,15 @@ export const openapiSpec: OpenApiDocument = {
       },
 
       /* ------------------------------ 直播源 ------------------------------ */
+      LiveLine: {
+        type: "object",
+        required: ["url"],
+        properties: {
+          url: { type: "string", format: "uri", description: "http(s) 播放地址" },
+          name: { type: "string", description: "可选线路名，TXT 中写作「地址$线路名」" },
+        },
+        example: { url: "https://example.com/cctv1-hd.m3u8", name: "高清" },
+      },
       LiveChannel: {
         type: "object",
         required: ["id", "name", "urls"],
@@ -159,12 +168,16 @@ export const openapiSpec: OpenApiDocument = {
           name: { type: "string", maxLength: 50, description: "频道名称（1~50 字）" },
           urls: {
             type: "array",
-            items: { type: "string", format: "uri" },
+            items: { $ref: "#/components/schemas/LiveLine" },
             minItems: 1,
-            description: "多路容错播放地址（均为 http(s)://）",
+            description: "多路容错播放线路",
           },
         },
-        example: { id: 1, name: "CCTV-1", urls: ["https://example.com/cctv1.m3u8"] },
+        example: {
+          id: 1,
+          name: "CCTV-1",
+          urls: [{ url: "https://example.com/cctv1.m3u8", name: "高清" }],
+        },
       },
       LiveGroup: {
         type: "object",
@@ -172,6 +185,7 @@ export const openapiSpec: OpenApiDocument = {
         properties: {
           id: { type: "integer", minimum: 1 },
           name: { type: "string", maxLength: 50, description: "分组名称" },
+          password: { type: "string", description: "可选分组密码，TXT 中写作「组名_密码」" },
           channels: { type: "array", items: { $ref: "#/components/schemas/LiveChannel" } },
         },
       },
@@ -613,9 +627,9 @@ export const openapiSpec: OpenApiDocument = {
       },
       SiteImportRequest: {
         type: "object",
-        description: "至少选择一条站点/直播/解析器/spider jar 条目。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，host 不存在则以该 host 为身份与展示名新建。解析器/spider jar 条目可带 overwrite 覆盖同名地址。tag 为外部源名称时，会作为标签打到本次导入的站点上。",
+        description: "至少选择一条站点/直播/解析器/spider jar 条目。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，host 不存在则以该 host 为身份与展示名新建。解析器/spider jar 条目可带 overwrite 覆盖同名地址。tag 为外部数据源名称时，会作为标签打到本次导入的站点上。",
         properties: {
-          tag: { type: "string", maxLength: 30, description: "统一附加到本次导入站点的标签（如外部源名称）" },
+          tag: { type: "string", maxLength: 30, description: "统一附加到本次导入站点的标签（如外部数据源名称）" },
           sites: {
             type: "array",
             items: {
@@ -703,6 +717,7 @@ export const openapiSpec: OpenApiDocument = {
         required: ["name"],
         properties: {
           name: { type: "string", minLength: 1, maxLength: 50, description: "分组名称" },
+          password: { type: "string", description: "可选分组密码" },
         },
         example: { name: "央视" },
       },
@@ -714,20 +729,34 @@ export const openapiSpec: OpenApiDocument = {
           urls: {
             type: "array",
             minItems: 1,
-            items: { type: "string", format: "uri" },
-            description: "至少一个 http(s) 播放地址",
+            items: {
+              oneOf: [
+                { type: "string", format: "uri" },
+                { $ref: "#/components/schemas/LiveLine" },
+              ],
+            },
+            description: "至少一条播放线路；兼容传入裸地址字符串",
           },
         },
-        example: { name: "CCTV-1", urls: ["https://example.com/cctv1.m3u8"] },
+        example: { name: "CCTV-1", urls: [{ url: "https://example.com/cctv1.m3u8" }] },
       },
       LiveChannelUpdateInput: {
         type: "object",
-        description: "部分更新：可只改名称或只改地址",
+        description: "部分更新：可只改名称或只改线路",
         properties: {
           name: { type: "string", minLength: 1, maxLength: 50 },
-          urls: { type: "array", minItems: 1, items: { type: "string", format: "uri" } },
+          urls: {
+            type: "array",
+            minItems: 1,
+            items: {
+              oneOf: [
+                { type: "string", format: "uri" },
+                { $ref: "#/components/schemas/LiveLine" },
+              ],
+            },
+          },
         },
-        example: { urls: ["https://example.com/cctv1-hd.m3u8"] },
+        example: { urls: [{ url: "https://example.com/cctv1-hd.m3u8", name: "高清" }] },
       },
       LiveTxtImportRequest: {
         type: "object",
@@ -867,7 +896,7 @@ export const openapiSpec: OpenApiDocument = {
       ExternalConfigParsed: {
         type: "object",
         required: ["sites", "lives", "parses", "spiders", "warnings", "via", "fetchedAt"],
-        description: "从外部源已存快照解析出的配置块；不联网、不查库、不补全 spider host、不标库内已存在",
+        description: "从外部数据源已存快照解析出的配置块；不联网、不查库、不补全 spider host、不标库内已存在",
         properties: {
           sites: { type: "array", items: { type: "object" } },
           lives: { type: "array", items: { type: "object" } },
@@ -2387,7 +2416,7 @@ export const openapiSpec: OpenApiDocument = {
         summary: "更新外部配置源",
         description: "部分更新，至少提供一个字段。",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部数据源 id" },
         ],
         requestBody: {
           required: true,
@@ -2402,7 +2431,7 @@ export const openapiSpec: OpenApiDocument = {
           "200": { description: "更新成功" },
           "400": { description: "id 或请求体非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部数据源不存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
       delete: {
@@ -2411,13 +2440,13 @@ export const openapiSpec: OpenApiDocument = {
         summary: "删除外部配置源",
         description: "删除收藏记录（无引用关系，可直接删）。",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部数据源 id" },
         ],
         responses: {
           "200": { description: "删除成功" },
-          "400": { description: "外部源 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "400": { description: "外部数据源 id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部数据源不存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
@@ -2429,7 +2458,7 @@ export const openapiSpec: OpenApiDocument = {
         description:
           "读取记录中保存的最近一次拉取快照，不访问网络。从未拉取时 text 为 null。原文不随列表返回，避免大字段。",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部数据源 id" },
         ],
         responses: {
           "200": {
@@ -2438,7 +2467,7 @@ export const openapiSpec: OpenApiDocument = {
           },
           "400": { description: "id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部数据源不存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
       post: {
@@ -2446,9 +2475,9 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "refreshExternalConfigRaw",
         summary: "重新拉取并更新配置原文",
         description:
-          "按记录地址重新抓取配置原文（服务端抓取，含 GitHub raw 镜像回退），覆盖保存为该外部源的最近一次快照。更新前由前端让用户确认。非 JSON 内容（如直播 TXT）原样返回。",
+          "按记录地址重新抓取配置原文（服务端抓取，含 GitHub raw 镜像回退），覆盖保存为该外部数据源的最近一次快照。更新前由前端让用户确认。非 JSON 内容（如直播 TXT）原样返回。",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部数据源 id" },
         ],
         responses: {
           "200": {
@@ -2457,7 +2486,7 @@ export const openapiSpec: OpenApiDocument = {
           },
           "400": { description: "id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部数据源不存在", content: { "application/json": { schema: errorResponse } } },
           "502": { description: "抓取失败", content: { "application/json": { schema: errorResponse } } },
         },
       },
@@ -2469,9 +2498,9 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "getExternalConfigParsed",
         summary: "解析已保存的配置原文",
         description:
-          "用该外部源已保存的配置原文快照解析出站点/直播/解析器/Spider jar 四块与跳过条目，供详情页直接展示。只读本地快照，不访问网络、不查库、不补全 spider host、不标记库内已存在。",
+          "用该外部数据源已保存的配置原文快照解析出站点/直播/解析器/Spider jar 四块与跳过条目，供详情页直接展示。只读本地快照，不访问网络、不查库、不补全 spider host、不标记库内已存在。",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部数据源 id" },
         ],
         responses: {
           "200": {
@@ -2480,7 +2509,7 @@ export const openapiSpec: OpenApiDocument = {
           },
           "400": { description: "id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部数据源不存在", content: { "application/json": { schema: errorResponse } } },
           "422": { description: "无快照或原文解析失败", content: { "application/json": { schema: errorResponse } } },
         },
       },
@@ -2490,11 +2519,11 @@ export const openapiSpec: OpenApiDocument = {
       post: {
         tags: ["外部配置源"],
         operationId: "checkExternalConfig",
-        summary: "外部源地址级检测",
+        summary: "外部数据源地址级检测",
         description:
           "抓取该地址并尝试解析为 TVBox 配置，把最新结果写回记录（成功记站点数，失败记原因摘要，耗时记毫秒数）。响应 latencyMs 为本次请求到收到响应的间隔毫秒数。仅地址级，站点级结果不落库。",
         parameters: [
-          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部源 id" },
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 }, description: "外部数据源 id" },
         ],
         responses: {
           "200": {
@@ -2503,9 +2532,9 @@ export const openapiSpec: OpenApiDocument = {
               "application/json": { schema: { $ref: "#/components/schemas/ExternalConfigCheckResult" } },
             },
           },
-          "400": { description: "外部源 id 非法", content: { "application/json": { schema: errorResponse } } },
+          "400": { description: "外部数据源 id 非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
-          "404": { description: "外部源不存在", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "外部数据源不存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },
@@ -2541,6 +2570,223 @@ export const openapiSpec: OpenApiDocument = {
           },
           "400": { description: "checks 缺失/为空/超限或条目非法", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 外部直播源 ============================== */
+    "/api/external-live-sources": {
+      get: {
+        tags: ["外部直播源"],
+        operationId: "listExternalLiveSources",
+        summary: "外部直播源列表",
+        responses: {
+          "200": { description: "外部直播源列表" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["外部直播源"],
+        operationId: "createExternalLiveSource",
+        summary: "新建外部直播源",
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "参数非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "地址已存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-live-sources/{id}": {
+      put: {
+        tags: ["外部直播源"],
+        operationId: "updateExternalLiveSource",
+        summary: "更新外部直播源",
+        responses: {
+          "200": { description: "更新成功" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["外部直播源"],
+        operationId: "deleteExternalLiveSource",
+        summary: "删除外部直播源",
+        responses: {
+          "200": { description: "删除成功" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-live-sources/{id}/raw": {
+      post: {
+        tags: ["外部直播源"],
+        operationId: "refreshExternalLiveSource",
+        summary: "显式重新拉取快照",
+        description: "唯一联网入口；失败保留旧快照。成功后按快照自动识别并写回 category（txt / m3u）。",
+        responses: {
+          "200": { description: "抓取成功并已覆盖快照，返回 category" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "不存在", content: { "application/json": { schema: errorResponse } } },
+          "502": { description: "抓取失败", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-live-sources/{id}/check": {
+      post: {
+        tags: ["外部直播源"],
+        operationId: "checkExternalLiveSource",
+        summary: "测试订阅地址连通性",
+        description: "GET 订阅地址，2xx 即连通并返回耗时；纯即时探测，不解析内容、不改写快照、不落库。",
+        responses: {
+          "200": { description: "探测结果 ok / latencyMs / reason" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-live-sources/{id}/parsed": {
+      get: {
+        tags: ["外部直播源"],
+        operationId: "parseExternalLiveSource",
+        summary: "只读解析最近快照（TXT/M3U）",
+        responses: {
+          "200": { description: "解析出的频道组" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "不存在", content: { "application/json": { schema: errorResponse } } },
+          "422": { description: "还没有快照", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/external-live-sources/{id}/import": {
+      post: {
+        tags: ["外部直播源"],
+        operationId: "importExternalLiveSourceChannels",
+        summary: "勾选频道导入到频道池",
+        responses: {
+          "200": { description: "导入统计" },
+          "400": { description: "未选择任何频道组", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+
+    /* ============================== 直播订阅 ============================== */
+    "/api/live-subscriptions": {
+      get: {
+        tags: ["直播订阅"],
+        operationId: "listLiveSubscriptions",
+        summary: "直播订阅列表",
+        responses: {
+          "200": { description: "订阅列表（含有序频道组）" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      post: {
+        tags: ["直播订阅"],
+        operationId: "createLiveSubscription",
+        summary: "新建直播订阅",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name", "slug"],
+                properties: {
+                  name: { type: "string", minLength: 1, maxLength: 50 },
+                  slug: { type: "string", pattern: "^[a-z0-9-]{1,32}$" },
+                  epg: { type: "string" },
+                  playerType: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "创建成功" },
+          "400": { description: "参数非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "409": { description: "slug 已被占用", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/live-subscriptions/{id}": {
+      put: {
+        tags: ["直播订阅"],
+        operationId: "updateLiveSubscription",
+        summary: "更新直播订阅（slug 不可改）",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
+        ],
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "参数非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "订阅不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      delete: {
+        tags: ["直播订阅"],
+        operationId: "deleteLiveSubscription",
+        summary: "删除直播订阅（不影响频道组）",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
+        ],
+        responses: {
+          "200": { description: "删除成功" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "订阅不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/live-subscriptions/{id}/groups": {
+      get: {
+        tags: ["直播订阅"],
+        operationId: "getLiveSubscriptionGroups",
+        summary: "读取订阅的频道组成员（有序）",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
+        ],
+        responses: {
+          "200": { description: "groupIds 与有序组明细" },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "订阅不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+      put: {
+        tags: ["直播订阅"],
+        operationId: "setLiveSubscriptionGroups",
+        summary: "整体替换订阅的频道组成员（数组顺序即展示顺序）",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
+        ],
+        responses: {
+          "200": { description: "更新成功" },
+          "400": { description: "groupIds 非法或组不存在", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+          "404": { description: "订阅不存在", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/live/s/{file}": {
+      get: {
+        tags: ["配置输出"],
+        operationId: "getLiveSubscriptionTxt",
+        summary: "直播订阅 TXT 地址",
+        description: "公开端点：file 形如 `{slug}.txt`，输出该订阅全部频道组的 TXT，保留组密码与线路名。",
+        security: [],
+        parameters: [
+          { name: "file", in: "path", required: true, schema: { type: "string" }, description: "{slug}.txt" },
+        ],
+        responses: {
+          "200": {
+            description: "订阅 TXT",
+            content: { "text/plain": { schema: { type: "string" } } },
+          },
+          "404": { description: "订阅不存在", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },

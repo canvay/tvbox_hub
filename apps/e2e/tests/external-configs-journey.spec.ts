@@ -3,10 +3,10 @@ import { E2E_ADMIN } from "../playwright.config";
 
 /**
  * 配置管理旅程（票 20）：
- * 接口页无导入入口 → 建站点接口并写备注 → 外部源新增/检测 → 解析导入
- * （含地址一致跳过、批量检测）→ 断言跳过不改备注 → 从地址解析 + 保存外部源
+ * 接口页无导入入口 → 建站点接口并写备注 → 外部数据源新增/检测 → 解析导入
+ * （含地址一致跳过、批量检测）→ 断言跳过不改备注 → 从地址解析 + 保存外部数据源
  */
-test("配置管理旅程：外部源检测、解析导入、地址重复跳过", async ({ page }) => {
+test("配置管理旅程：外部数据源检测、解析导入、地址重复跳过", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("请登录管理后台")).toBeVisible();
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
@@ -29,18 +29,18 @@ test("配置管理旅程：外部源检测、解析导入、地址重复跳过",
   await siteModal.getByRole("button", { name: "确定" }).click();
   await expect(page.getByRole("row", { name: /旧名甲/ })).toBeVisible();
 
-  /* 侧栏「配置管理 → 外部配置源」二级菜单直达外部源页 */
-  await page.getByRole("link", { name: "外部源" }).click();
+  /* 侧栏「配置管理 → 外部配置源」二级菜单直达外部数据源页 */
+  await page.getByRole("link", { name: "外部数据源" }).click();
 
-  // 新增外部源
-  await page.getByRole("button", { name: /新增外部源/ }).click();
+  // 新增外部数据源
+  await page.getByRole("button", { name: /新增外部数据源/ }).click();
   const srcModal = page.getByRole("dialog");
-  await srcModal.getByPlaceholder("如：儿童模式源").fill("e2e外部源");
+  await srcModal.getByPlaceholder("如：儿童模式源").fill("e2e外部数据源");
   await srcModal.getByPlaceholder("https://example.com/config.json").fill(
     "http://localhost:3198/config.json",
   );
   await srcModal.getByRole("button", { name: "确定" }).click();
-  const sourceRow = page.getByRole("row", { name: /e2e外部源/ });
+  const sourceRow = page.getByRole("row", { name: /e2e外部数据源/ });
   await expect(sourceRow).toBeVisible();
 
   // 地址级检测：成功写回站点数与响应耗时
@@ -70,6 +70,16 @@ test("配置管理旅程：外部源检测、解析导入、地址重复跳过",
   await expect(detailRowB.getByText("-", { exact: true })).toBeVisible();
   await detailRowA.getByRole("button", { name: "查看 e2e导入站甲 的原始 JSON" }).click();
   await expect(page.getByRole("dialog")).toContainText("e2e-ext-value");
+  await page.keyboard.press("Escape");
+
+  // 直播与内置分组：按名称查回原文 lives[] 条目查看原始配置
+  const liveRow = detail.getByRole("row").filter({ hasText: "e2e配置直播组" });
+  await liveRow.getByRole("button", { name: "查看 e2e配置直播组 的原始配置" }).click();
+  await expect(page.getByRole("dialog")).toContainText("live.txt");
+  await page.keyboard.press("Escape");
+  const builtinRow = detail.getByRole("row").filter({ hasText: "e2e内置直播组" });
+  await builtinRow.getByRole("button", { name: "查看内置分组 e2e内置直播组 的原始配置" }).click();
+  await expect(page.getByRole("dialog")).toContainText("e2e内置频道");
   await page.keyboard.press("Escape");
 
   // 解析块分块展示，且块操作已迁移过来
@@ -163,6 +173,11 @@ test("配置管理旅程：外部源检测、解析导入、地址重复跳过",
   await expect(page.getByText(/直播（1）/)).toBeVisible();
   await expect(page.getByText(/解析器（1）/)).toBeVisible();
   await expect(page.getByText(/Spider jar（1）/)).toBeVisible();
+  // 原始配置入口在解析页同样可用（共用组件，rawText 来自本次解析）
+  await expect(page.getByRole("button", { name: "查看 e2e配置直播组 的原始配置" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "查看内置分组 e2e内置直播组 的原始配置" }),
+  ).toBeVisible();
   const checkLive = page.getByRole("checkbox", { name: "选择直播 e2e配置直播组" });
   await expect(checkLive).not.toBeChecked();
   const checkParse = page.getByRole("checkbox", { name: "选择解析器 e2e导入解析器" });
@@ -197,9 +212,9 @@ test("配置管理旅程：外部源检测、解析导入、地址重复跳过",
   await expect(page.getByRole("button", { name: "批量导入" })).toBeVisible();
   await expect(page.getByText(/已存在/).first()).toBeVisible();
 
-  /* 断言直播分组、解析器与 spider jar 已落库 */
-  await page.getByRole("link", { name: "直播" }).click();
-  await expect(page.getByText("e2e配置直播组").first()).toBeVisible();
+  /* 断言外部订阅落成外部直播源，解析器与 spider jar 已落库 */
+  await page.getByRole("link", { name: "外部直播源" }).click();
+  await expect(page.getByRole("row", { name: /e2e配置直播组/ })).toBeVisible();
   await page.getByRole("link", { name: "解析" }).click();
   await expect(page.getByText("e2e导入解析器").first()).toBeVisible();
   await page.getByRole("link", { name: "Spider Jar" }).click();
@@ -214,8 +229,8 @@ test("配置管理旅程：外部源检测、解析导入、地址重复跳过",
   const rowB = page.getByRole("row", { name: /e2e导入站乙/ });
   await expect(rowB).toBeVisible();
 
-  /* 从地址解析（不保存直接用）+ 顺手保存为外部源，返回列表断言落库 */
-  await page.getByRole("link", { name: "外部源" }).click();
+  /* 从地址解析（不保存直接用）+ 顺手保存为外部数据源，返回列表断言落库 */
+  await page.getByRole("link", { name: "外部数据源" }).click();
   await page.getByRole("button", { name: /从地址解析/ }).click();
   await expect(page.getByPlaceholder(/粘贴 TVBox 配置地址/)).toHaveValue("");
   await page.getByPlaceholder(/粘贴 TVBox 配置地址/).fill("http://localhost:3198/config.json");

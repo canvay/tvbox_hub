@@ -39,7 +39,7 @@ interface ParsedResponse extends ParsedSets {
   fetchedAt: string | null;
 }
 
-/** 外部源详情页：只读已存快照 + 从快照解析出的配置块，显式「重新拉取」才联网 */
+/** 外部数据源详情页：只读已存快照 + 从快照解析出的配置块，显式「重新拉取」才联网 */
 export default function ExternalConfigDetail({
   id,
   onBack,
@@ -92,12 +92,12 @@ export default function ExternalConfigDetail({
           fetch(`/api/external-configs/${id}/raw`),
           fetch(`/api/external-configs/${id}/parsed`),
         ]);
-        if (!listRes.ok) throw new Error("无法读取外部源列表");
+        if (!listRes.ok) throw new Error("无法读取外部数据源列表");
         const list = (await listRes.json()) as { items: ExternalConfig[] };
         const found = list.items.find((item) => item.id === id) ?? null;
         if (!active) return;
         if (!found) {
-          setError("外部源不存在");
+          setError("外部数据源不存在");
           return;
         }
         setRecord(found);
@@ -162,7 +162,7 @@ export default function ExternalConfigDetail({
     return (
       <Card>
         <CardContent className="py-16 text-center">
-          <Spinner text="正在加载外部源详情…" />
+          <Spinner text="正在加载外部数据源详情…" />
         </CardContent>
       </Card>
     );
@@ -172,7 +172,7 @@ export default function ExternalConfigDetail({
     return (
       <Card>
         <CardHeader className="flex flex-row items-center gap-2">
-          <CardTitle>外部源详情</CardTitle>
+          <CardTitle>外部数据源详情</CardTitle>
           <Button variant="secondary" className="ml-auto" onClick={onBack}>
             返回列表
           </Button>
@@ -180,7 +180,7 @@ export default function ExternalConfigDetail({
         <CardContent>
           <Alert variant="danger">
             <CircleAlert />
-            <AlertDescription>{error ?? "外部源不存在"}</AlertDescription>
+            <AlertDescription>{error ?? "外部数据源不存在"}</AlertDescription>
           </Alert>
         </CardContent>
       </Card>
@@ -190,7 +190,7 @@ export default function ExternalConfigDetail({
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center gap-2">
-        <CardTitle>外部源详情 · {record.name}</CardTitle>
+        <CardTitle>外部数据源详情 · {record.name}</CardTitle>
         <Button variant="secondary" className="ml-auto" onClick={onBack}>
           返回列表
         </Button>
@@ -260,13 +260,14 @@ export default function ExternalConfigDetail({
 
         {jsonText === null ? (
           <Alert variant="info">
-            <AlertDescription>该外部源还没有配置原文，点右上角「重新拉取」后即可查看解析内容。</AlertDescription>
+            <AlertDescription>该外部数据源还没有配置原文，点右上角「重新拉取」后即可查看解析内容。</AlertDescription>
           </Alert>
         ) : parsed ? (
           <ParsedBlocks
             key={epoch}
             sites={parsed.sites as PreviewEntry[]}
             lives={parsed.lives as PreviewLive[]}
+            builtinLiveGroups={parsed.builtinLiveGroups ?? []}
             parses={parsed.parses as PreviewParse[]}
             spiders={parsed.spiders as PreviewSpider[]}
             warnings={parsed.warnings}

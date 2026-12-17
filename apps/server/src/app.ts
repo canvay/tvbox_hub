@@ -3,7 +3,7 @@ import { getCookie, setCookie } from "hono/cookie";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Scalar } from "@scalar/hono-api-reference";
 import { existsSync } from "node:fs";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { type PingResponse } from "@tvbox-hub/shared";
 import {
   createAuthService,
@@ -19,22 +19,24 @@ import {
 } from "./auth/credentials.js";
 import { requireAuth } from "./auth/middleware.js";
 import type { AppDatabase } from "./db/index.js";
-import { profiles } from "./db/schema.js";
+import {
+  liveSubscriptionGroups,
+  liveSubscriptions,
+  profiles,
+} from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 import { registerResourceSiteRoutes } from "./routes/resource-sites.js";
 import { registerConfigVersionRoutes } from "./routes/config-versions.js";
-import { buildTxtFromChannels, registerLiveRoutes } from "./routes/lives.js";
+import { buildTxtFromGroups, registerLiveRoutes } from "./routes/lives.js";
+import { registerLiveSubscriptionRoutes } from "./routes/live-subscriptions.js";
+import { registerExternalLiveSourceRoutes } from "./routes/external-live-sources.js";
 import { registerParseRoutes } from "./routes/parses.js";
 import { registerProfileRoutes } from "./routes/profiles.js";
 import { registerSettingsPoolRoutes } from "./routes/settings-pools.js";
 import { registerExternalConfigRoutes } from "./routes/external-configs.js";
 import { registerSiteCheckRoutes } from "./routes/site-checks.js";
-import {
-  getDefaultMembers,
-  getDefaultProfile,
-  getProfileMembers,
-} from "./profiles/membership.js";
-import { renderRepoConfig } from "./profiles/output.js";
+import { getDefaultProfile } from "./profiles/membership.js";
+import { buildTxtForProfile, renderRepoConfig } from "./profiles/output.js";
 import { openapiSpec } from "./openapi.js";
 
 export interface CreateAppOptions {
@@ -137,6 +139,8 @@ export function createApp(options: CreateAppOptions = {}) {
     registerSiteRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerConfigVersionRoutes(app, options.db);
     registerLiveRoutes(app, options.db);
+    registerLiveSubscriptionRoutes(app, options.db);
+    registerExternalLiveSourceRoutes(app, options.db, { fetchFn: options.fetchFn });
     registerParseRoutes(app, options.db);
     registerProfileRoutes(app, options.db);
     registerSettingsPoolRoutes(app, options.db);
@@ -175,9 +179,26 @@ export function createApp(options: CreateAppOptions = {}) {
     // 直播 txt 公开输出（TVBox lives 指向的地址）：
     // 内容 = 默认方案的成员频道，分组由频道成员派生
     app.get("/api/config/live.txt", async (c) => {
-      const members = await getDefaultMembers(options.db!.db);
-      const txt = await buildTxtFromChannels(options.db!.db, members.channelIds);
-      return c.text(txt);
+      const profile = await getDefaultProfile(options.db!.db);
+      return c.text(await buildTxtForProfile(options.db!.db, profile.id));
+    });
+
+    // 直播订阅 TXT 地址（公开）：按 slug 找到订阅，按其组内顺序输出频道与线路。
+    app.get("/api/live/s/:file", async (c) => {
+      const { db } = options.db!;
+      const match = c.req.param("file").match(/^([a-z0-9-]+)\.txt$/);
+      if (!match) return c.json({ error: "订阅地址不存在" }, 404);
+      const [sub] = await db
+        .select()
+        .from(liveSubscriptions)
+        .where(eq(liveSubscriptions.slug, match[1]!));
+      if (!sub) return c.json({ error: "订阅不存在" }, 404);
+      const links = await db
+        .select({ groupId: liveSubscriptionGroups.groupId })
+        .from(liveSubscriptionGroups)
+        .where(eq(liveSubscriptionGroups.subscriptionId, sub.id))
+        .orderBy(asc(liveSubscriptionGroups.sortOrder), asc(liveSubscriptionGroups.groupId));
+      return c.text(await buildTxtFromGroups(db, links.map((l) => l.groupId)));
     });
 
     // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）：
@@ -201,8 +222,7 @@ export function createApp(options: CreateAppOptions = {}) {
       if (!profile) return c.json({ error: "方案不存在" }, 404);
 
       if (ext === "txt") {
-        const members = await getProfileMembers(db, profile.id);
-        return c.text(await buildTxtFromChannels(db, members.channelIds));
+        return c.text(await buildTxtForProfile(db, profile.id));
       }
       const liveTxtUrl = new URL(`/api/config/p/${slug}.txt`, c.req.url).href;
       return c.json(await renderRepoConfig(db, { profileId: profile.id, liveTxtUrl }));

@@ -10,45 +10,56 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
   await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByText("服务端状态")).toBeVisible();
 
-  await page.getByRole("link", { name: "直播" }).click();
+  await page.getByRole("link", { name: "频道管理" }).click();
 
   // 添加分组（断言限定左侧列表，避免与右侧卡片标题 strict mode 冲突）
   await page.getByRole("button", { name: "添加分组" }).click();
-  await page.getByLabel("分组名称").fill("e2e直播组");
+  await page.getByLabel("分组名称").fill("e2e自建直播组");
   await page.getByRole("button", { name: /确\s*定/ }).click();
-  const groupItem = page.locator("li", { hasText: "e2e直播组" });
+  const groupItem = page.locator("li", { hasText: "e2e自建直播组" });
   await expect(groupItem).toBeVisible();
+  await groupItem.click();
 
   // 添加频道
   await page.getByRole("button", { name: "添加频道" }).click();
   await page.getByLabel("频道名称").fill("e2e频道甲");
   await page
-    .getByLabel(/播放地址/)
+    .getByLabel(/播放线路/)
     .fill("http://localhost:3198/live-a.m3u8");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const channelItem = page.locator("li", { hasText: "e2e频道甲" });
   await expect(channelItem).toBeVisible();
 
+  // 清理先前旅程残留的方案订阅成员，保证本旅程从空输出开始
+  await page.request.put("/api/profiles/default/members", {
+    data: { siteIds: [], channelIds: [], parseIds: [], subscriptionIds: [] },
+  });
   // 频道入池不入方案 → live.txt 先不含
   const txt0 = await page.request.get("/api/config/live.txt");
   expect(await txt0.text()).not.toContain("e2e频道甲");
 
-  // 加入默认方案成员 → live.txt 公开输出该频道；repo.json 的 lives 指向 live.txt
-  const channelId = await page.evaluate(async () => {
-    const res = await fetch("/api/lives");
-    const body = (await res.json()) as {
-      items: Array<{ channels: Array<{ id: number; name: string }> }>;
+  // 加入订阅并作为方案成员 → live.txt 输出该频道；repo.json 的 lives 指向订阅地址
+  const groupId = await page.evaluate(async () => {
+    const body = (await (await fetch("/api/lives")).json()) as {
+      items: Array<{ id: number; name: string }>;
     };
-    return body.items
-      .flatMap((g) => g.channels)
-      .find((ch) => ch.name === "e2e频道甲")!.id;
+    return body.items.find((g) => g.name === "e2e自建直播组")!.id;
   });
-  const members1 = (await (
-    await page.request.get("/api/profiles/default/members")
-  ).json()) as { channelIds: number[] };
-  await page.request.put("/api/profiles/default/members", {
-    data: { siteIds: [], channelIds: [...members1.channelIds, channelId], parseIds: [] },
+  const created = await page.request.post("/api/live-subscriptions", {
+    data: { name: "e2e方案订阅", slug: "e2e-lives-journey" },
   });
+  const sub = (await created.json()) as { id: number };
+  await page.request.put(`/api/live-subscriptions/${sub.id}/groups`, {
+    data: { groupIds: [groupId] },
+  });
+  const withMembers = {
+    siteIds: [] as number[],
+    channelIds: [] as number[],
+    parseIds: [] as number[],
+    subscriptionIds: [sub.id],
+    subscriptionForms: { [sub.id]: "external" as const },
+  };
+  await page.request.put("/api/profiles/default/members", { data: withMembers });
   const txt1 = await page.request.get("/api/config/live.txt");
   expect(txt1.status()).toBe(200);
   expect(await txt1.text()).toContain("e2e频道甲");
@@ -58,23 +69,17 @@ test("直播源旅程：分组频道维护、成员关系、live.txt 输出、tx
     lives: Array<{ type: number; url: string }>;
   };
   expect(repo.lives.length).toBeGreaterThan(0);
-  expect(repo.lives[0]!.url).toContain("/api/config/live.txt");
+  expect(repo.lives[0]!.url).toContain("/api/live/s/e2e-lives-journey.txt");
 
   // 移出成员 → live.txt 不再输出
   await page.request.put("/api/profiles/default/members", {
-    data: {
-      siteIds: [],
-      channelIds: members1.channelIds.filter((id) => id !== channelId),
-      parseIds: [],
-    },
+    data: { siteIds: [], channelIds: [], parseIds: [], subscriptionIds: [] },
   });
   const txt2 = await page.request.get("/api/config/live.txt");
   expect(await txt2.text()).not.toContain("e2e频道甲");
 
   // 恢复成员，然后 txt 导入一个新分组
-  await page.request.put("/api/profiles/default/members", {
-    data: { siteIds: [], channelIds: [...members1.channelIds, channelId], parseIds: [] },
-  });
+  await page.request.put("/api/profiles/default/members", { data: withMembers });
   await page.getByRole("button", { name: "导入 TXT" }).click();
   const txtModal = page.getByRole("dialog");
   await txtModal

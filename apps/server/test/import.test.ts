@@ -82,7 +82,7 @@ describe("parseTvboxConfig 纯函数", () => {
     expect(warnings).toHaveLength(7);
     expect(warnings.some((w) => w.includes("缺少 api"))).toBe(true);
     expect(warnings.some((w) => w.includes("type 必须是"))).toBe(true);
-    expect(warnings.some((w) => w.includes("直播条目缺少 url"))).toBe(true);
+    expect(warnings.some((w) => w.includes("既无 channels 也无 url"))).toBe(true);
     expect(warnings.some((w) => w.includes("直播地址重复"))).toBe(true);
     expect(warnings.some((w) => w.includes("解析器 type 必须是"))).toBe(true);
     expect(warnings.some((w) => w.includes("不是 http(s) URL"))).toBe(true);
@@ -348,9 +348,9 @@ describe("导入端点", () => {
     expect(body.sites.map((s) => s.name)).toEqual(["好站", "爬虫源"]);
     expect(body.sites[0]!.existing).toBe(true); // 库内已有
     expect(body.sites[1]!.existing).toBe(false);
-    // 直播/解析器预览（票 21）：带已存在/同名分组标记
+    // 直播/解析器预览：外部订阅条目带 sourceExists 标记
     expect(body.lives.map((l) => l.name)).toEqual(["示例直播组"]);
-    expect(body.lives[0]!.groupExists).toBe(false);
+    expect(body.lives[0]!.sourceExists).toBe(false);
     expect(body.parses.map((p) => p.name)).toEqual(["示例解析器"]);
     expect(body.parses[0]!.existing).toBe(false);
     // spider 预览（票 25）：预览传了 baseUrl，"not-a-url" 段作为相对路径被补全，共 3 条
@@ -702,13 +702,13 @@ describe("直播与解析器导入（票 21）", () => {
     ({ req } = await makeApp(okFetch));
   });
 
-  it("直播条目落为一组一频道；同名分组复用；同组同地址频道去重跳过", async () => {
+  it("外部订阅条目落成外部直播源；url 唯一、重复导入即更新", async () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
         lives: [
-          { name: "导入直播组", url: "https://live-a.example.com/tv.txt" },
-          { name: "导入直播组", url: "https://live-b.example.com/tv.txt" },
+          { name: "导入直播组", url: "https://live-a.example.com/tv.txt", type: "0" },
+          { name: "直播二", url: "https://live-b.example.com/tv.txt", epg: "http://epg.xml" },
         ],
       }),
     });
@@ -716,23 +716,54 @@ describe("直播与解析器导入（票 21）", () => {
     const body = (await res.json()) as { livesImported: number; skipped: string[] };
     expect(body.livesImported).toBe(2);
 
-    // 直播页出现新分组，组内两条频道
-    const lives = (await (await req("/api/lives")).json()) as {
-      items: Array<{ name: string; channels: Array<{ name: string; urls: string[] }> }>;
+    // 外部直播源列表出现两条，保留 type/epg
+    const sources = (await (await req("/api/external-live-sources")).json()) as {
+      items: Array<{ name: string; url: string; type?: string; epg?: string; hasSnapshot: boolean }>;
     };
-    const group = lives.items.find((g) => g.name === "导入直播组")!;
-    expect(group).toBeTruthy();
-    expect(group.channels).toHaveLength(2);
-    expect(group.channels[0]!.urls).toEqual(["https://live-a.example.com/tv.txt"]);
+    expect(sources.items).toHaveLength(2);
+    expect(sources.items[0]).toMatchObject({
+      name: "导入直播组",
+      url: "https://live-a.example.com/tv.txt",
+      type: "0",
+      hasSnapshot: false,
+    });
+    expect(sources.items[1]!.epg).toBe("http://epg.xml");
 
-    // 再次导入同地址：分组复用、频道去重跳过
+    // 同名同址再次导入：url 唯一，更新而非新建
     const again = await req("/api/sites/import", {
       method: "POST",
-      body: JSON.stringify({ lives: [{ name: "导入直播组", url: "https://live-a.example.com/tv.txt" }] }),
+      body: JSON.stringify({
+        lives: [{ name: "导入直播组（改名）", url: "https://live-a.example.com/tv.txt" }],
+      }),
     });
-    const againBody = (await again.json()) as { livesImported: number; skipped: string[] };
-    expect(againBody.livesImported).toBe(0);
-    expect(againBody.skipped.some((s) => s.includes("已存在于同名分组"))).toBe(true);
+    const againBody = (await again.json()) as { livesImported: number };
+    expect(againBody.livesImported).toBe(1);
+    const after = (await (await req("/api/external-live-sources")).json()) as {
+      items: Array<{ name: string }>;
+    };
+    expect(after.items).toHaveLength(2);
+    expect(after.items.find((s) => s.name === "导入直播组（改名）")).toBeTruthy();
+  });
+
+  it("内置格式直播条目直接导入为频道组与频道", async () => {
+    const res = await req("/api/sites/import", {
+      method: "POST",
+      body: JSON.stringify({
+        builtinLiveGroups: [
+          {
+            name: "内置组",
+            channels: [{ name: "内置频道", urls: ["http://a.example.com/in.m3u8$高清"] }],
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const lives = (await (await req("/api/lives")).json()) as {
+      items: Array<{ name: string; channels: Array<{ name: string; urls: Array<{ url: string; name?: string }> }> }>;
+    };
+    const group = lives.items.find((g) => g.name === "内置组");
+    expect(group).toBeTruthy();
+    expect(group!.channels[0]!.urls).toEqual([{ url: "http://a.example.com/in.m3u8", name: "高清" }]);
   });
 
   it("解析器条目导入；重复跳过；overwrite 覆盖更新 name/type", async () => {

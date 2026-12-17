@@ -11,7 +11,15 @@ import { toast } from "sonner";
 import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
-import type { Parse, ResourceSite, Site, SpiderType, TvboxRepoConfig } from "@tvbox-hub/shared";
+import type {
+  LiveLine,
+  LiveSubscription,
+  Parse,
+  ResourceSite,
+  Site,
+  SpiderType,
+  TvboxRepoConfig,
+} from "@tvbox-hub/shared";
 import { validateProfileSlug } from "@tvbox-hub/shared";
 import {
   AlertDialog,
@@ -61,12 +69,13 @@ interface PoolOptions {
   flagValues: string[];
   wallpapers: Array<{ id: number; name: string; url: string }>;
   spiderJars: Array<{ id: number; name: string; url: string }>;
+  subscriptions: LiveSubscription[];
 }
 
 interface LiveGroupLite {
   id: number;
   name: string;
-  channels: Array<{ id: number; name: string; urls: string[] }>;
+  channels: Array<{ id: number; name: string; urls: LiveLine[] }>;
 }
 
 /** 添加弹窗里的候选项：value 统一用字符串，数值 id 在父层回填时再转数 */
@@ -185,6 +194,8 @@ interface SettingsDraft {
     siteIds: Set<number>;
     channelIds: Set<number>;
     parseIds: Set<number>;
+    subscriptionIds: Set<number>;
+    subscriptionForms: Record<number, "builtin" | "external">;
   };
   siteOverrides: SiteOverrides;
 }
@@ -193,6 +204,8 @@ const EMPTY_MEMBERS = {
   siteIds: new Set<number>(),
   channelIds: new Set<number>(),
   parseIds: new Set<number>(),
+  subscriptionIds: new Set<number>(),
+  subscriptionForms: {} as Record<number, "builtin" | "external">,
 };
 
 function cloneOverrides(source: SiteOverrides): SiteOverrides {
@@ -501,7 +514,12 @@ export default function Profiles() {
   const [dropTargetId, setDropTargetId] = useState<number | null>(null);
   const [liveGroups, setLiveGroups] = useState<LiveGroupLite[]>([]);
   const [parses, setParses] = useState<Parse[]>([]);
-  const [pool, setPool] = useState<PoolOptions>({ flagValues: [], wallpapers: [], spiderJars: [] });
+  const [pool, setPool] = useState<PoolOptions>({
+    flagValues: [],
+    wallpapers: [],
+    spiderJars: [],
+    subscriptions: [],
+  });
   const [loading, setLoading] = useState(true);
 
   const [name, setName] = useState("");
@@ -523,7 +541,14 @@ export default function Profiles() {
   /* 只读 / 编辑模式；baseline 为进入编辑时的草稿快照 */
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [baseline, setBaseline] = useState<SettingsDraft | null>(null);
-  type AddTarget = "flags" | "wallpapers" | "spiderJars" | "sites" | "channels" | "parses";
+  type AddTarget =
+    | "flags"
+    | "wallpapers"
+    | "spiderJars"
+    | "sites"
+    | "channels"
+    | "subscriptions"
+    | "parses";
   const [addTarget, setAddTarget] = useState<AddTarget | null>(null);
 
   /* 新建弹窗 */
@@ -631,6 +656,8 @@ export default function Profiles() {
         siteIds: number[];
         channelIds: number[];
         parseIds: number[];
+        subscriptionIds?: number[];
+        subscriptionForms?: Record<number, "builtin" | "external">;
         siteOverrides?: Array<{
           siteId: number;
           searchable?: number | null;
@@ -654,6 +681,8 @@ export default function Profiles() {
         siteIds: new Set(body.siteIds),
         channelIds: new Set(body.channelIds),
         parseIds: new Set(body.parseIds),
+        subscriptionIds: new Set(body.subscriptionIds ?? []),
+        subscriptionForms: body.subscriptionForms ?? {},
       };
       const nextOverrides: SiteOverrides = Object.fromEntries(
         (body.siteOverrides ?? []).map((o) => [
@@ -684,6 +713,8 @@ export default function Profiles() {
           siteIds: new Set(nextMembers.siteIds),
           channelIds: new Set(nextMembers.channelIds),
           parseIds: new Set(nextMembers.parseIds),
+          subscriptionIds: new Set(nextMembers.subscriptionIds),
+          subscriptionForms: { ...nextMembers.subscriptionForms },
         },
         siteOverrides: { ...nextOverrides },
         flagValues: [...body.flagValues],
@@ -709,6 +740,8 @@ export default function Profiles() {
         siteIds: new Set(members.siteIds),
         channelIds: new Set(members.channelIds),
         parseIds: new Set(members.parseIds),
+        subscriptionIds: new Set(members.subscriptionIds),
+        subscriptionForms: { ...members.subscriptionForms },
       },
       siteOverrides: cloneOverrides(siteOverrides),
     };
@@ -723,6 +756,8 @@ export default function Profiles() {
       siteIds: new Set(draft.members.siteIds),
       channelIds: new Set(draft.members.channelIds),
       parseIds: new Set(draft.members.parseIds),
+      subscriptionIds: new Set(draft.members.subscriptionIds),
+      subscriptionForms: { ...draft.members.subscriptionForms },
     });
     setSiteOverrides(cloneOverrides(draft.siteOverrides));
     setOverrideTarget(null);
@@ -1023,7 +1058,7 @@ export default function Profiles() {
         key: `live-group-${g.id}`,
         label: g.name,
         toggleLabel: `全选分组：${g.name}`,
-        items: g.channels.map((ch) => ({ id: ch.id, name: ch.name, sub: ch.urls[0] })),
+        items: g.channels.map((ch) => ({ id: ch.id, name: ch.name, sub: ch.urls[0]?.url })),
       })),
     [liveGroups],
   );
@@ -1062,10 +1097,19 @@ export default function Profiles() {
     () => sites.map((s) => ({ value: String(s.id), label: s.siteName ?? s.name, sub: s.url })),
     [sites],
   );
+  const subscriptionOptions: AddOption[] = useMemo(
+    () =>
+      pool.subscriptions.map((s) => ({
+        value: String(s.id),
+        label: s.name,
+        sub: `/api/live/s/${s.slug}.txt`,
+      })),
+    [pool.subscriptions],
+  );
   const channelOptions: AddOption[] = useMemo(
     () =>
       liveGroups.flatMap((g) =>
-        g.channels.map((ch) => ({ value: String(ch.id), label: ch.name, sub: ch.urls[0] })),
+        g.channels.map((ch) => ({ value: String(ch.id), label: ch.name, sub: ch.urls[0]?.url })),
       ),
     [liveGroups],
   );
@@ -1122,7 +1166,16 @@ export default function Profiles() {
   });
   const channelViewItems: ViewItem[] = [...members.channelIds].map((id) => {
     const ch = channelById.get(id);
-    return { key: String(id), label: ch?.name ?? `频道 #${id}（已删除）`, sub: ch?.urls[0] };
+    return { key: String(id), label: ch?.name ?? `频道 #${id}（已删除）`, sub: ch?.urls[0]?.url };
+  });
+  const subscriptionViewItems: ViewItem[] = [...members.subscriptionIds].map((id) => {
+    const sub = pool.subscriptions.find((s) => s.id === id);
+    const form = members.subscriptionForms[id] ?? "external";
+    return {
+      key: String(id),
+      label: sub?.name ?? `订阅 #${id}（已删除）`,
+      sub: `${form === "builtin" ? "内置" : "外链"} · ${sub ? `/api/live/s/${sub.slug}.txt` : ""}`,
+    };
   });
   const parseViewItems: ViewItem[] = [...members.parseIds].map((id) => {
     const p = parseById.get(id);
@@ -1177,6 +1230,24 @@ export default function Profiles() {
           selected: [...members.channelIds].map(String),
           multiple: true,
           onConfirm: (v) => setMembers((m) => ({ ...m, channelIds: new Set(v.map(Number)) })),
+        };
+      case "subscriptions":
+        return {
+          title: "添加直播订阅成员",
+          options: subscriptionOptions,
+          selected: [...members.subscriptionIds].map(String),
+          multiple: true,
+          onConfirm: (v) =>
+            setMembers((m) => ({
+              ...m,
+              subscriptionIds: new Set(v.map(Number)),
+              subscriptionForms: Object.fromEntries(
+                v.map((id) => [
+                  Number(id),
+                  m.subscriptionForms[Number(id)] ?? "external",
+                ]),
+              ),
+            })),
         };
       case "parses":
         return {
@@ -1238,6 +1309,8 @@ export default function Profiles() {
           siteIds: [...members.siteIds],
           channelIds: [...members.channelIds],
           parseIds: [...members.parseIds],
+          subscriptionIds: [...members.subscriptionIds],
+          subscriptionForms: members.subscriptionForms,
           siteOverrides: Object.entries(siteOverrides)
             .filter(([id]) => members.siteIds.has(Number(id)))
             .map(([id, o]) => ({
@@ -1544,6 +1617,9 @@ export default function Profiles() {
                 <Section title={`直播频道成员（${channelViewItems.length}）`}>
                   <ReadOnlyList items={channelViewItems} empty="未添加直播频道" />
                 </Section>
+                <Section title={`直播订阅成员（${subscriptionViewItems.length}）`}>
+                  <ReadOnlyList items={subscriptionViewItems} empty="未添加直播订阅" />
+                </Section>
                 <Section title={`解析器成员（${parseViewItems.length}）`}>
                   <ReadOnlyList items={parseViewItems} empty="未添加解析器" />
                 </Section>
@@ -1775,6 +1851,62 @@ export default function Profiles() {
                           }
                         />
                       ))}
+                    </div>
+                  )}
+                </Section>
+                <Section
+                  title={`直播订阅成员（已选 ${members.subscriptionIds.size}）`}
+                  action={addButton("subscriptions", "添加直播订阅", "add-subscription")}
+                >
+                  {pool.subscriptions.length === 0 ? (
+                    <p className="text-xs text-subtle">还没有直播订阅——先到「直播订阅」页创建</p>
+                  ) : (
+                    <div className="flex flex-col gap-2 rounded-base border border-border p-3">
+                      {pool.subscriptions.map((s) => {
+                        const checked = members.subscriptionIds.has(s.id);
+                        return (
+                          <div key={s.id} className="flex items-center gap-3">
+                            <Checkbox
+                              id={`sub-${s.id}`}
+                              checked={checked}
+                              onCheckedChange={(v) =>
+                                setMembers((m) => ({
+                                  ...m,
+                                  subscriptionIds: toggleItem(m.subscriptionIds, s.id, v === true),
+                                }))
+                              }
+                            />
+                            <label htmlFor={`sub-${s.id}`} className="flex-1 text-sm">
+                              {s.name}
+                            </label>
+                            {checked && (
+                              <Select
+                                value={members.subscriptionForms[s.id] ?? "external"}
+                                onValueChange={(v) =>
+                                  setMembers((m) => ({
+                                    ...m,
+                                    subscriptionForms: {
+                                      ...m.subscriptionForms,
+                                      [s.id]: v as "builtin" | "external",
+                                    },
+                                  }))
+                                }
+                              >
+                                <SelectTrigger
+                                  className="w-32"
+                                  aria-label={`${s.name} 输出形式`}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="external">外链</SelectItem>
+                                  <SelectItem value="builtin">内置</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </Section>
