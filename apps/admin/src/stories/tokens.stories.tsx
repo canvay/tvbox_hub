@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 /**
- * 设计 token 可视化：数值全部从 index.css 的 CSS 变量在运行时读取，
+ * 设计 token 可视化：数值全部从 theme.css 的 CSS 变量在运行时读取，
  * 不复制定义、不硬编码色值/间距/圆角。详见 docs/adr/0009。
  */
 const readVar = (name: string): string =>
@@ -58,7 +58,7 @@ const meta = {
       <div>
         <h2 className="text-lg font-semibold">设计 token</h2>
         <p className="text-sm text-muted-foreground">
-          数值取自 index.css 的 CSS 变量（运行时读取），与主题定义始终一致。
+          数值取自 theme.css 的 CSS 变量（运行时读取），与主题定义始终一致。
         </p>
       </div>
 
@@ -126,3 +126,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const AllTokens: Story = {};
+
+/** 深色 token 基线：数值同样从 CSS 变量运行时读取。 */
+export const AllTokensDark: Story = {
+  parameters: { theme: 'dark' },
+};

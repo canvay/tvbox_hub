@@ -6,7 +6,7 @@
 
 ## 解决方案
 
-保留「锌灰极简」视觉语言（配色不变、仅浅色），建立设计 token 体系并让所有组件只引用 token；正式接入 shadcn CLI（`components.json`），把 `ui/` 交给 CLI、`common/` 放自建跨页共享组件；抽取 PageHeader、FilterBar、DataTable 等共享模式，按批次迁移全部页面，每批以构建、E2E 与截图基线验收。不做视觉重做、不做深色模式、不改后端。
+保留「锌灰极简」视觉语言（浅色配色不变），建立设计 token 体系并让所有组件只引用 token；正式接入 shadcn CLI（`components.json`），把 `ui/` 交给 CLI、`common/` 放自建跨页共享组件；抽取 PageHeader、FilterBar、DataTable 等共享模式，按批次迁移全部页面，每批以构建、E2E 与截图基线验收。主题底座另见 `docs/specs/theme-token-foundation.md`：深色以 `.dark` 反转派生提供，由 cookie 持久化的 ThemeProvider 管理，设置页切换 UI 留后期实现。不做视觉重做、不改后端。
 
 ## 用户故事
 
@@ -28,7 +28,7 @@
 
 ### 视觉 token
 
-- 沿用 `apps/admin/src/index.css` 现有 CSS 变量名；补齐 shadcn 标准别名，映射到现有色值：`--card` / `--card-foreground` / `--popover` / `--popover-foreground` / `--destructive` / `--input` / `--secondary` / `--secondary-foreground` 等。
+- 沿用 `apps/admin/src/styles/theme.css` 现有 CSS 变量名；补齐 shadcn 标准别名，映射到现有色值：`--card` / `--card-foreground` / `--popover` / `--popover-foreground` / `--destructive` / `--input` / `--secondary` / `--secondary-foreground` 等。深色在 `.dark` 块中用同一套锌灰阶反转派生，浅色值不变。
 - 新增 token：间距（4px 刻度，如 `--space-1`…`--space-8`）、字号/行高、圆角、阴影、层级（z-index）。具体命名在票 1 中定稿并写入 ADR-0009 的 token 表。
 - 组件禁止硬编码色值与间距；语义色优先（`bg-primary`、`text-muted-foreground`、`text-destructive`），状态用 `Badge` 变体而非裸色类。
 
@@ -77,6 +77,7 @@
 
 ## 非目标
 
-- 不重做视觉语言、不引入品牌色、不做深色模式。
+- 不重做视觉语言、不引入品牌色；深色只做同色系反转派生，不做多套配色。
+- 不做设置页主题切换 UI、不做字体切换、不做布局壳迁移（见 `docs/specs/theme-token-foundation.md`）。
 - 不改后端、API、数据模型与配置输出。
 - 不一次性大爆炸改完全部页面，按批次可独立验收。

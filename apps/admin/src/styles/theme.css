@@ -1,12 +1,6 @@
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@custom-variant dark (&:is(.dark *));
-
 /*
- * 主题：候选 A「锌灰极简」—— 纯中性灰阶、零彩度，主按钮近黑。
- * 只做浅色（票 18 决定）；CSS 变量结构对齐 shadcn 惯例，
- * 将来加深色只需在 .dark 里重定义这组变量。
+ * 主题 token：候选 A「锌灰极简」—— 纯中性灰阶、零彩度，主按钮近黑。
+ * 浅色为既有主题；深色 token 在后续批次以 .dark 块加入。
  *
  * 所有颜色/间距/字号/圆角/层级都从这里取，组件与页面不硬编码数值。
  * 详见 docs/adr/0009 的 token 表。
@@ -79,6 +73,55 @@
   --sidebar-ring: #a1a1aa;
 }
 
+/*
+ * 深色：同一套锌灰阶反转派生，浅色变量零改动。
+ * 由 ThemeProvider 在 <html> 上挂 .dark 触发；@custom-variant dark 见 index.css。
+ */
+.dark {
+  /* 基础色 */
+  --background: #18181b;
+  --surface: #27272a;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --foreground: #fafafa;
+  --subtle-foreground: #71717a;
+  --border: #3f3f46;
+  --border-strong: #52525b;
+  --primary: #fafafa;
+  --primary-foreground: #18181b;
+  --accent: #3f3f46;
+  --accent-foreground: #fafafa;
+  --ok: #4ade80;
+  --ok-soft: #14532d;
+  --danger: #f87171;
+  --danger-soft: #450a0a;
+  --warning: #fbbf24;
+  --warning-soft: #422006;
+  --ring: #71717a;
+
+  /* shadcn 标准别名（沿用 :root 的映射关系，随基础色自动反转） */
+  --destructive: var(--danger);
+  --destructive-foreground: var(--primary-foreground);
+  --input: var(--border-strong);
+  --secondary: var(--accent);
+  --secondary-foreground: var(--accent-foreground);
+
+  /* 图表 / 侧栏 */
+  --chart-1: #52525b;
+  --chart-2: #71717a;
+  --chart-3: #a1a1aa;
+  --chart-4: #d4d4d8;
+  --chart-5: #fafafa;
+  --sidebar: #18181b;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #fafafa;
+  --sidebar-primary-foreground: #18181b;
+  --sidebar-accent: #3f3f46;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #3f3f46;
+  --sidebar-ring: #71717a;
+}
+
 /* 把变量映射进 Tailwind v4 的工具色板 */
 @theme inline {
   --color-background: var(--background);
@@ -114,6 +157,11 @@
 
   --font-sans: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --radius-base: var(--radius);
+  /* 圆角派生：沿用改造前 Tailwind 默认值（4/6/8/12px），保持现有组件观感不变 */
+  --radius-sm: var(--radius);
+  --radius-md: calc(var(--radius) + 2px);
+  --radius-lg: calc(var(--radius) * 2);
+  --radius-xl: calc(var(--radius) * 3);
 
   /* 图表 / 侧栏映射 */
   --color-chart-1: var(--chart-1);
@@ -129,21 +177,4 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-}
-
-@layer base {
-  * {
-    border-color: var(--border);
-  }
-  body {
-    background: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    font-size: 14px;
-  }
-  /* 数字列对齐（延迟毫秒等） */
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
 }
