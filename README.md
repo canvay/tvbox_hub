@@ -101,6 +101,12 @@ cp .env.example .env   # 可选配置 ADMIN_USERNAME / ADMIN_PASSWORD；不配�
 pnpm dev               # 服务端 :3100 + 后台 :5173（Vite 代理 /api）
 ```
 
+**为什么 `5173` 和 `3100` 都能打开后台？**
+
+- `5173` 是 Vite 开发服务器：提供源码与热更新，把 `/api`、`/docs` 代理到 `3100`（目标可由 `VITE_API_TARGET` 覆盖）。
+- `3100` 是 Hono 服务端（`PORT` 默认 `3100`）：它把 `ADMIN_DIST`（默认 `apps/admin/dist`）作为静态目录挂到 `/*`。本地已构建过该目录（`pnpm build` / 镜像构建都会生成），`app.ts` 的 `existsSync` 判断成立，因此 3100 也一并提供后台页面。
+- 两者并存是本地存在构建产物的结果，并非设计上的双入口：删掉 `apps/admin/dist` 后 3100 只剩 API，后台只能走 5173。生产单镜像只暴露 3100，后台由服务端托管，与 Vite 无关。
+
 改动 `packages/shared` 后需要先构建，服务端测试读取其 `dist` 产物：
 
 ```bash
@@ -125,7 +131,7 @@ pnpm test:e2e    # 浏览器端到端（Playwright，真实双服务 + 临时数
 | `SESSION_TTL_HOURS` | 否 | `168` | 会话有效期（小时） |
 | `PORT` | 否 | `3100` | 服务端监听端口 |
 | `DB_PATH` | 否 | `data/tvbox-hub.db` | SQLite 路径；相对路径按仓库根解析，容器内由 compose 固定为 `/app/data/tvbox-hub.db` |
-| `ADMIN_DIST` | 否 | `apps/admin/dist` | 后台静态产物目录；单镜像部署时由服务端托管 |
+| `ADMIN_DIST` | 否 | `apps/admin/dist` | 后台静态产物目录；该目录存在时即由服务端托管（单镜像部署必须） |
 
 ## 目录结构
 
