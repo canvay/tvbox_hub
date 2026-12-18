@@ -10,11 +10,11 @@
 
 - **独立 `apps/storybook` app**：边界更干净，但组件都在 admin，跨 app 引用脆弱；admin 的 tsconfig 独立不继承 base，还需复制配置。放弃。
 - **放进 `apps/admin`**：复用现有 Vite alias、Tailwind 4 插件与 `index.css`，零跨 app 成本。采用。
-- **story 文件放 `ui/` 外另建镜像目录**：可保持 `ui/` 纯由 CLI 管理，但违背 Storybook 惯例、可发现性差。改为 co-locate 并在 GLOSSARY 明确「CLI 独占的是组件实现文件，`*.stories.tsx` 为例外，`shadcn add` 不覆盖」。
+- **story 与组件 co-locate**：符合 Storybook 惯例，但让 CLI 独占的 `ui/` 混入非实现文件，需要 GLOSSARY 例外规则。改为在 `src/stories/` 建镜像目录集中管理，`ui/` 保持纯实现文件，无需例外规则。
 - **`react-docgen` 回退**：TS 7.0 缺编译器 API 时 Storybook 11 会降级到 babel 版 docgen，Props 表格覆盖不全。曾因此搁置本任务；先把 TS 升到 7.1.2（票 110/111），改用 `docgenSpecifier: '@typescript/native'` 走原生 docgen。
 
 ## Consequences
 
 - 新增 devDependencies、`.storybook/` 配置与 `storybook` / `build-storybook` 脚本；admin 依赖变重，但不影响生产构建。
-- `shadcn add` 后需确认 story 文件仍在（理论上不覆盖，但需验收核实）。
+- story 与组件实现物理分离，`shadcn add` 不会触达 story 文件，无需例外规则或事后核实。
 - Token 可视化 story 从 `index.css` 变量读取，不复制 token 定义，保持单一来源。

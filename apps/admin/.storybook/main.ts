@@ -1,7 +1,7 @@
 import { defineMain } from '@storybook/react-vite/node';
 
 export default defineMain({
-  stories: ['../src/**/*.stories.@(ts|tsx)'],
+  stories: ['../src/stories/**/*.stories.@(ts|tsx)'],
   // Storybook 11 把 essentials（controls/actions/viewport/backgrounds 等）并入内核，
   // 这里只显式启用 docs；不启用 a11y/test（见 docs/specs/storybook-component-preview.md 决策 8）。
   addons: ['@storybook/addon-docs'],
