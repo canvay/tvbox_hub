@@ -1,5 +1,4 @@
-import { Menu, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Tv } from "lucide-react";
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -8,7 +7,7 @@ import {
 } from "@/components/ui/sidebar";
 
 export function AppTitle() {
-  const { toggleSidebar, setOpenMobile } = useSidebar();
+  const { setOpenMobile } = useSidebar();
 
   return (
     <SidebarMenu>
@@ -18,26 +17,19 @@ export function AppTitle() {
           size="lg"
           className="gap-0 py-0 hover:bg-transparent active:bg-transparent"
         >
-          <div className="flex w-full items-center gap-2">
-            <a
-              href="#/overview"
-              onClick={() => setOpenMobile(false)}
-              className="grid min-w-0 flex-1 text-left text-sm leading-tight"
-            >
+          <a
+            href="#/overview"
+            onClick={() => setOpenMobile(false)}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground text-background">
+              <Tv className="size-4" />
+            </span>
+            <span className="grid min-w-0 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
               <span className="truncate font-bold">TVBox Hub</span>
               <span className="truncate text-xs text-muted-foreground">家庭配置中枢</span>
-            </a>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="max-md:scale-125"
-              onClick={toggleSidebar}
-              aria-label="切换侧栏"
-            >
-              <X className="md:hidden" />
-              <Menu className="max-md:hidden" />
-            </Button>
-          </div>
+            </span>
+          </a>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
