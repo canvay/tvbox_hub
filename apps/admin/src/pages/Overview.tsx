@@ -1,6 +1,7 @@
+import { StateLoading } from "@/components/common";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "@/components/common";
 import type {
   ExternalConfig,
   LiveGroup,
@@ -11,7 +12,6 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 
 interface SiteHealth {
@@ -185,7 +185,7 @@ export default function Overview() {
             <CardTitle>服务端状态</CardTitle>
           </CardHeader>
           <CardContent className="text-sm">
-            {ping.loading && <Spinner />}
+            {ping.loading && <StateLoading />}
             {!ping.loading && ping.data && (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
@@ -280,7 +280,7 @@ export default function Overview() {
                   className="shrink-0"
                   onClick={() => {
                     void navigator.clipboard.writeText(stats.profiles!.defaultUrl);
-                    toast.success("默认方案地址已复制");
+                    notify.success("默认方案地址已复制");
                   }}
                 >
                   <Copy />

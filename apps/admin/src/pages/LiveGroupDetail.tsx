@@ -1,17 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { ArrowLeft, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
 import type { LiveChannel, LiveGroup } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +16,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Spinner } from "@/components/ui/spinner";
 
 type ChannelLite = LiveChannel & { groupIds: number[] };
 
@@ -81,7 +70,7 @@ export default function LiveGroupDetail({
         setLibrary(((await libRes.json()) as { items: ChannelLite[] }).items);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载失败");
+      notify.error(err instanceof Error ? err.message : "加载失败");
     } finally {
       setLoading(false);
     }
@@ -112,7 +101,7 @@ export default function LiveGroupDetail({
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) return setGroupError(body.error ?? "保存失败");
-      toast.success("分组已更新");
+      notify.success("分组已更新");
       setGroupError(null);
       await load();
     } finally {
@@ -128,8 +117,8 @@ export default function LiveGroupDetail({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ groupIds: next }),
     });
-    if (!res.ok) return toast.error("移出失败");
-    toast.success(`「${removeTarget.name}」已从本组移出`);
+    if (!res.ok) return notify.error("移出失败");
+    notify.success(`「${removeTarget.name}」已从本组移出`);
     setRemoveTarget(null);
     await load();
   }
@@ -157,9 +146,9 @@ export default function LiveGroupDetail({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ groupIds: next }),
         });
-        if (!res.ok) return toast.error("加入失败，请重试");
+        if (!res.ok) return notify.error("加入失败，请重试");
       }
-      toast.success(`已加入 ${addSelected.length} 个频道`);
+      notify.success(`已加入 ${addSelected.length} 个频道`);
       setAddOpen(false);
       await load();
     } finally {
@@ -193,9 +182,9 @@ export default function LiveGroupDetail({
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {loading ? (
-          <Spinner />
+          <StateLoading />
         ) : !group ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">频道组不存在或已被删除。</p>
+          <StateEmpty description="频道组不存在或已被删除。" />
         ) : (
           <>
             <section className="flex flex-col gap-2">
@@ -241,7 +230,7 @@ export default function LiveGroupDetail({
               )}
               <div className="flex flex-col gap-2">
                 {group.channels.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">该组还没有频道。</p>
+                  <StateEmpty description="该组还没有频道。" />
                 ) : (
                   group.channels.map((ch) => {
                     const lite = library.find((c) => c.id === ch.id) ?? { ...ch, groupIds: [group.id] };
@@ -271,20 +260,14 @@ export default function LiveGroupDetail({
       </CardContent>
 
       {/* 移出本组确认 */}
-      <AlertDialog open={removeTarget !== null} onOpenChange={(open) => !open && setRemoveTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>移出本组？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将「{removeTarget?.name ?? ""}」从「{group?.name ?? ""}」移出。频道本身与其他组的归属保留。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleRemoveFromGroup()}><Trash2 />移出</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => !open && setRemoveTarget(null)}
+        title="移出本组？"
+        description={`将「${removeTarget?.name ?? ""}」从「${group?.name ?? ""}」移出。频道本身与其他组的归属保留。`}
+        confirmLabel="移出"
+        onConfirm={() => void handleRemoveFromGroup()}
+      />
 
       {/* 频道库搜索添加 */}
       <Dialog open={addOpen} onOpenChange={(open) => !open && setAddOpen(false)}>

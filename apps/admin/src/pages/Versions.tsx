@@ -1,29 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Info, History } from "lucide-react";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Spinner } from "@/components/ui/spinner";
+import {
+  PageHeader,
+  DataTable,
+  type DataTableColumn,
+  StateEmpty,
+  ConfirmDialog,
+  notify,
+} from "@/components/common";
 
 interface VersionMeta {
   id: number;
@@ -51,7 +46,7 @@ export default function Versions() {
       const body = (await res.json()) as { items: VersionMeta[] };
       setItems(body.items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载版本列表失败");
+      notify.error(err instanceof Error ? err.message : "加载版本列表失败");
     } finally {
       setLoading(false);
     }
@@ -67,10 +62,10 @@ export default function Versions() {
       const res = await fetch("/api/config-versions/generate", { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as { siteCount?: number; error?: string };
       if (!res.ok) {
-        toast.error(body.error ?? "生成版本失败");
+        notify.error(body.error ?? "生成版本失败");
         return;
       }
-      toast.success(`已生成版本（${body.siteCount} 个站点）`);
+      notify.success(`已生成版本（${body.siteCount} 个站点）`);
       await load();
     } finally {
       setGenerating(false);
@@ -80,7 +75,7 @@ export default function Versions() {
   async function openDetail(id: number) {
     const res = await fetch(`/api/config-versions/${id}`);
     if (!res.ok) {
-      toast.error("版本内容加载失败");
+      notify.error("版本内容加载失败");
       return;
     }
     setDetail((await res.json()) as VersionDetail);
@@ -95,73 +90,67 @@ export default function Versions() {
       error?: string;
     };
     if (!res.ok) {
-      toast.error(body.error ?? "回滚失败");
+      notify.error(body.error ?? "回滚失败");
       return;
     }
-    toast.success(
+    notify.success(
       `已回滚：加入 ${body.enabled} 个、移出 ${body.disabled} 个` +
         (body.missingIds?.length ? `；${body.missingIds.length} 个站点已被删除无法恢复` : ""),
     );
     await load();
   }
 
+  const columns: DataTableColumn<VersionMeta>[] = [
+    { key: "id", header: "版本", cell: (record) => <span className="font-medium">#{record.id}</span> },
+    {
+      key: "createdAt",
+      header: "创建时间",
+      cell: (record) => (
+        <span className="text-muted-foreground">{new Date(record.createdAt).toLocaleString("zh-CN")}</span>
+      ),
+    },
+    { key: "siteCount", header: "站点数", cell: (record) => <Badge variant="default">{record.siteCount}</Badge> },
+    {
+      key: "actions",
+      header: "操作",
+      cell: (record) => (
+        <div className="flex gap-0.5">
+          <Button variant="link" size="sm" onClick={() => void openDetail(record.id)}>
+            查看
+          </Button>
+          <Button variant="link" size="sm" onClick={() => setRollbackTarget(record)}>
+            回滚
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>版本</CardTitle>
-        <Button disabled={generating} onClick={() => void handleGenerate()}>
-          <History />
-          生成版本
-        </Button>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-4 pt-5">
+        <PageHeader
+          title="版本"
+          actions={
+            <Button disabled={generating} onClick={() => void handleGenerate()}>
+              <History />
+              生成版本
+            </Button>
+          }
+        />
         <Alert variant="info">
           <Info />
           <AlertDescription>
             「生成版本」把当前默认方案的成员站点集合存为快照（只保留最近 10 个，最旧的自动删除）；「回滚」恢复到快照时刻的成员集合（回滚前会自动保存当前状态，可撤销回滚）。配置本身实时生效，版本仅作存档与恢复。
           </AlertDescription>
         </Alert>
-        {loading ? (
-          <Spinner />
-        ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有版本——点右上角「生成版本」保存当前配置
-          </p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>版本</TableHead>
-                <TableHead>创建时间</TableHead>
-                <TableHead>站点数</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((record) => (
-                <TableRow key={record.id}>
-                  <TableCell className="font-medium">#{record.id}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {new Date(record.createdAt).toLocaleString("zh-CN")}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="default">{record.siteCount}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-0.5">
-                      <Button variant="link" size="sm" onClick={() => void openDetail(record.id)}>
-                        查看
-                      </Button>
-                      <Button variant="link" size="sm" onClick={() => setRollbackTarget(record)}>
-                        回滚
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        <DataTable
+          columns={columns}
+          rows={items}
+          rowKey={(record) => record.id}
+          loading={loading}
+          empty={<StateEmpty title="还没有版本" description="点右上角「生成版本」保存当前配置" />}
+        />
       </CardContent>
 
       {/* 版本内容 */}
@@ -187,20 +176,15 @@ export default function Versions() {
       </Dialog>
 
       {/* 回滚确认 */}
-      <AlertDialog open={rollbackTarget !== null} onOpenChange={(open) => !open && setRollbackTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>回滚到该版本的成员集合？</AlertDialogTitle>
-            <AlertDialogDescription>当前状态会先自动保存为新版本，可撤销回滚。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleRollback(rollbackTarget!.id)}>
-              确定
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={rollbackTarget !== null}
+        onOpenChange={(open) => !open && setRollbackTarget(null)}
+        title="回滚到该版本的成员集合？"
+        description="当前状态会先自动保存为新版本，可撤销回滚。"
+        onConfirm={() => {
+          if (rollbackTarget) void handleRollback(rollbackTarget.id);
+        }}
+      />
     </Card>
   );
 }

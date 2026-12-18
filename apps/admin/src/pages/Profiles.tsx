@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty } from "@/components/common";
 import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
@@ -810,7 +810,7 @@ export default function Profiles() {
         const conflict = [...members.siteIds].some(
           (other) => other !== id && siteById.get(other)?.siteId === current.siteId,
         );
-        if (conflict) toast.warning("同一站点只能选择一个接口，已自动替换");
+        if (conflict) notify.warning("同一站点只能选择一个接口，已自动替换");
       }
     }
     setMembers((m) => {
@@ -1314,7 +1314,7 @@ export default function Profiles() {
   async function handleSave() {
     if (!current) return;
     if (!name.trim()) {
-      toast.error("方案名称不能为空");
+      notify.error("方案名称不能为空");
       return;
     }
     setSaving(true);
@@ -1331,7 +1331,7 @@ export default function Profiles() {
       });
       if (!settingsRes.ok) {
         const body = (await settingsRes.json().catch(() => ({}))) as { error?: string };
-        toast.error(body.error ?? "保存失败");
+        notify.error(body.error ?? "保存失败");
         return;
       }
       const membersRes = await fetch(`/api/profiles/${current.id}/members`, {
@@ -1359,10 +1359,10 @@ export default function Profiles() {
       });
       if (!membersRes.ok) {
         const body = (await membersRes.json().catch(() => ({}))) as { error?: string };
-        toast.error(body.error ?? "保存失败");
+        notify.error(body.error ?? "保存失败");
         return;
       }
-      toast.success("方案已保存");
+      notify.success("方案已保存");
       setBaseline(snapshot());
       setMode("view");
       await loadProfiles(current.id);
@@ -1397,7 +1397,7 @@ export default function Profiles() {
       setCreateError(body.error ?? "创建失败");
       return;
     }
-    toast.success("方案已创建，点「编辑」添加成员后保存即可生效");
+    notify.success("方案已创建，点「编辑」添加成员后保存即可生效");
     setCreateOpen(false);
     setNewName("");
     setNewSlug("");
@@ -1437,10 +1437,10 @@ export default function Profiles() {
     const res = await fetch(`/api/profiles/${profile.id}`, { method: "DELETE" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      toast.error(body.error ?? "删除失败");
+      notify.error(body.error ?? "删除失败");
       return;
     }
-    toast.success("方案已删除");
+    notify.success("方案已删除");
     await loadProfiles();
   }
 
@@ -1461,7 +1461,7 @@ export default function Profiles() {
         </CardHeader>
         <CardContent>
           {profiles.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">还没有方案</p>
+            <StateEmpty description="还没有方案" />
           ) : (
             <ul className="flex flex-col gap-1">
               {profiles.map((p) => (
@@ -1575,7 +1575,7 @@ export default function Profiles() {
                     className="shrink-0"
                     onClick={() => {
                       void navigator.clipboard.writeText(outputUrls?.json ?? "");
-                      toast.success("配置地址已复制");
+                      notify.success("配置地址已复制");
                     }}
                   >
                     <Copy />
@@ -2015,7 +2015,7 @@ export default function Profiles() {
                 className="shrink-0"
                 onClick={() => {
                   void navigator.clipboard.writeText(jsonUrl ?? "");
-                  toast.success("配置地址已复制，粘贴到 TVBox 配置即可");
+                  notify.success("配置地址已复制，粘贴到 TVBox 配置即可");
                 }}
               >
                 <Copy />

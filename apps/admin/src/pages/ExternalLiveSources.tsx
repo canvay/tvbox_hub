@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading, HealthBadge } from "@/components/common";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORIES,
@@ -39,14 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-
-const HEALTH_LABELS: Record<HealthStatus, { label: string; variant: "default" | "ok" | "danger" }> = {
-  unknown: { label: "未测", variant: "default" },
-  ok: { label: "可用", variant: "ok" },
-  failed: { label: "失效", variant: "danger" },
-};
 
 interface FormState {
   name: string;
@@ -82,7 +75,7 @@ export default function ExternalLiveSources() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setItems(((await res.json()) as { items: ExternalLiveSource[] }).items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载失败");
+      notify.error(err instanceof Error ? err.message : "加载失败");
     } finally {
       setLoading(false);
     }
@@ -128,9 +121,9 @@ export default function ExternalLiveSources() {
     if (!res.ok) return setError(body.error ?? "保存失败");
     setFormOpen(false);
     if (!editing && body.hasSnapshot === false) {
-      toast.warning("已添加，但首次拉取失败，可稍后点「重新拉取」补抓");
+      notify.warning("已添加，但首次拉取失败，可稍后点「重新拉取」补抓");
     } else {
-      toast.success(editing ? "已更新" : "已添加并抓取");
+      notify.success(editing ? "已更新" : "已添加并抓取");
     }
     await load();
   }
@@ -138,8 +131,8 @@ export default function ExternalLiveSources() {
   async function handleDelete() {
     if (!deleteTarget) return;
     const res = await fetch(`/api/external-live-sources/${deleteTarget.id}`, { method: "DELETE" });
-    if (!res.ok) return toast.error("删除失败");
-    toast.success("已删除");
+    if (!res.ok) return notify.error("删除失败");
+    notify.success("已删除");
     setDeleteTarget(null);
     await load();
   }
@@ -149,11 +142,11 @@ export default function ExternalLiveSources() {
     try {
       const res = await fetch(`/api/external-live-sources/${item.id}/check`, { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) return toast.error(body.error ?? "检测失败");
+      if (!res.ok) return notify.error(body.error ?? "检测失败");
       // 检测已落库健康状态，刷新列表使健康列同步
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "检测失败");
+      notify.error(err instanceof Error ? err.message : "检测失败");
     } finally {
       setCheckingId(null);
     }
@@ -175,15 +168,15 @@ export default function ExternalLiveSources() {
         results?: Array<{ ok: boolean }>;
         error?: string;
       };
-      if (!res.ok) return toast.error(body.error ?? "批量检测失败");
+      if (!res.ok) return notify.error(body.error ?? "批量检测失败");
       const failed = body.results?.filter((r) => !r.ok).length ?? 0;
-      toast.success(
+      notify.success(
         `已检测 ${body.checked ?? 0} 个，其中 ${failed} 个不通` +
           (body.missing ? `，${body.missing} 个不存在` : ""),
       );
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "批量检测失败");
+      notify.error(err instanceof Error ? err.message : "批量检测失败");
     } finally {
       setBatchBusy(null);
     }
@@ -204,15 +197,15 @@ export default function ExternalLiveSources() {
         missing?: number;
         error?: string;
       };
-      if (!res.ok) return toast.error(body.error ?? "批量删除失败");
-      toast.success(
+      if (!res.ok) return notify.error(body.error ?? "批量删除失败");
+      notify.success(
         `已删除 ${body.deleted ?? 0} 个` + (body.missing ? `，${body.missing} 个不存在` : ""),
       );
       setBatchDeleteOpen(false);
       setSelectedIds(new Set());
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "批量删除失败");
+      notify.error(err instanceof Error ? err.message : "批量删除失败");
     } finally {
       setBatchBusy(null);
     }
@@ -259,10 +252,9 @@ export default function ExternalLiveSources() {
   }
 
   function renderHealth(item: ExternalLiveSource) {
-    const health = HEALTH_LABELS[item.healthStatus] ?? HEALTH_LABELS.unknown!;
     return (
       <div className="flex items-center gap-1.5" title={item.lastCheck?.reason ?? undefined}>
-        <Badge variant={health.variant}>{health.label}</Badge>
+        <HealthBadge status={item.healthStatus} />
         {item.lastCheck?.latencyMs != null && (
           <span className="tabular-nums text-xs text-muted-foreground">
             {item.lastCheck.latencyMs}ms
@@ -362,11 +354,11 @@ export default function ExternalLiveSources() {
           外部直播源保存订阅地址：首次添加会自动抓取一次并识别格式；查看与解析只读最近快照，可随时重新拉取、勾选导入频道。
         </p>
         {loading ? (
-          <Spinner />
+          <StateLoading />
         ) : items.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">还没有外部直播源</p>
+          <StateEmpty description="还没有外部直播源" />
         ) : visibleItems.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">当前筛选下没有外部直播源</p>
+          <StateEmpty description="当前筛选下没有外部直播源" />
         ) : (
           <Table>
             <TableHeader>

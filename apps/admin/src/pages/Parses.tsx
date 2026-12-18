@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Plus } from "lucide-react";
 import type { Parse, ParseType } from "@tvbox-hub/shared";
 import { PARSE_TYPES, PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,7 +23,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 
 const TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
@@ -67,7 +56,7 @@ export default function Parses() {
       const body = (await res.json()) as { items: Parse[] };
       setItems(body.items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载解析器列表失败");
+      notify.error(err instanceof Error ? err.message : "加载解析器列表失败");
     } finally {
       setLoading(false);
     }
@@ -112,7 +101,7 @@ export default function Parses() {
       setFormError(body.error ?? "保存失败");
       return;
     }
-    toast.success(editing ? "解析器已更新" : "解析器已添加");
+    notify.success(editing ? "解析器已更新" : "解析器已添加");
     setFormOpen(false);
     setEditing(null);
     await load();
@@ -121,10 +110,10 @@ export default function Parses() {
   async function handleDelete(parse: Parse) {
     const res = await fetch(`/api/parses/${parse.id}`, { method: "DELETE" });
     if (!res.ok) {
-      toast.error("删除失败");
+      notify.error("删除失败");
       return;
     }
-    toast.success("解析器已删除");
+    notify.success("解析器已删除");
     await load();
   }
 
@@ -139,11 +128,9 @@ export default function Parses() {
       </CardHeader>
       <CardContent>
         {loading ? (
-          <Spinner />
+          <StateLoading />
         ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有解析器——点右上角「添加解析器」
-          </p>
+          <StateEmpty description="还没有解析器——点右上角「添加解析器」" />
         ) : (
           <Table>
             <TableHeader>
@@ -238,20 +225,15 @@ export default function Parses() {
       </Dialog>
 
       {/* 删除确认 */}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除该解析器？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除后{deleteTarget ? `「${deleteTarget.name}」` : ""}将从所有方案成员中移除。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="确认删除该解析器？"
+        description={`删除后${deleteTarget ? `「${deleteTarget.name}」` : ""}将从所有方案成员中移除。`}
+        onConfirm={() => {
+          if (deleteTarget) void handleDelete(deleteTarget);
+        }}
+      />
     </Card>
   );
 }

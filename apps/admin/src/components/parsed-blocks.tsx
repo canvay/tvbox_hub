@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/components/common";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
 import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
@@ -432,7 +432,7 @@ export function ParsedBlocks({
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "检测失败");
+        notify.error(body.error ?? "检测失败");
         return;
       }
       setChecks((prev) => {
@@ -444,7 +444,7 @@ export function ParsedBlocks({
       });
       if (single === undefined) {
         const okCount = (body.results ?? []).filter((r) => r.ok).length;
-        toast.success(`检测完成：${okCount}/${body.results?.length ?? 0} 可用`);
+        notify.success(`检测完成：${okCount}/${body.results?.length ?? 0} 可用`);
       }
     } finally {
       if (single !== undefined) setCheckingOne(null);
@@ -462,7 +462,7 @@ export function ParsedBlocks({
       hostOverrides,
     };
     if (totalSelected === 0) {
-      toast.warning("请至少选择一个要导入的条目");
+      notify.warning("请至少选择一个要导入的条目");
       return;
     }
     await onImport(selection);
@@ -689,7 +689,7 @@ export function ParsedBlocks({
                                             <DialogHeader>
                                               <DialogTitle>目标资源站 · {entry.name}</DialogTitle>
                                             </DialogHeader>
-                                            <div className="max-h-96 space-y-1 overflow-y-auto">
+                                            <div className="flex max-h-96 flex-col gap-1 overflow-y-auto">
                                               {targets.map((t) => (
                                                 <button
                                                   key={t.host}

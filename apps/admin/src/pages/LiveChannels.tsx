@@ -1,17 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Info, Plus } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +16,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Spinner } from "@/components/ui/spinner";
 import { LiveLineEditor, isLinesValid } from "@/components/live-line-editor";
 
 type ChannelRow = LiveChannel & { groupIds: number[] };
@@ -62,7 +51,7 @@ export default function LiveChannels() {
       // 频道库返回全库频道（含未归属任何组的频道），每条已带 groupIds
       setRows(((await channelsRes.json()) as { items: ChannelRow[] }).items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载直播频道失败");
+      notify.error(err instanceof Error ? err.message : "加载直播频道失败");
     } finally {
       setLoading(false);
     }
@@ -103,7 +92,7 @@ export default function LiveChannels() {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) return setChannelError(body.error ?? "保存失败");
 
-    toast.success(editingChannel ? "频道已更新" : "频道已添加");
+    notify.success(editingChannel ? "频道已更新" : "频道已添加");
     setChannelModalOpen(false);
     setEditingChannel(null);
     await load();
@@ -111,13 +100,13 @@ export default function LiveChannels() {
 
   async function handleDeleteChannel(channel: ChannelRow) {
     const res = await fetch(`/api/lives/channels/${channel.id}`, { method: "DELETE" });
-    if (!res.ok) return toast.error("删除失败");
-    toast.success("频道已删除");
+    if (!res.ok) return notify.error("删除失败");
+    notify.success("频道已删除");
     setDeleteChannel(null);
     await load();
   }
 
-  if (loading) return <Spinner />;
+  if (loading) return <StateLoading />;
 
   return (
     <Card>
@@ -149,11 +138,9 @@ export default function LiveChannels() {
           </div>
         )}
         {rows.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有频道，点击右上角「添加频道」创建。
-          </p>
+          <StateEmpty description="还没有频道，点击右上角「添加频道」创建。" />
         ) : visibleRows.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">未找到匹配的频道</p>
+          <StateEmpty description="未找到匹配的频道" />
         ) : (
           <Table>
             <TableHeader>
@@ -235,20 +222,15 @@ export default function LiveChannels() {
       </Dialog>
 
       {/* 删除确认 */}
-      <AlertDialog open={deleteChannel !== null} onOpenChange={(open) => !open && setDeleteChannel(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除该频道？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除后「{deleteChannel?.name ?? ""}」将从所属的全部频道组移除（共 {deleteChannel?.groupIds.length ?? 0} 个），线路数据一并删除。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDeleteChannel(deleteChannel!)}>确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteChannel !== null}
+        onOpenChange={(open) => !open && setDeleteChannel(null)}
+        title="删除该频道？"
+        description={`删除后「${deleteChannel?.name ?? ""}」将从所属的全部频道组移除（共 ${deleteChannel?.groupIds.length ?? 0} 个），线路数据一并删除。`}
+        onConfirm={() => {
+          if (deleteChannel) void handleDeleteChannel(deleteChannel);
+        }}
+      />
     </Card>
   );
 }

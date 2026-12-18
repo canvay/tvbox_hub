@@ -60,3 +60,12 @@
 
 - **单仓配置（Repo config）**：方案输出的 `sites`/`lives`/`parses`/`flags` 等字段集合，由 `buildRepoConfig` 纯函数生成。
 - **默认方案（Default profile）**：`slug='default'`，对外固定输出 `/api/config/repo.json` 与 `/api/config/live.txt`。
+
+## 视觉规范与组件治理
+
+- **锌灰极简**：管理端现行视觉语言——零彩度中性灰阶、近黑主色、仅浅色，由票 18（shadcn/ui 全量替换 AntD）确立。本轮规范保留其配色，只统一组件、布局与交互（见 ADR-0009）。
+- **设计 token（Design token）**：集中定义间距（4px 刻度）、字号/行高、圆角、阴影、层级与语义色的 CSS 变量；组件只引用 token，不硬编码色值或间距。调主题只改 token 定义处。
+- **UI 组件层（`components/ui/`）**：`apps/admin/src/components/ui/` 下的标准组件，由 shadcn CLI 独占管理（`components.json` + `add`），不手写；本地自定义变体通过 smart-merge 保留。
+  _Avoid_: 手写 shadcn 组件、手抄组件
+- **业务共享层（`components/common/`）**：跨页面复用的自建共享组件（PageHeader、FilterBar、DataTable 封装、DetailSection、StatusBadge、空态/加载/错误、ConfirmDialog 等），与 `components/ui/` 物理隔离，避免被 CLI `add` 覆盖。
+- **页面骨架模式**：跨页统一的结构约定——列表页为 PageHeader + FilterBar + DataTable，详情页为 DetailSection + 状态/反馈，反馈统一 `sonner`、危险操作统一 `alert-dialog`。

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify } from "@/components/common";
 import type { ResourceSiteDetail } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import {
@@ -41,7 +41,7 @@ export function ResourceSiteDetailDialog({
         if (!cancelled) setDetail(body);
       })
       .catch((err: unknown) => {
-        if (!cancelled) toast.error(err instanceof Error ? err.message : "加载站点详情失败");
+        if (!cancelled) notify.error(err instanceof Error ? err.message : "加载站点详情失败");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

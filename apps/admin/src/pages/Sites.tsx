@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading } from "@/components/common";
 import { Plus } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
@@ -48,7 +48,6 @@ import { TablePagination, paginate } from "@/components/table-pagination";
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
 import { Textarea } from "@/components/ui/textarea";
-import { Spinner } from "@/components/ui/spinner";
 
 const TYPE_OPTIONS = SITE_TYPES.map((t) => ({
   value: String(t),
@@ -146,7 +145,7 @@ export default function Sites() {
       const body = (await res.json()) as { items: Site[] };
       setItems(body.items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载站点接口列表失败");
+      notify.error(err instanceof Error ? err.message : "加载站点接口列表失败");
     } finally {
       setLoading(false);
     }
@@ -255,10 +254,10 @@ export default function Sites() {
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        toast.error(body.error ?? "保存失败");
+        notify.error(body.error ?? "保存失败");
         return;
       }
-      toast.success(editing ? "站点接口已更新" : "站点接口已添加");
+      notify.success(editing ? "站点接口已更新" : "站点接口已添加");
       setFormOpen(false);
       setEditing(null);
       await load();
@@ -271,10 +270,10 @@ export default function Sites() {
   async function handleDelete(site: Site) {
     const res = await fetch(`/api/sites/${site.id}`, { method: "DELETE" });
     if (!res.ok) {
-      toast.error("删除失败");
+      notify.error("删除失败");
       return;
     }
-    toast.success("站点接口已删除");
+    notify.success("站点接口已删除");
     await load();
     void loadSiteOptions();
   }
@@ -317,10 +316,10 @@ export default function Sites() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "批量删除失败");
+        notify.error(body.error ?? "批量删除失败");
         return;
       }
-      toast.success(
+      notify.success(
         `已删除 ${body.deleted ?? 0} 个接口` + (body.missing ? `，${body.missing} 个不存在` : ""),
       );
       setBatchDeleteOpen(false);
@@ -399,11 +398,9 @@ export default function Sites() {
         </div>
 
         {loading ? (
-          <Spinner />
+          <StateLoading />
         ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有站点接口——点右上角「添加接口」
-          </p>
+          <StateEmpty description="还没有站点接口——点右上角「添加接口」" />
         ) : (
           <Table>
             <TableHeader>

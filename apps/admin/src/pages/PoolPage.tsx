@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty } from "@/components/common";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   FlagPoolItem,
@@ -240,7 +240,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
         const body = (await res.json()) as { items: JarBoundInterface[] };
         setJarInterfaces(body.items);
       } else {
-        toast.error("加载包内接口失败");
+        notify.error("加载包内接口失败");
       }
     } finally {
       setViewingLoading(false);
@@ -265,7 +265,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
 
   async function handleError(res: Response, fallback: string) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    toast.error(body.error ?? fallback);
+    notify.error(body.error ?? fallback);
   }
 
   /** 弹窗提交：编辑态 PUT 到条目地址，新增态 POST 到池地址 */
@@ -276,13 +276,13 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
     const name = form.name.trim();
     const url = form.url.trim();
     if (isFlags) {
-      if (!value) return toast.error("flag 值不能为空");
-      if (/\s/.test(form.value)) return toast.error("flag 值不能包含空白字符");
+      if (!value) return notify.error("flag 值不能为空");
+      if (/\s/.test(form.value)) return notify.error("flag 值不能包含空白字符");
     } else {
-      if (!name) return toast.error(`${meta.kindLabel}名称不能为空`);
-      if (!url) return toast.error(`${meta.kindLabel}地址不能为空`);
+      if (!name) return notify.error(`${meta.kindLabel}名称不能为空`);
+      if (!url) return notify.error(`${meta.kindLabel}地址不能为空`);
       if (!isHttpUrl(url)) {
-        return toast.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
+        return notify.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
       }
     }
     const isEdit = form.mode === "edit";
@@ -300,7 +300,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
         ),
       });
       if (!res.ok) return handleError(res, isEdit ? "保存失败" : "添加失败");
-      toast.success(
+      notify.success(
         isEdit ? "已保存" : isFlags ? `已添加 flag：${value}` : `已添加${meta.kindLabel}：${name}`,
       );
       setForm(null);
@@ -318,7 +318,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
         method: "DELETE",
       });
       if (!res.ok) return handleError(res, "删除失败");
-      toast.success("已删除");
+      notify.success("已删除");
       setDeleting(null);
       await load();
     } finally {
@@ -345,9 +345,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {items.length === 0 ? (
-            <p className="rounded-base border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
-              {meta.emptyHint}
-            </p>
+            <StateEmpty description="{meta.emptyHint}" />
           ) : kind === "spider-jars" ? (
             <div className="rounded-base border border-border">
               <Table>
@@ -510,9 +508,7 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
           {viewingLoading ? (
             <Spinner text="加载包内接口…" />
           ) : jarInterfaces.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              该 Jar 包暂无绑定的 Java 站点接口
-            </p>
+            <StateEmpty description="该 Jar 包暂无绑定的 Java 站点接口" />
           ) : (
             <ul className="divide-y divide-border rounded-base border border-border">
               {jarInterfaces.map((entry) => (

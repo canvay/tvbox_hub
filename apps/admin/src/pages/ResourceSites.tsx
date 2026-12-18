@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading } from "@/components/common";
 import { Plus, Zap } from "lucide-react";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import {
@@ -38,7 +38,6 @@ import {
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
 import { SiteIcon } from "@/components/site-icon";
@@ -98,7 +97,7 @@ export default function ResourceSites() {
       const body = (await res.json()) as { items: ResourceSite[] };
       setItems(body.items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载站点列表失败");
+      notify.error(err instanceof Error ? err.message : "加载站点列表失败");
     } finally {
       setLoading(false);
     }
@@ -134,7 +133,7 @@ export default function ResourceSites() {
       const body = (await res.json()) as ResourceSiteDetail;
       setEditInterfaces(body.interfaces);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载站点接口失败");
+      notify.error(err instanceof Error ? err.message : "加载站点接口失败");
     } finally {
       setEditInterfacesLoading(false);
     }
@@ -167,10 +166,10 @@ export default function ResourceSites() {
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        toast.error(body.error ?? "保存失败");
+        notify.error(body.error ?? "保存失败");
         return;
       }
-      toast.success(editing ? "站点已更新" : "站点已添加");
+      notify.success(editing ? "站点已更新" : "站点已添加");
       setFormOpen(false);
       setEditing(null);
       await load();
@@ -184,10 +183,10 @@ export default function ResourceSites() {
     const res = await fetch(`/api/resource-sites/${deleteTarget.id}`, { method: "DELETE" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      toast.error(body.error ?? "删除失败");
+      notify.error(body.error ?? "删除失败");
       return;
     }
-    toast.success("站点已删除，其下接口已解除关联");
+    notify.success("站点已删除，其下接口已解除关联");
     setDeleteTarget(null);
     await load();
   }
@@ -203,11 +202,11 @@ export default function ResourceSites() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "检测失败");
+        notify.error(body.error ?? "检测失败");
         return;
       }
-      if (body.ok) toast.success(`${site.name}：可用（${body.latencyMs}ms）`);
-      else toast.warning(`${site.name}：失效（${body.reason ?? "未知原因"}）`);
+      if (body.ok) notify.success(`${site.name}：可用（${body.latencyMs}ms）`);
+      else notify.warning(`${site.name}：失效（${body.reason ?? "未知原因"}）`);
       await load();
     } finally {
       setCheckingId(null);
@@ -224,11 +223,11 @@ export default function ResourceSites() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "检测失败");
+        notify.error(body.error ?? "检测失败");
         return;
       }
       const ok = (body.results ?? []).filter((r) => r.ok).length;
-      toast.success(`已检测 ${body.checked ?? 0} 个站点：${ok} 可用`);
+      notify.success(`已检测 ${body.checked ?? 0} 个站点：${ok} 可用`);
       await load();
     } finally {
       setCheckingAll(false);
@@ -285,11 +284,9 @@ export default function ResourceSites() {
           </Select>
         </div>
         {loading ? (
-          <Spinner />
+          <StateLoading />
         ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有站点——点右上角「新建站点」添加一个互联网影视资源站
-          </p>
+          <StateEmpty description="还没有站点——点右上角「新建站点」添加一个互联网影视资源站" />
         ) : (
           <Table>
             <TableHeader>
@@ -465,9 +462,9 @@ export default function ResourceSites() {
             <DialogTitle>{recordsFor ? `检测记录：${recordsFor.name}` : "检测记录"}</DialogTitle>
           </DialogHeader>
           {recordsLoading ? (
-            <Spinner />
+            <StateLoading />
           ) : records.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">还没有检测记录</p>
+            <StateEmpty description="还没有检测记录" />
           ) : (
             <div className="max-h-96 overflow-y-auto">
               <Table>

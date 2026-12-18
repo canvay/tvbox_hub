@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty } from "@/components/common";
 import { Activity, ArrowLeft, ChevronDown, RefreshCw } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
@@ -153,7 +153,7 @@ export default function ExternalLiveSourceDetail({
       if (parsedRes.ok) applyParsed((await parsedRes.json()) as ParsedResult);
       else setParsed(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载失败");
+      notify.error(err instanceof Error ? err.message : "加载失败");
     }
   }, [id, onTitleChange, applyParsed]);
 
@@ -166,8 +166,8 @@ export default function ExternalLiveSourceDetail({
     try {
       const res = await fetch(`/api/external-live-sources/${id}/raw`, { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
-      if (!res.ok) return toast.error(body.error ?? "抓取失败");
-      toast.success("快照已更新，已自动解析");
+      if (!res.ok) return notify.error(body.error ?? "抓取失败");
+      notify.success("快照已更新，已自动解析");
       await load();
     } finally {
       setBusy(false);
@@ -181,10 +181,10 @@ export default function ExternalLiveSourceDetail({
       const body = (await res.json().catch(() => ({}))) as ExternalLiveSourceCheckResult & {
         error?: string;
       };
-      if (!res.ok) return toast.error(body.error ?? "检测失败");
+      if (!res.ok) return notify.error(body.error ?? "检测失败");
       setCheckResult(body);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "检测失败");
+      notify.error(err instanceof Error ? err.message : "检测失败");
     } finally {
       setChecking(false);
     }
@@ -203,10 +203,10 @@ export default function ExternalLiveSourceDetail({
         results?: LiveLineCheckResult[];
         error?: string;
       };
-      if (!res.ok) return toast.error(body.error ?? "线路检测失败");
+      if (!res.ok) return notify.error(body.error ?? "线路检测失败");
       setCheckResults((prev) => ({ ...prev, [key]: body.results ?? [] }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "线路检测失败");
+      notify.error(err instanceof Error ? err.message : "线路检测失败");
     } finally {
       setCheckingKey(null);
     }
@@ -304,7 +304,7 @@ export default function ExternalLiveSourceDetail({
       const channels = g.channels.filter((_, ci) => selected.has(keyOf(gi, ci)));
       return channels.length ? [{ ...g, channels }] : [];
     });
-    if (chosen.length === 0) return toast.error("请至少勾选一个频道");
+    if (chosen.length === 0) return notify.error("请至少勾选一个频道");
     setBusy(true);
     try {
       const res = await fetch(`/api/external-live-sources/${id}/import`, {
@@ -318,8 +318,8 @@ export default function ExternalLiveSourceDetail({
         urlsMerged?: number;
         error?: string;
       };
-      if (!res.ok) return toast.error(body.error ?? "导入失败");
-      toast.success(
+      if (!res.ok) return notify.error(body.error ?? "导入失败");
+      notify.success(
         `导入完成：新建 ${body.groupsCreated} 组、${body.channelsCreated} 频道，合并 ${body.urlsMerged} 路`,
       );
       exitEdit();
@@ -431,7 +431,7 @@ export default function ExternalLiveSourceDetail({
               </section>
             )}
             {parsed.groups.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">未解析出任何频道</p>
+              <StateEmpty description="未解析出任何频道" />
             ) : (
               <>
                 {editMode ? (

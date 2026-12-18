@@ -1,9 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 
 interface Account {
   username: string;
@@ -29,7 +36,7 @@ export default function Settings({ onSaved }: { onSaved: () => void }) {
         setAccount(body);
         setUsername(body.username);
       })
-      .catch(() => toast.error("加载账号信息失败"));
+      .catch(() => notify.error("加载账号信息失败"));
   }, []);
 
   async function handleSubmit(e: FormEvent) {
@@ -51,10 +58,10 @@ export default function Settings({ onSaved }: { onSaved: () => void }) {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(body.error ?? `保存失败（HTTP ${res.status}）`);
+        notify.error(body.error ?? `保存失败（HTTP ${res.status}）`);
         return;
       }
-      toast.success("账号密码已更新，请用新账密重新登录");
+      notify.success("账号密码已更新，请用新账密重新登录");
       onSaved();
     } finally {
       setSubmitting(false);
@@ -72,44 +79,50 @@ export default function Settings({ onSaved }: { onSaved: () => void }) {
             当前仍是默认密码，建议尽快修改。
           </p>
         )}
-        <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="settings-current-password">当前密码</Label>
-            <Input
-              id="settings-current-password"
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              aria-label="当前密码"
-            />
-            {errors.currentPassword && (
-              <p className="text-xs text-danger">{errors.currentPassword}</p>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="settings-username">新用户名</Label>
-            <Input
-              id="settings-username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              aria-label="新用户名"
-            />
-            {errors.username && <p className="text-xs text-danger">{errors.username}</p>}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="settings-password">新密码</Label>
-            <Input
-              id="settings-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              aria-label="新密码"
-            />
-            {errors.password && <p className="text-xs text-danger">{errors.password}</p>}
-          </div>
-          <Button type="submit" disabled={submitting} className="w-fit">
-            {submitting ? "保存中…" : "保存"}
-          </Button>
+        <form onSubmit={handleSubmit} autoComplete="off">
+          <FieldGroup>
+            <Field data-invalid={!!errors.currentPassword}>
+              <FieldLabel htmlFor="settings-current-password">当前密码</FieldLabel>
+              <Input
+                id="settings-current-password"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                aria-label="当前密码"
+                aria-invalid={!!errors.currentPassword}
+              />
+              {errors.currentPassword && <FieldError>{errors.currentPassword}</FieldError>}
+            </Field>
+            <Field data-invalid={!!errors.username}>
+              <FieldLabel htmlFor="settings-username">新用户名</FieldLabel>
+              <Input
+                id="settings-username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                aria-label="新用户名"
+                aria-invalid={!!errors.username}
+              />
+              <FieldDescription>1~32 个字符。</FieldDescription>
+              {errors.username && <FieldError>{errors.username}</FieldError>}
+            </Field>
+            <Field data-invalid={!!errors.password}>
+              <FieldLabel htmlFor="settings-password">新密码</FieldLabel>
+              <Input
+                id="settings-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-label="新密码"
+                aria-invalid={!!errors.password}
+              />
+              <FieldDescription>至少 8 位。</FieldDescription>
+              {errors.password && <FieldError>{errors.password}</FieldError>}
+            </Field>
+            <Button type="submit" disabled={submitting} className="w-fit">
+              {submitting && <Spinner className="py-0" />}
+              保存
+            </Button>
+          </FieldGroup>
         </form>
       </CardContent>
     </Card>

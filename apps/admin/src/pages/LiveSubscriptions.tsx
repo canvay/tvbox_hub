@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty } from "@/components/common";
 import { Braces, Copy, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
@@ -77,7 +77,7 @@ export default function LiveSubscriptions() {
         return (subBody.items.find(isDefault) ?? subBody.items[0])?.id ?? null;
       });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载失败");
+      notify.error(err instanceof Error ? err.message : "加载失败");
     } finally {
       setLoading(false);
     }
@@ -139,7 +139,7 @@ export default function LiveSubscriptions() {
       const body = (await memberRes.json().catch(() => ({}))) as { error?: string };
       return setFormError(body.error ?? "保存频道组失败");
     }
-    toast.success("订阅已保存");
+    notify.success("订阅已保存");
     setMode("view");
     await load();
   }
@@ -165,7 +165,7 @@ export default function LiveSubscriptions() {
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) return setFormError(body.error ?? "创建失败");
-    toast.success("订阅已创建");
+    notify.success("订阅已创建");
     setCreateOpen(false);
     setCreateForm(EMPTY_FORM);
     setFormError(null);
@@ -177,9 +177,9 @@ export default function LiveSubscriptions() {
     const res = await fetch(`/api/live-subscriptions/${deleteTarget.id}`, { method: "DELETE" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      return toast.error(body.error ?? "删除失败");
+      return notify.error(body.error ?? "删除失败");
     }
-    toast.success("订阅已删除");
+    notify.success("订阅已删除");
     setDeleteTarget(null);
     await load();
   }
@@ -220,7 +220,7 @@ export default function LiveSubscriptions() {
         </CardHeader>
         <CardContent>
           {items.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">还没有直播订阅</p>
+            <StateEmpty description="还没有直播订阅" />
           ) : (
             <ul className="flex flex-col gap-1">
               {items.map((sub) => (
@@ -310,7 +310,7 @@ export default function LiveSubscriptions() {
                     className="shrink-0"
                     onClick={() => {
                       void navigator.clipboard.writeText(address(current));
-                      toast.success("订阅地址已复制");
+                      notify.success("订阅地址已复制");
                     }}
                   >
                     <Copy />

@@ -1,25 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify, StateLoading, StateError, ConfirmDialog } from "@/components/common";
 import { ChevronDown, CircleAlert, RefreshCw } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
 import type { ExternalConfig } from "@tvbox-hub/shared";
 import { parseLooseJson } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 import {
   ParsedBlocks,
@@ -138,9 +127,9 @@ export default function ExternalConfigDetail({
       if (!res.ok) throw new Error(body.error ?? `抓取失败（HTTP ${res.status}）`);
       await Promise.all([loadRaw(), loadParsed()]);
       setEpoch((n) => n + 1);
-      toast.success("已重新拉取并更新配置原文");
+      notify.success("已重新拉取并更新配置原文");
     } catch (err) {
-      toast.error(String((err as Error).message ?? err));
+      notify.error(String((err as Error).message ?? err));
     } finally {
       setRefreshing(false);
     }
@@ -151,11 +140,11 @@ export default function ExternalConfigDetail({
     setImporting(true);
     try {
       await submitParsedImport(selection, parsed);
-      toast.success("已导入所选条目");
+      notify.success("已导入所选条目");
       await loadParsed();
       setEpoch((n) => n + 1);
     } catch (err) {
-      toast.error(String((err as Error).message ?? err));
+      notify.error(String((err as Error).message ?? err));
     } finally {
       setImporting(false);
     }
@@ -165,7 +154,7 @@ export default function ExternalConfigDetail({
     return (
       <Card>
         <CardContent className="py-16 text-center">
-          <Spinner text="正在加载外部数据源详情…" />
+          <StateLoading rows={6} />
         </CardContent>
       </Card>
     );
@@ -181,10 +170,7 @@ export default function ExternalConfigDetail({
           </Button>
         </CardHeader>
         <CardContent>
-          <Alert variant="danger">
-            <CircleAlert />
-            <AlertDescription>{error ?? "外部数据源不存在"}</AlertDescription>
-          </Alert>
+          <StateError message={error ?? "外部数据源不存在"} />
         </CardContent>
       </Card>
     );
@@ -281,20 +267,15 @@ export default function ExternalConfigDetail({
         ) : null}
       </CardContent>
 
-      <AlertDialog open={refreshOpen} onOpenChange={setRefreshOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>重新拉取配置原文？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将按「{record.name}」的地址重新抓取配置，并覆盖已保存的快照与解析结果。此操作不会改动已导入的站点。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void refresh()}>确认拉取</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={refreshOpen}
+        onOpenChange={setRefreshOpen}
+        title="重新拉取配置原文？"
+        description={`将按「${record.name}」的地址重新抓取配置，并覆盖已保存的快照与解析结果。此操作不会改动已导入的站点。`}
+        confirmLabel="确认拉取"
+        destructive={false}
+        onConfirm={() => void refresh()}
+      />
     </Card>
   );
 }

@@ -1,17 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Copy, Download, Eye, Info, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import type { LiveGroup } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +17,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { Spinner } from "@/components/ui/spinner";
 
 /**
  * 频道分组页：维护频道组（名称/密码）、TXT 导入导出。点频道数只读查看组内频道；
@@ -69,7 +58,7 @@ export default function ChannelGroups() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setGroups(((await res.json()) as { items: LiveGroup[] }).items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "加载频道分组失败");
+      notify.error(err instanceof Error ? err.message : "加载频道分组失败");
     } finally {
       setLoading(false);
     }
@@ -96,15 +85,15 @@ export default function ChannelGroups() {
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) return setGroupError(body.error ?? "保存失败");
-    toast.success("分组已添加");
+    notify.success("分组已添加");
     setGroupModalOpen(false);
     await load();
   }
 
   async function handleDeleteGroup(group: LiveGroup) {
     const res = await fetch(`/api/lives/${group.id}`, { method: "DELETE" });
-    if (!res.ok) return toast.error("删除失败");
-    toast.success("分组已删除，频道本身已保留");
+    if (!res.ok) return notify.error("删除失败");
+    notify.success("分组已删除，频道本身已保留");
     setDeleteGroup(null);
     await load();
   }
@@ -137,8 +126,8 @@ export default function ChannelGroups() {
         warnings?: string[];
         error?: string;
       };
-      if (!res.ok) return toast.error(body.error ?? "导入失败");
-      toast.success(
+      if (!res.ok) return notify.error(body.error ?? "导入失败");
+      notify.success(
         `导入完成：新建 ${body.groupsCreated} 个分组、${body.channelsCreated} 个频道` +
           (body.urlsMerged ? `，合并 ${body.urlsMerged} 路地址` : "") +
           (body.warnings?.length ? `；${body.warnings.length} 行跳过` : ""),
@@ -176,11 +165,11 @@ export default function ChannelGroups() {
           />
         </div>
         {loading ? (
-          <Spinner />
+          <StateLoading />
         ) : groups.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">还没有频道分组</p>
+          <StateEmpty description="还没有频道分组" />
         ) : visibleGroups.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">未找到匹配的频道分组</p>
+          <StateEmpty description="未找到匹配的频道分组" />
         ) : (
           <Table>
             <TableHeader>
@@ -283,7 +272,7 @@ export default function ChannelGroups() {
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between text-sm text-muted-foreground">
                 <span>含全部频道/分组，备份用途</span>
-                <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard.writeText(exportText); toast.success("已复制全部内容"); }}><Copy />复制</Button>
+                <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard.writeText(exportText); notify.success("已复制全部内容"); }}><Copy />复制</Button>
               </div>
               <pre className="max-h-96 overflow-auto rounded-base bg-muted p-4 text-xs leading-relaxed break-all whitespace-pre-wrap">{exportText}</pre>
             </div>
@@ -302,7 +291,7 @@ export default function ChannelGroups() {
           </DialogHeader>
           <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
             {channelsGroup?.channels.length === 0 && (
-              <p className="py-6 text-center text-sm text-muted-foreground">该组还没有频道。</p>
+              <StateEmpty description="该组还没有频道。" />
             )}
             {channelsGroup?.channels.map((ch) => (
               <div key={ch.id} className="flex items-center gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm">
@@ -315,20 +304,15 @@ export default function ChannelGroups() {
       </Dialog>
 
       {/* 删除分组 */}
-      <AlertDialog open={deleteGroup !== null} onOpenChange={(open) => !open && setDeleteGroup(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除分组？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除「{deleteGroup?.name ?? ""}」只会解除频道与该组的归属，频道本身与其他组的归属均保留。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDeleteGroup(deleteGroup!)}><Trash2 />确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteGroup !== null}
+        onOpenChange={(open) => !open && setDeleteGroup(null)}
+        title="删除分组？"
+        description={`删除「${deleteGroup?.name ?? ""}」只会解除频道与该组的归属，频道本身与其他组的归属均保留。`}
+        onConfirm={() => {
+          if (deleteGroup) void handleDeleteGroup(deleteGroup);
+        }}
+      />
     </Card>
   );
 }

@@ -1,11 +1,21 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@custom-variant dark (&:is(.dark *));
 
 /*
  * 主题：候选 A「锌灰极简」—— 纯中性灰阶、零彩度，主按钮近黑。
  * 只做浅色（票 18 决定）；CSS 变量结构对齐 shadcn 惯例，
- * 将来加深色只需在 @media (prefers-color-scheme: dark) 里重定义这组变量。
+ * 将来加深色只需在 .dark 里重定义这组变量。
+ *
+ * 所有颜色/间距/字号/圆角/层级都从这里取，组件与页面不硬编码数值。
+ * 详见 docs/adr/0009 的 token 表。
+ *
+ * 注意：shadcn CLI 的 init/preset 会重写本文件的 :root 与 @theme inline。
+ * 每次 CLI 操作后需把「锌灰极简」色值与 --radius: 0.25rem 恢复回来。
  */
 :root {
+  /* 基础色（票 18 既有，勿改色值） */
   --background: #fafafa;
   --surface: #ffffff;
   --muted: #f4f4f5;
@@ -26,6 +36,47 @@
   --warning: #92700c;
   --ring: #a1a1aa;
   --radius: 0.25rem;
+
+  /* shadcn 标准别名（映射到既有色值，不引入新色） */
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--primary-foreground);
+  --input: var(--border-strong);
+  --secondary: var(--accent);
+  --secondary-foreground: var(--accent-foreground);
+
+  /* 排版：字体栈集中定义，body 与 font-sans 工具类共用 */
+  --font-sans: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  /* 间距：Tailwind v4 的 4px 基准；p-1/gap-2/h-8 等即 1/2/8 × 基准 */
+  --spacing: 0.25rem;
+
+  /* 圆角：--radius 4px；rounded-sm/rounded-base 4px、rounded-lg 8px、rounded-full 胶囊（Tailwind 默认） */
+
+  /* 阴影：shadow-sm / shadow-md / shadow-lg 沿用 Tailwind 语义层级 */
+
+  /* 层级：浮层统一 z-50，toast 最高 */
+  --z-overlay: 50;
+  --z-popover: 50;
+  --z-toast: 100;
+
+  /* 图表 / 侧栏（CLI 生成，锌灰中性；当前未使用，留作后续组件） */
+  --chart-1: #d4d4d8;
+  --chart-2: #a1a1aa;
+  --chart-3: #71717a;
+  --chart-4: #52525b;
+  --chart-5: #3f3f46;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #18181b;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #f0f0f2;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e4e4e7;
+  --sidebar-ring: #a1a1aa;
 }
 
 /* 把变量映射进 Tailwind v4 的工具色板 */
@@ -49,7 +100,35 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-ring: var(--ring);
+
+  /* shadcn 标准别名 */
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-input: var(--input);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --font-sans: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --radius-base: var(--radius);
+
+  /* 图表 / 侧栏映射 */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
@@ -59,12 +138,7 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font-family:
-      system-ui,
-      "Segoe UI",
-      "PingFang SC",
-      "Microsoft YaHei",
-      sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     font-size: 14px;
   }

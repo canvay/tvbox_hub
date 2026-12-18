@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { notify, StateEmpty, StateLoading } from "@/components/common";
 import {
   Activity,
   Braces,
@@ -207,7 +207,7 @@ function ImportView({
       if (body.parsesUpdated) parts.push(`更新解析器 ${body.parsesUpdated}`);
       if (body.spidersImported) parts.push(`Spider jar ${body.spidersImported}`);
       if (body.spidersUpdated) parts.push(`更新 Spider jar ${body.spidersUpdated}`);
-      toast.success(
+      notify.success(
         `已导入 ${parts.join("、") || "0 个条目"}` +
           (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : "") +
           "；已刷新解析结果，可继续勾选",
@@ -229,7 +229,7 @@ function ImportView({
   async function handleSaveSource(e: React.FormEvent) {
     e.preventDefault();
     if (!saveForm.name.trim() || !URL_PATTERN.test(saveForm.url.trim())) {
-      toast.error("名称不能为空，地址必须是 http(s):// 开头的 URL");
+      notify.error("名称不能为空，地址必须是 http(s):// 开头的 URL");
       return;
     }
     setSavingSource(true);
@@ -247,10 +247,10 @@ function ImportView({
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        toast.error(body.error ?? "保存失败");
+        notify.error(body.error ?? "保存失败");
         return;
       }
-      toast.success("已保存为外部数据源");
+      notify.success("已保存为外部数据源");
       setSourceName(saveForm.name.trim());
       setSaveOpen(false);
       setSaveForm(EMPTY_SOURCE_FORM);
@@ -478,7 +478,7 @@ export default function ExternalConfigs({
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name.trim() || !URL_PATTERN.test(form.url.trim())) {
-      toast.error("名称不能为空，地址必须是 http(s):// 开头的 URL");
+      notify.error("名称不能为空，地址必须是 http(s):// 开头的 URL");
       return;
     }
     setSaving(true);
@@ -497,12 +497,12 @@ export default function ExternalConfigs({
         hasConfigJson?: boolean;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "保存失败");
+        notify.error(body.error ?? "保存失败");
         return;
       }
-      toast.success(editing ? "外部数据源已更新" : "外部数据源已添加");
+      notify.success(editing ? "外部数据源已更新" : "外部数据源已添加");
       if (!editing && body.hasConfigJson === false) {
-        toast.warning("配置拉取失败，可稍后点「重新拉取」获取");
+        notify.warning("配置拉取失败，可稍后点「重新拉取」获取");
       }
       setFormOpen(false);
       setEditing(null);
@@ -515,10 +515,10 @@ export default function ExternalConfigs({
   async function handleDelete(rec: ExternalConfig) {
     const res = await fetch(`/api/external-configs/${rec.id}`, { method: "DELETE" });
     if (!res.ok) {
-      toast.error("删除失败");
+      notify.error("删除失败");
       return;
     }
-    toast.success("外部数据源已删除");
+    notify.success("外部数据源已删除");
     await load();
   }
 
@@ -534,13 +534,13 @@ export default function ExternalConfigs({
         error?: string;
       };
       if (!res.ok) {
-        toast.error(body.error ?? "检测失败");
+        notify.error(body.error ?? "检测失败");
         return;
       }
       if (body.ok) {
-        toast.success(`${rec.name}：可达，解析出 ${body.siteCount ?? 0} 个站点`);
+        notify.success(`${rec.name}：可达，解析出 ${body.siteCount ?? 0} 个站点`);
       } else {
-        toast.warning(`${rec.name}：失败（${body.reason ?? "未知原因"}）`);
+        notify.warning(`${rec.name}：失败（${body.reason ?? "未知原因"}）`);
       }
       await load();
     } finally {
@@ -610,11 +610,9 @@ export default function ExternalConfigs({
           外部数据源是保存起来的 TVBox 配置地址收藏夹：随时回来检测、解析、挑站点导入；不被配置方案引用。
         </p>
         {loading ? (
-          <Spinner />
+          <StateLoading />
         ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            还没有外部数据源——点右上角「新增外部数据源」，或直接「从地址解析」用完即走
-          </p>
+          <StateEmpty description="还没有外部数据源——点右上角「新增外部数据源」，或直接「从地址解析」用完即走" />
         ) : (
           <Table>
             <TableHeader>
