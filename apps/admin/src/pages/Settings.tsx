@@ -72,7 +72,7 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
-      <PageHeader title="账号设置" description="维护后台管理员账号密码" />
+      <PageHeader title="设置" description="维护后台管理员账号密码" />
       <Card className="max-w-xl">
         <CardContent className="flex flex-col gap-5">
         {account?.usingDefaultPassword && (

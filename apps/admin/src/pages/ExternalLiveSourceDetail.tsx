@@ -18,7 +18,6 @@ import {
   type LiveLineCheckResult,
   type ParsedLiveGroup,
 } from "@tvbox-hub/shared";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -335,6 +334,7 @@ function ExternalLiveSourceDetailPage({
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
         title={`外部直播源：${source?.name ?? "加载中"}`}
+        description="查看与解析只读最近快照；点「重新拉取」才会联网抓取订阅地址。"
         actions={
           <>
           <Button
@@ -390,12 +390,6 @@ function ExternalLiveSourceDetailPage({
               : `不通${checkResult.reason ? ` · ${checkResult.reason}` : ""}`}
           </div>
         )}
-        <Alert variant="info">
-          <AlertDescription>
-            查看与解析只读最近快照、不联网。只有点「重新拉取」才会抓取订阅地址。
-          </AlertDescription>
-        </Alert>
-
         <section className="rounded-base border border-border">
           <BlockHeader
             label="快照原文"

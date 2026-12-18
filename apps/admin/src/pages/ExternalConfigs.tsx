@@ -589,7 +589,8 @@ function ExternalConfigsPage({
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title="外部配置源"
+        title="外部数据源"
+        description="保存 TVBox 配置地址，可随时检测、解析、挑站点导入；不被接口方案引用。"
         actions={
           <>
           <Button variant="ghost" onClick={() => { window.location.hash = "#/parse"; }}>
@@ -605,9 +606,6 @@ function ExternalConfigsPage({
       />
       <Card>
         <CardContent>
-        <p className="mb-3 text-xs text-subtle">
-          外部数据源是保存起来的 TVBox 配置地址收藏夹：随时回来检测、解析、挑站点导入；不被配置方案引用。
-        </p>
         {loading ? (
           <StateLoading />
         ) : items.length === 0 ? (

@@ -144,6 +144,7 @@ function ChannelGroupsPage() {
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
         title="频道分组"
+        description="对应 TXT「组名,#genre#」行，可设密码；点「频道数」看组内频道，查看/编辑进详情页。"
         actions={
           <>
           <Button variant="ghost" onClick={() => void openImport()}><Upload />导入 TXT</Button>
@@ -154,12 +155,6 @@ function ChannelGroupsPage() {
       />
       <Card>
         <CardContent>
-        <Alert variant="info" className="mb-4">
-          <Info />
-          <AlertDescription>
-            频道分组对应 TXT 中的「组名,#genre#」行，可设访问密码；一个频道可归属多个组。点「频道数」查看组内频道，点操作列的查看/编辑进入详情页维护。
-          </AlertDescription>
-        </Alert>
         <div className="mb-4 flex flex-wrap gap-2">
           <Input
             placeholder="按分组名称搜索"

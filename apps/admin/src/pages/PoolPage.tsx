@@ -53,7 +53,7 @@ const POOL_META: Record<
   }
 > = {
   flags: {
-    title: "Flags 池",
+    title: "Flags",
     description: "方案可多选；值全局唯一，改名后引用方案自动跟随。",
     path: "flags",
     kindLabel: "flag",
@@ -61,7 +61,7 @@ const POOL_META: Record<
     deleteHint: "删除后，引用它的方案将不再包含该 flag。",
   },
   wallpapers: {
-    title: "壁纸池",
+    title: "壁纸",
     description: "每个方案最多选一张；删除被引用的壁纸会让方案回退为不设置。",
     path: "wallpapers",
     kindLabel: "壁纸",
@@ -71,7 +71,7 @@ const POOL_META: Record<
     deleteHint: "删除后，引用它的方案壁纸将回退为「不设置」。",
   },
   "spider-jars": {
-    title: "Spider jar 池",
+    title: "Spider Jar",
     description: "每个方案最多选一个；地址可带 md5 后缀约定。",
     path: "spider-jars",
     kindLabel: "Spider",
@@ -323,7 +323,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title={`${meta.title}（${items.length}）`}
+        title={meta.title}
         description={meta.description}
         actions={
           <Button onClick={() => setForm({ mode: "add", ...EMPTY_FIELDS })}>

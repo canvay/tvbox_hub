@@ -201,7 +201,7 @@ function LiveSubscriptionsPage() {
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title="直播订阅"
+        title="直播方案"
         actions={
           <Button onClick={() => { setCreateForm(EMPTY_FORM); setFormError(null); setCreateOpen(true); }}>
             <Plus />

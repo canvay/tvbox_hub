@@ -240,7 +240,7 @@ function ResourceSitesPage() {
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title="站点"
+        title="影视站点"
         actions={
           <>
           <Button variant="secondary" disabled={checkingAll} onClick={() => void handleCheckAll()}>

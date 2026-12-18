@@ -327,7 +327,7 @@ function SitesPage() {
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title="站点接口"
+        title="影视接口"
         actions={
           <>
           {batchMode ? (

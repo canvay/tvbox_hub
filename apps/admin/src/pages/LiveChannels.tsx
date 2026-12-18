@@ -1,9 +1,8 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
-import { Info, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -113,6 +112,7 @@ function LiveChannelsPage() {
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
         title="直播频道"
+        description="频道可归属多个组；归属在频道组详情页维护，订阅组输出到直播地址。"
         actions={
           <Button onClick={() => openChannelModal(null)}>
             <Plus />
@@ -122,12 +122,6 @@ function LiveChannelsPage() {
       />
       <Card>
         <CardContent>
-        <Alert variant="info" className="mb-4">
-          <Info />
-          <AlertDescription>
-            一个频道可归属多个频道组；分组归属请在频道组详情页维护。加入订阅的组会输出到直播地址。
-          </AlertDescription>
-        </Alert>
         {rows.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <Input

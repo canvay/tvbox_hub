@@ -1,8 +1,7 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { Info, History } from "lucide-react";
+import { History } from "lucide-react";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -130,7 +129,8 @@ function VersionsPage() {
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title="版本"
+        title="接口版本"
+        description="生成版本保存当前接口方案的站点快照（最多 10 个）；回滚前自动存档、可撤销。配置实时生效，版本仅用于存档恢复。"
         actions={
           <Button disabled={generating} onClick={() => void handleGenerate()}>
             <History />
@@ -140,12 +140,6 @@ function VersionsPage() {
       />
       <Card>
         <CardContent className="flex flex-col gap-4">
-          <Alert variant="info">
-          <Info />
-          <AlertDescription>
-            「生成版本」把当前默认方案的成员站点集合存为快照（只保留最近 10 个，最旧的自动删除）；「回滚」恢复到快照时刻的成员集合（回滚前会自动保存当前状态，可撤销回滚）。配置本身实时生效，版本仅作存档与恢复。
-          </AlertDescription>
-        </Alert>
         <DataTable
           columns={columns}
           rows={items}

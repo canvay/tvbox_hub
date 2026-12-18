@@ -259,6 +259,7 @@ function ExternalLiveSourcesPage() {
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
         title="外部直播源"
+        description="保存订阅地址，添加时自动抓取识别；查看只读最近快照，可重新拉取、勾选导入频道。"
         actions={
           <>
           {batchMode ? (
@@ -344,9 +345,6 @@ function ExternalLiveSourcesPage() {
               </SelectContent>
             </Select>
         </div>
-        <p className="mb-3 text-xs text-subtle">
-          外部直播源保存订阅地址：首次添加会自动抓取一次并识别格式；查看与解析只读最近快照，可随时重新拉取、勾选导入频道。
-        </p>
         {loading ? (
           <StateLoading />
         ) : items.length === 0 ? (
