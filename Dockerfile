@@ -6,7 +6,7 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /app
 
 # 与仓库 packageManager 保持一致的 pnpm 版本
-RUN npm install -g pnpm@12.18.0
+RUN npm install -g pnpm@12.30.1
 
 # better-sqlite3 在缺少预编译包时需要 node-gyp 工具链
 RUN apt-get update \
