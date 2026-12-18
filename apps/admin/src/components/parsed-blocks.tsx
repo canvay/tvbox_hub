@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { notify } from "@/components/common";
+import {
+  DataTable,
+  notify,
+  type DataTableColumn,
+} from "@/components/common";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
 import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
@@ -40,8 +44,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TablePagination, paginate } from "@/components/table-pagination";
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
 import { cn } from "@/lib/utils";
@@ -391,11 +393,6 @@ export function ParsedBlocks({
     setPageSpiders(1);
   }, [search, selectedSiteTypes, selectedSpiderTypes, parseTypeFilter]);
 
-  const pagedSites = paginate(visibleIndexes, pageSites, previewPageSize);
-  const pagedLives = paginate(visibleLiveIndexes, pageLives, previewPageSize);
-  const pagedParses = paginate(visibleParseIndexes, pageParses, previewPageSize);
-  const pagedSpiders = paginate(visibleSpiderIndexes, pageSpiders, previewPageSize);
-
   function changePreviewPageSize(size: number) {
     setPreviewPageSize(size);
     setPageSites(1);
@@ -403,6 +400,437 @@ export function ParsedBlocks({
     setPageParses(1);
     setPageSpiders(1);
   }
+
+  type IndexedRow<T> = { index: number; entry: T };
+
+  const siteColumns: DataTableColumn<IndexedRow<PreviewEntry>>[] = [
+    ...(selectMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            headClassName: "w-10",
+            cell: (row: IndexedRow<PreviewEntry>) => {
+              const entry = row.entry;
+              return (
+                <Checkbox
+                  checked={selected.has(row.index)}
+                  disabled={entry.spiderType === "java" && !entry.jarBinding}
+                  onCheckedChange={(checked) => toggleSiteWithJar(row.index, checked === true)}
+                  aria-label={`选择 ${entry.name}${
+                    entry.spiderType === "java" && !entry.jarBinding
+                      ? "（无效：缺少 Jar 包）"
+                      : ""
+                  }`}
+                />
+              );
+            },
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "名称",
+      cell: (row) => row.entry.name,
+      cellClassName: "max-w-44 truncate font-medium",
+    },
+    {
+      key: "type",
+      header: "类型",
+      cell: (row) => (
+        <Badge variant="outline">
+          {row.entry.type} · {SITE_TYPE_LABELS[row.entry.type]}
+          {row.entry.type === 3 &&
+            ` / ${row.entry.spiderType ? SPIDER_TYPE_SHORT_LABELS[row.entry.spiderType] : "未分类"}`}
+        </Badge>
+      ),
+    },
+    {
+      key: "api",
+      header: "接口地址",
+      cell: (row) => {
+        const entry = row.entry;
+        return (
+          <div className="flex items-center gap-2 truncate">
+            <span className="truncate">
+              {/^https?:\/\//i.test(entry.api) ? (
+                <ExternalLink href={entry.api} className="text-muted-foreground" />
+              ) : (
+                entry.api
+              )}
+            </span>
+            {entry.spiderType === "java" && (
+              <span className="flex shrink-0 items-center gap-1 text-subtle">
+                <span aria-hidden>{JAR_LINK_SYMBOL}</span>
+                {entry.jarBinding ? (
+                  <span title={entry.jarBinding.url}>
+                    JAR: {jarNameFromUrl(entry.jarBinding.url)}
+                  </span>
+                ) : (
+                  "JAR: 未绑定（无效接口）"
+                )}
+              </span>
+            )}
+          </div>
+        );
+      },
+      cellClassName: "max-w-80 font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "ext",
+      header: "扩展参数",
+      headClassName: "w-20",
+      cellClassName: "max-w-52",
+      cell: (row) =>
+        row.entry.ext ? (
+          <button
+            type="button"
+            className="block w-full truncate text-left font-mono text-xs hover:underline"
+            title={row.entry.ext}
+            aria-label={`查看 ${row.entry.name} 的扩展参数`}
+            onClick={() => setExtFor(row.index)}
+          >
+            {row.entry.ext}
+          </button>
+        ) : (
+          <span className="text-xs text-subtle">-</span>
+        ),
+    },
+    {
+      key: "host",
+      header: "资源站 Host",
+      cellClassName: "max-w-40 font-mono text-xs text-muted-foreground",
+      cell: (row) => {
+        const entry = row.entry;
+        const check = checks[row.index];
+        const targets = check?.targetHosts ?? [];
+        const current = hostOverrides[row.index] ?? entry.host ?? null;
+        const options = targets.map((t) => t.host);
+        const display =
+          current && options.includes(current)
+            ? current
+            : (targets.find((t) => t.ok)?.host ?? options[0] ?? current);
+        return (
+          <div className="flex items-center gap-1">
+            {display ? (
+              <ExternalLink href={`https://${display}`} className="truncate text-muted-foreground">
+                {display}
+              </ExternalLink>
+            ) : (
+              <span className="text-subtle">-</span>
+            )}
+            {targets.length > 1 && (
+              <Dialog
+                open={hostPickerFor === row.index}
+                onOpenChange={(open) => setHostPickerFor(open ? row.index : null)}
+              >
+                <DialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-6 shrink-0"
+                    aria-label={`查看 ${entry.name} 的全部目标资源站（${targets.length} 个）`}
+                    title={`查看全部 ${targets.length} 个目标资源站`}
+                  >
+                    <ChevronDown />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>目标资源站 · {entry.name}</DialogTitle>
+                  </DialogHeader>
+                  <div className="flex max-h-96 flex-col gap-1 overflow-y-auto">
+                    {targets.map((t) => (
+                      <button
+                        key={t.host}
+                        type="button"
+                        onClick={() => {
+                          setHostOverrides((prev) => ({ ...prev, [row.index]: t.host }));
+                          setHostPickerFor(null);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-base px-3 py-2 text-left text-sm hover:bg-muted",
+                          display === t.host && "bg-muted font-medium",
+                        )}
+                      >
+                        <span className="truncate font-mono">{t.host}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {t.ok ? `可用 ${t.latencyMs}ms` : "失效"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: "flags",
+      header: "标记",
+      cell: (row) => {
+        const entry = row.entry;
+        const check = checks[row.index];
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {entry.existing && <Badge variant="warning">已存在 · 将跳过</Badge>}
+            {entry.spiderType === "java" && !entry.jarBinding && (
+              <Badge variant="danger">无效：缺少 Jar 包</Badge>
+            )}
+            {check &&
+              (check.ok ? (
+                <Badge variant="ok">可用 {check.latencyMs}ms</Badge>
+              ) : (
+                <Badge variant="danger" title={check.reason ?? undefined}>
+                  失效：{check.reason}
+                </Badge>
+              ))}
+          </div>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: "操作",
+      headClassName: "w-24",
+      cell: (row) => (
+        <div className="flex gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            title="检测"
+            aria-label={`检测 ${row.entry.name}`}
+            disabled={checkingOne === row.index}
+            onClick={() => void runChecks([row.index], row.index)}
+          >
+            <Activity />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            title="原始 JSON"
+            aria-label={`查看 ${row.entry.name} 的原始 JSON`}
+            onClick={() => setRawJsonFor(row.index)}
+          >
+            <FileJson />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  const liveColumns: DataTableColumn<IndexedRow<PreviewLive>>[] = [
+    ...(selectMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            headClassName: "w-10",
+            cell: (row: IndexedRow<PreviewLive>) => (
+              <Checkbox
+                checked={selectedLives.has(row.index)}
+                onCheckedChange={(checked) => toggleIn(setSelectedLives, row.index, checked === true)}
+                aria-label={`选择直播 ${row.entry.name}`}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "名称",
+      cell: (row) => row.entry.name,
+      cellClassName: "max-w-44 truncate font-medium",
+    },
+    {
+      key: "url",
+      header: "订阅地址",
+      cell: (row) => <ExternalLink href={row.entry.url} className="text-muted-foreground" />,
+      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "flags",
+      header: "标记",
+      cell: (row) =>
+        row.entry.sourceExists && (
+          <Badge variant="warning">外部直播源已存在 · 导入将更新</Badge>
+        ),
+    },
+    {
+      key: "actions",
+      header: "操作",
+      headClassName: "w-20",
+      cell: (row) => (
+        <Button
+          variant="ghost"
+          size="icon"
+          title="原始配置"
+          aria-label={`查看 ${row.entry.name} 的原始配置`}
+          onClick={() => setRawLiveFor(row.index)}
+        >
+          <FileJson />
+        </Button>
+      ),
+    },
+  ];
+
+  const builtinColumns: DataTableColumn<IndexedRow<PreviewLiveGroup>>[] = [
+    ...(selectMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            headClassName: "w-10",
+            cell: (row: IndexedRow<PreviewLiveGroup>) => (
+              <Checkbox
+                checked={selectedBuiltin.has(row.index)}
+                onCheckedChange={(checked) => toggleIn(setSelectedBuiltin, row.index, checked === true)}
+                aria-label={`选择内置分组 ${row.entry.name}`}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "分组名",
+      cell: (row) => (
+        <>
+          {row.entry.name}
+          {row.entry.password && (
+            <span className="ml-2 text-xs text-muted-foreground">密码：{row.entry.password}</span>
+          )}
+        </>
+      ),
+      cellClassName: "font-medium",
+    },
+    {
+      key: "channels",
+      header: "频道",
+      cell: (row) => `${row.entry.channels.length} 个频道`,
+      cellClassName: "text-xs text-muted-foreground",
+    },
+    {
+      key: "flags",
+      header: "标记",
+      cell: (row) =>
+        row.entry.groupExists && <Badge variant="warning">同名分组已存在 · 将归并</Badge>,
+    },
+    {
+      key: "actions",
+      header: "操作",
+      headClassName: "w-20",
+      cell: (row) => (
+        <Button
+          variant="ghost"
+          size="icon"
+          title="原始配置"
+          aria-label={`查看内置分组 ${row.entry.name} 的原始配置`}
+          onClick={() => setRawBuiltinFor(row.index)}
+        >
+          <FileJson />
+        </Button>
+      ),
+    },
+  ];
+
+  const parseColumns: DataTableColumn<IndexedRow<PreviewParse>>[] = [
+    ...(selectMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            headClassName: "w-10",
+            cell: (row: IndexedRow<PreviewParse>) => (
+              <Checkbox
+                checked={selectedParses.has(row.index)}
+                onCheckedChange={(checked) => toggleIn(setSelectedParses, row.index, checked === true)}
+                aria-label={`选择解析器 ${row.entry.name}`}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "名称",
+      cell: (row) => row.entry.name,
+      cellClassName: "max-w-44 truncate font-medium",
+    },
+    {
+      key: "type",
+      header: "类型",
+      cell: (row) => (
+        <Badge variant="outline">
+          {row.entry.type} · {PARSE_TYPE_LABELS[row.entry.type]}
+        </Badge>
+      ),
+    },
+    {
+      key: "url",
+      header: "地址",
+      cell: (row) => <ExternalLink href={row.entry.url} className="text-muted-foreground" />,
+      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "flags",
+      header: "标记",
+      cell: (row) =>
+        row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
+    },
+  ];
+
+  const spiderColumns: DataTableColumn<IndexedRow<PreviewSpider>>[] = [
+    ...(selectMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            headClassName: "w-10",
+            cell: (row: IndexedRow<PreviewSpider>) => (
+              <Checkbox
+                checked={selectedSpiders.has(row.index)}
+                onCheckedChange={(checked) => toggleIn(setSelectedSpiders, row.index, checked === true)}
+                aria-label={`选择 spider ${row.entry.name}`}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "名称",
+      cell: (row) => row.entry.name,
+      cellClassName: "max-w-44 truncate font-medium",
+    },
+    {
+      key: "source",
+      header: "来源",
+      cell: (row) => (
+        <Badge variant="outline">
+          {row.entry.source === "site"
+            ? `站点${row.entry.detail ? ` · ${row.entry.detail}` : ""}`
+            : row.entry.source === "live"
+              ? `直播${row.entry.detail ? ` · ${row.entry.detail}` : ""}`
+              : "顶层 spider"}
+        </Badge>
+      ),
+    },
+    {
+      key: "url",
+      header: "地址",
+      cell: (row) => <ExternalLink href={row.entry.url} className="text-muted-foreground" />,
+      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "flags",
+      header: "标记",
+      cell: (row) =>
+        row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
+    },
+  ];
 
   const totalSelected =
     selected.size + selectedLives.size + selectedBuiltin.size + selectedParses.size + selectedSpiders.size;
@@ -570,206 +998,17 @@ export function ParsedBlocks({
                         站点检测
                       </Button>
                     </div>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {selectMode && <TableHead className="w-10">选择</TableHead>}
-                          <TableHead>名称</TableHead>
-                          <TableHead>类型</TableHead>
-                          <TableHead>接口地址</TableHead>
-                          <TableHead className="w-20">扩展参数</TableHead>
-                          <TableHead>资源站 Host</TableHead>
-                          <TableHead>标记</TableHead>
-                          <TableHead className="w-24">操作</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {pagedSites.items.map((index) => {
-                          const entry = sites[index]!;
-                          const check = checks[index];
-                          return (
-                            <TableRow key={index}>
-                              {selectMode && (
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selected.has(index)}
-                                    disabled={entry.spiderType === "java" && !entry.jarBinding}
-                                    onCheckedChange={(checked) =>
-                                      toggleSiteWithJar(index, checked === true)
-                                    }
-                                    aria-label={`选择 ${entry.name}${
-                                      entry.spiderType === "java" && !entry.jarBinding
-                                        ? "（无效：缺少 Jar 包）"
-                                        : ""
-                                    }`}
-                                  />
-                                </TableCell>
-                              )}
-                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
-                              <TableCell>
-                                <Badge variant="outline">
-                                  {entry.type} · {SITE_TYPE_LABELS[entry.type]}
-                                  {entry.type === 3 &&
-                                    ` / ${entry.spiderType ? SPIDER_TYPE_SHORT_LABELS[entry.spiderType] : "未分类"}`}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="max-w-80 font-mono text-xs text-muted-foreground">
-                                <div className="flex items-center gap-2 truncate">
-                                  <span className="truncate">
-                                    {/^https?:\/\//i.test(entry.api) ? (
-                                      <ExternalLink href={entry.api} className="text-muted-foreground" />
-                                    ) : (
-                                      entry.api
-                                    )}
-                                  </span>
-                                  {entry.spiderType === "java" && (
-                                    <span className="flex shrink-0 items-center gap-1 text-subtle">
-                                      <span aria-hidden>{JAR_LINK_SYMBOL}</span>
-                                      {entry.jarBinding ? (
-                                        <span title={entry.jarBinding.url}>
-                                          JAR: {jarNameFromUrl(entry.jarBinding.url)}
-                                        </span>
-                                      ) : (
-                                        "JAR: 未绑定（无效接口）"
-                                      )}
-                                    </span>
-                                  )}
-                                </div>
-                              </TableCell>
-                              <TableCell className="max-w-52">
-                                {entry.ext ? (
-                                  <button
-                                    type="button"
-                                    className="block w-full truncate text-left font-mono text-xs hover:underline"
-                                    title={entry.ext}
-                                    aria-label={`查看 ${entry.name} 的扩展参数`}
-                                    onClick={() => setExtFor(index)}
-                                  >
-                                    {entry.ext}
-                                  </button>
-                                ) : (
-                                  <span className="text-xs text-subtle">-</span>
-                                )}
-                              </TableCell>
-                              <TableCell className="max-w-40 font-mono text-xs text-muted-foreground">
-                                {(() => {
-                                  const targets = check?.targetHosts ?? [];
-                                  const current = hostOverrides[index] ?? entry.host ?? null;
-                                  const options = targets.map((t) => t.host);
-                                  const display =
-                                    current && options.includes(current)
-                                      ? current
-                                      : (targets.find((t) => t.ok)?.host ?? options[0] ?? current);
-                                  return (
-                                    <div className="flex items-center gap-1">
-                                      {display ? (
-                                        <ExternalLink href={`https://${display}`} className="truncate text-muted-foreground">
-                                          {display}
-                                        </ExternalLink>
-                                      ) : (
-                                        <span className="text-subtle">-</span>
-                                      )}
-                                      {targets.length > 1 && (
-                                        <Dialog
-                                          open={hostPickerFor === index}
-                                          onOpenChange={(open) => setHostPickerFor(open ? index : null)}
-                                        >
-                                          <DialogTrigger asChild>
-                                            <Button
-                                              variant="ghost"
-                                              size="icon"
-                                              className="size-6 shrink-0"
-                                              aria-label={`查看 ${entry.name} 的全部目标资源站（${targets.length} 个）`}
-                                              title={`查看全部 ${targets.length} 个目标资源站`}
-                                            >
-                                              <ChevronDown />
-                                            </Button>
-                                          </DialogTrigger>
-                                          <DialogContent>
-                                            <DialogHeader>
-                                              <DialogTitle>目标资源站 · {entry.name}</DialogTitle>
-                                            </DialogHeader>
-                                            <div className="flex max-h-96 flex-col gap-1 overflow-y-auto">
-                                              {targets.map((t) => (
-                                                <button
-                                                  key={t.host}
-                                                  type="button"
-                                                  onClick={() => {
-                                                    setHostOverrides((prev) => ({ ...prev, [index]: t.host }));
-                                                    setHostPickerFor(null);
-                                                  }}
-                                                  className={cn(
-                                                    "flex w-full items-center justify-between gap-2 rounded-base px-3 py-2 text-left text-sm hover:bg-muted",
-                                                    display === t.host && "bg-muted font-medium",
-                                                  )}
-                                                >
-                                                  <span className="truncate font-mono">{t.host}</span>
-                                                  <span className="shrink-0 text-xs text-muted-foreground">
-                                                    {t.ok ? `可用 ${t.latencyMs}ms` : "失效"}
-                                                  </span>
-                                                </button>
-                                              ))}
-                                            </div>
-                                          </DialogContent>
-                                        </Dialog>
-                                      )}
-                                    </div>
-                                  );
-                                })()}
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {entry.existing && (
-                                    <Badge variant="warning">已存在 · 将跳过</Badge>
-                                  )}
-                                  {entry.spiderType === "java" && !entry.jarBinding && (
-                                    <Badge variant="danger">无效：缺少 Jar 包</Badge>
-                                  )}
-                                  {check &&
-                                    (check.ok ? (
-                                      <Badge variant="ok">可用 {check.latencyMs}ms</Badge>
-                                    ) : (
-                                      <Badge variant="danger" title={check.reason ?? undefined}>
-                                        失效：{check.reason}
-                                      </Badge>
-                                    ))}
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex gap-0.5">
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    title="检测"
-                                    aria-label={`检测 ${entry.name}`}
-                                    disabled={checkingOne === index}
-                                    onClick={() => void runChecks([index], index)}
-                                  >
-                                    <Activity />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    title="原始 JSON"
-                                    aria-label={`查看 ${entry.name} 的原始 JSON`}
-                                    onClick={() => setRawJsonFor(index)}
-                                  >
-                                    <FileJson />
-                                  </Button>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                    <TablePagination
-                      className="border-t border-border px-3 py-2"
-                      total={visibleIndexes.length}
-                      page={pageSites}
-                      pageSize={previewPageSize}
-                      onPageChange={setPageSites}
-                      onPageSizeChange={changePreviewPageSize}
+                    <DataTable
+                      columns={siteColumns}
+                      rows={visibleIndexes.map((index) => ({ index, entry: sites[index]! }))}
+                      rowKey={(row) => row.index}
+                      paginationClassName="border-t border-border px-3 py-2"
+                      pagination={{
+                        page: pageSites,
+                        pageSize: previewPageSize,
+                        onPageChange: setPageSites,
+                        onPageSizeChange: changePreviewPageSize,
+                      }}
                     />
                     <Dialog
                       open={extFor !== null}
@@ -842,62 +1081,17 @@ export function ParsedBlocks({
                     <p className="px-3 pt-2 text-xs text-subtle">
                       外部订阅条目：每条落为一个外部直播源，可到「外部直播源」页抓取并解析导入频道
                     </p>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {selectMode && <TableHead className="w-10">选择</TableHead>}
-                          <TableHead>名称</TableHead>
-                          <TableHead>订阅地址</TableHead>
-                          <TableHead>标记</TableHead>
-                          <TableHead className="w-20">操作</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {pagedLives.items.map((index) => {
-                          const entry = lives[index]!;
-                          return (
-                            <TableRow key={index}>
-                              {selectMode && (
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selectedLives.has(index)}
-                                    onCheckedChange={(checked) => toggleIn(setSelectedLives, index, checked === true)}
-                                    aria-label={`选择直播 ${entry.name}`}
-                                  />
-                                </TableCell>
-                              )}
-                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
-                              <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
-                                <ExternalLink href={entry.url} className="text-muted-foreground" />
-                              </TableCell>
-                              <TableCell>
-                                {entry.sourceExists && (
-                                  <Badge variant="warning">外部直播源已存在 · 导入将更新</Badge>
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  title="原始配置"
-                                  aria-label={`查看 ${entry.name} 的原始配置`}
-                                  onClick={() => setRawLiveFor(index)}
-                                >
-                                  <FileJson />
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                    <TablePagination
-                      className="border-t border-border px-3 py-2"
-                      total={visibleLiveIndexes.length}
-                      page={pageLives}
-                      pageSize={previewPageSize}
-                      onPageChange={setPageLives}
-                      onPageSizeChange={changePreviewPageSize}
+                    <DataTable
+                      columns={liveColumns}
+                      rows={visibleLiveIndexes.map((index) => ({ index, entry: lives[index]! }))}
+                      rowKey={(row) => row.index}
+                      paginationClassName="border-t border-border px-3 py-2"
+                      pagination={{
+                        page: pageLives,
+                        pageSize: previewPageSize,
+                        onPageChange: setPageLives,
+                        onPageSizeChange: changePreviewPageSize,
+                      }}
                     />
                     <Dialog
                       open={rawLiveFor !== null}
@@ -955,59 +1149,11 @@ export function ParsedBlocks({
                         )}
                       </div>
                     )}
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {selectMode && <TableHead className="w-10">选择</TableHead>}
-                          <TableHead>分组名</TableHead>
-                          <TableHead>频道</TableHead>
-                          <TableHead>标记</TableHead>
-                          <TableHead className="w-20">操作</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {builtinLiveGroups.map((g, index) => (
-                          <TableRow key={index}>
-                            {selectMode && (
-                              <TableCell>
-                                <Checkbox
-                                  checked={selectedBuiltin.has(index)}
-                                  onCheckedChange={(checked) =>
-                                    toggleIn(setSelectedBuiltin, index, checked === true)
-                                  }
-                                  aria-label={`选择内置分组 ${g.name}`}
-                                />
-                              </TableCell>
-                            )}
-                            <TableCell className="font-medium">
-                              {g.name}
-                              {g.password && (
-                                <span className="ml-2 text-xs text-muted-foreground">
-                                  密码：{g.password}
-                                </span>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">
-                              {g.channels.length} 个频道
-                            </TableCell>
-                            <TableCell>
-                              {g.groupExists && <Badge variant="warning">同名分组已存在 · 将归并</Badge>}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="原始配置"
-                                aria-label={`查看内置分组 ${g.name} 的原始配置`}
-                                onClick={() => setRawBuiltinFor(index)}
-                              >
-                                <FileJson />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                    <DataTable
+                      columns={builtinColumns}
+                      rows={builtinLiveGroups.map((entry, index) => ({ index, entry }))}
+                      rowKey={(row) => row.index}
+                    />
                     <Dialog
                       open={rawBuiltinFor !== null}
                       onOpenChange={(open) => {
@@ -1074,56 +1220,17 @@ export function ParsedBlocks({
                       </Select>
                       {sectionSelectOps(visibleParseIndexes, setSelectedParses)}
                     </div>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {selectMode && <TableHead className="w-10">选择</TableHead>}
-                          <TableHead>名称</TableHead>
-                          <TableHead>类型</TableHead>
-                          <TableHead>地址</TableHead>
-                          <TableHead>标记</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {pagedParses.items.map((index) => {
-                          const entry = parses[index]!;
-                          return (
-                            <TableRow key={index}>
-                              {selectMode && (
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selectedParses.has(index)}
-                                    onCheckedChange={(checked) => toggleIn(setSelectedParses, index, checked === true)}
-                                    aria-label={`选择解析器 ${entry.name}`}
-                                  />
-                                </TableCell>
-                              )}
-                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
-                              <TableCell>
-                                <Badge variant="outline">
-                                  {entry.type} · {PARSE_TYPE_LABELS[entry.type]}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                                <ExternalLink href={entry.url} className="text-muted-foreground" />
-                              </TableCell>
-                              <TableCell>
-                                {entry.existing && (
-                                  <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                    <TablePagination
-                      className="border-t border-border px-3 py-2"
-                      total={visibleParseIndexes.length}
-                      page={pageParses}
-                      pageSize={previewPageSize}
-                      onPageChange={setPageParses}
-                      onPageSizeChange={changePreviewPageSize}
+                    <DataTable
+                      columns={parseColumns}
+                      rows={visibleParseIndexes.map((index) => ({ index, entry: parses[index]! }))}
+                      rowKey={(row) => row.index}
+                      paginationClassName="border-t border-border px-3 py-2"
+                      pagination={{
+                        page: pageParses,
+                        pageSize: previewPageSize,
+                        onPageChange: setPageParses,
+                        onPageSizeChange: changePreviewPageSize,
+                      }}
                     />
                   </div>
                 )}
@@ -1146,60 +1253,17 @@ export function ParsedBlocks({
                         {sectionSelectOps(visibleSpiderIndexes, setSelectedSpiders)}
                       </div>
                     )}
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {selectMode && <TableHead className="w-10">选择</TableHead>}
-                          <TableHead>名称</TableHead>
-                          <TableHead>来源</TableHead>
-                          <TableHead>地址</TableHead>
-                          <TableHead>标记</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {pagedSpiders.items.map((index) => {
-                          const entry = spiders[index]!;
-                          return (
-                            <TableRow key={index}>
-                              {selectMode && (
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selectedSpiders.has(index)}
-                                    onCheckedChange={(checked) => toggleIn(setSelectedSpiders, index, checked === true)}
-                                    aria-label={`选择 spider ${entry.name}`}
-                                  />
-                                </TableCell>
-                              )}
-                              <TableCell className="max-w-44 truncate font-medium">{entry.name}</TableCell>
-                              <TableCell>
-                                <Badge variant="outline">
-                                  {entry.source === "site"
-                                    ? `站点${entry.detail ? ` · ${entry.detail}` : ""}`
-                                    : entry.source === "live"
-                                      ? `直播${entry.detail ? ` · ${entry.detail}` : ""}`
-                                      : "顶层 spider"}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                                <ExternalLink href={entry.url} className="text-muted-foreground" />
-                              </TableCell>
-                              <TableCell>
-                                {entry.existing && (
-                                  <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                    <TablePagination
-                      className="border-t border-border px-3 py-2"
-                      total={visibleSpiderIndexes.length}
-                      page={pageSpiders}
-                      pageSize={previewPageSize}
-                      onPageChange={setPageSpiders}
-                      onPageSizeChange={changePreviewPageSize}
+                    <DataTable
+                      columns={spiderColumns}
+                      rows={visibleSpiderIndexes.map((index) => ({ index, entry: spiders[index]! }))}
+                      rowKey={(row) => row.index}
+                      paginationClassName="border-t border-border px-3 py-2"
+                      pagination={{
+                        page: pageSpiders,
+                        pageSize: previewPageSize,
+                        onPageChange: setPageSpiders,
+                        onPageSizeChange: changePreviewPageSize,
+                      }}
                     />
                   </div>
                 )}

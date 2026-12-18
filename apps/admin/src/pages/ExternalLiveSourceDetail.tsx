@@ -8,7 +8,13 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { notify, PageHeader, StateEmpty } from "@/components/common";
+import {
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  type DataTableColumn,
+} from "@/components/common";
 import { Activity, ArrowLeft, ChevronDown, RefreshCw } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
@@ -20,7 +26,6 @@ import {
 } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -30,7 +35,6 @@ import {
 } from "@/components/ui/dialog";
 import { ExternalLink } from "@/components/external-link";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -330,6 +334,128 @@ function ExternalLiveSourceDetailPage({
     }
   };
 
+  type ChannelCellRow = { ch: ParsedLiveGroup["channels"][number]; ci: number };
+  const channelColumns = (gi: number): DataTableColumn<ChannelCellRow>[] => [
+    ...(editMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            headClassName: "w-[6%]",
+            cell: (row: ChannelCellRow) => {
+              const key = keyOf(gi, row.ci);
+              return (
+                <Checkbox
+                  checked={selected.has(key)}
+                  onCheckedChange={(v) => toggle(key, v === true)}
+                  aria-label={`选择频道 ${row.ch.name}`}
+                />
+              );
+            },
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "频道名",
+      headClassName: "w-[24%]",
+      cell: (row) =>
+        editMode ? (
+          <input
+            className="w-full min-w-0 rounded-base border border-border bg-surface px-2 py-1 text-sm"
+            value={row.ch.name}
+            aria-label={`频道名 ${gi + 1}-${row.ci + 1}`}
+            onChange={(e) => renameChannel(gi, row.ci, e.target.value)}
+          />
+        ) : (
+          <span className="font-medium">{row.ch.name}</span>
+        ),
+    },
+    {
+      key: "urls",
+      header: "线路",
+      headClassName: "w-[38%]",
+      cell: (row) => {
+        const key = keyOf(gi, row.ci);
+        return (
+          <Button
+            variant="link"
+            size="sm"
+            className="max-w-full justify-start"
+            aria-label={`查看 ${row.ch.name} 的线路`}
+            onClick={() => setLinesFor({ key, name: row.ch.name, urls: row.ch.urls })}
+          >
+            <span className="truncate">
+              {row.ch.urls[0]
+                ? row.ch.urls[0].name
+                  ? `${row.ch.urls[0].url}$${row.ch.urls[0].name}`
+                  : row.ch.urls[0].url
+                : "无线路"}
+            </span>
+            {row.ch.urls.length > 1 && (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                +{row.ch.urls.length - 1}
+              </span>
+            )}
+          </Button>
+        );
+      },
+    },
+    {
+      key: "check",
+      header: "检测结果",
+      headClassName: "w-[19%]",
+      cell: (row) => {
+        const key = keyOf(gi, row.ci);
+        const results = checkResults[key];
+        if (checkingKey === key) {
+          return <span className="text-xs text-muted-foreground">检测中…</span>;
+        }
+        if (!results) {
+          return <span className="text-xs text-muted-foreground">未检测</span>;
+        }
+        const details = results
+          .map((r, i) => `${r.name ?? `线路${i + 1}`} ${r.ok ? "连通" : "不通"}`)
+          .join("、");
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <Badge
+              variant={results.every((r) => r.ok) ? "ok" : "danger"}
+              className="tabular-nums"
+            >
+              {results.filter((r) => r.ok).length}/{results.length} 通
+            </Badge>
+            <span
+              className="max-w-40 truncate text-xs text-muted-foreground"
+              title={details}
+            >
+              {details}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: "操作",
+      headClassName: "w-[13%]",
+      cell: (row) => {
+        const key = keyOf(gi, row.ci);
+        return (
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={checkingKey === key}
+            aria-label={`检测 ${row.ch.name} 线路`}
+            onClick={() => void doCheckLines(key, row.ch.urls)}
+          >
+            <Activity />
+          </Button>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -363,8 +489,7 @@ function ExternalLiveSourceDetailPage({
           </>
         }
       />
-      <Card>
-        <CardContent className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         {source && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span>
@@ -485,117 +610,13 @@ function ExternalLiveSourceDetailPage({
                       />
 
                       {groupExpanded && (
-                        <Table className="table-fixed">
-                          <TableHeader>
-                            <TableRow>
-                              {editMode && <TableHead className="w-[6%]">选择</TableHead>}
-                              <TableHead className="w-[24%]">频道名</TableHead>
-                              <TableHead className="w-[38%]">线路</TableHead>
-                              <TableHead className="w-[19%]">检测结果</TableHead>
-                              <TableHead className="w-[13%]">操作</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {g.channels.map((ch, ci) => {
-                              const key = keyOf(gi, ci);
-                              return (
-                                <TableRow key={ci}>
-                                  {editMode && (
-                                    <TableCell>
-                                      <Checkbox
-                                        checked={selected.has(key)}
-                                        onCheckedChange={(v) => toggle(key, v === true)}
-                                        aria-label={`选择频道 ${ch.name}`}
-                                      />
-                                    </TableCell>
-                                  )}
-                                  <TableCell>
-                                    {editMode ? (
-                                      <input
-                                        className="w-full min-w-0 rounded-base border border-border bg-surface px-2 py-1 text-sm"
-                                        value={ch.name}
-                                        aria-label={`频道名 ${gi + 1}-${ci + 1}`}
-                                        onChange={(e) => renameChannel(gi, ci, e.target.value)}
-                                      />
-                                    ) : (
-                                      <span className="font-medium">{ch.name}</span>
-                                    )}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Button
-                                      variant="link"
-                                      size="sm"
-                                      className="max-w-full justify-start"
-                                      aria-label={`查看 ${ch.name} 的线路`}
-                                      onClick={() =>
-                                        setLinesFor({ key, name: ch.name, urls: ch.urls })
-                                      }
-                                    >
-                                      <span className="truncate">
-                                        {ch.urls[0]
-                                          ? ch.urls[0].name
-                                            ? `${ch.urls[0].url}$${ch.urls[0].name}`
-                                            : ch.urls[0].url
-                                          : "无线路"}
-                                      </span>
-                                      {ch.urls.length > 1 && (
-                                        <span className="shrink-0 text-xs text-muted-foreground">
-                                          +{ch.urls.length - 1}
-                                        </span>
-                                      )}
-                                    </Button>
-                                  </TableCell>
-                                  <TableCell>
-                                    {(() => {
-                                      const results = checkResults[key];
-                                      if (checkingKey === key) {
-                                        return (
-                                          <span className="text-xs text-muted-foreground">检测中…</span>
-                                        );
-                                      }
-                                      if (!results) {
-                                        return <span className="text-xs text-muted-foreground">未检测</span>;
-                                      }
-                                      const details = results
-                                        .map(
-                                          (r, i) =>
-                                            `${r.name ?? `线路${i + 1}`} ${r.ok ? "连通" : "不通"}`,
-                                        )
-                                        .join("、");
-                                      return (
-                                        <div className="flex flex-col items-start gap-1">
-                                          <Badge
-                                            variant={results.every((r) => r.ok) ? "ok" : "danger"}
-                                            className="tabular-nums"
-                                          >
-                                            {results.filter((r) => r.ok).length}/{results.length} 通
-                                          </Badge>
-                                          <span
-                                            className="max-w-40 truncate text-xs text-muted-foreground"
-                                            title={details}
-                                          >
-                                            {details}
-                                          </span>
-                                        </div>
-                                      );
-                                    })()}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      disabled={checkingKey === key}
-                                      aria-label={`检测 ${ch.name} 线路`}
-                                      onClick={() => void doCheckLines(key, ch.urls)}
-                                    >
-                                      <Activity />
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </TableBody>
-                        </Table>
+                        <DataTable
+                          columns={channelColumns(gi)}
+                          rows={g.channels.map((ch, ci) => ({ ch, ci }))}
+                          rowKey={(row) => keyOf(gi, row.ci)}
+                          tableClassName="table-fixed"
+                          empty={<StateEmpty description="该分组暂无频道" />}
+                        />
                       )}
                     </section>
                   );
@@ -644,8 +665,7 @@ function ExternalLiveSourceDetailPage({
             </div>
           </DialogContent>
         </Dialog>
-      </CardContent>
-      </Card>
+      </div>
     </div>
   );
 }

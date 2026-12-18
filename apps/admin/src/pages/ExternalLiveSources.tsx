@@ -1,6 +1,14 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading, HealthBadge } from "@/components/common";
+import {
+  ConfirmDialog,
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  HealthBadge,
+  type DataTableColumn,
+} from "@/components/common";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORIES,
@@ -11,7 +19,6 @@ import {
 } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -30,7 +37,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface FormState {
   name: string;
@@ -255,6 +261,88 @@ function ExternalLiveSourcesPage() {
     );
   }
 
+  const columns: DataTableColumn<ExternalLiveSource>[] = [
+    ...(batchMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            cell: (item: ExternalLiveSource) => (
+              <Checkbox
+                checked={selectedIds.has(item.id)}
+                onCheckedChange={(checked) => toggleSelected(item.id, checked === true)}
+                aria-label={`选择 ${item.name}`}
+              />
+            ),
+            headClassName: "w-10",
+          },
+        ]
+      : []),
+    { key: "name", header: "名称", cell: (item) => <span className="font-medium">{item.name}</span> },
+    {
+      key: "category",
+      header: "类型",
+      cell: (item) =>
+        item.category ? (
+          <Badge variant="outline">{EXTERNAL_LIVE_CATEGORY_LABELS[item.category]}</Badge>
+        ) : (
+          <span className="text-xs text-subtle">未识别</span>
+        ),
+    },
+    {
+      key: "url",
+      header: "订阅地址",
+      cell: (item) => <ExternalLink href={item.url} className="text-muted-foreground" />,
+      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+    },
+    { key: "health", header: "状态（延迟）", cell: (item) => renderHealth(item) },
+    {
+      key: "actions",
+      header: "操作",
+      cell: (item) => (
+        <div className="flex items-center gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            title="查看详情"
+            aria-label={`查看详情 ${item.name}`}
+            onClick={() => { window.location.hash = `#/external-live/${item.id}`; }}
+          >
+            <Eye />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            title="检测"
+            aria-label={`检测 ${item.name}`}
+            disabled={checkingId === item.id}
+            onClick={() => void handleCheck(item)}
+          >
+            {checkingId === item.id ? <Loader2 className="animate-spin" /> : <Activity />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            title="编辑"
+            aria-label={`编辑 ${item.name}`}
+            onClick={() => openForm(item)}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            variant="link-danger"
+            size="icon"
+            title="删除"
+            aria-label={`删除 ${item.name}`}
+            onClick={() => setDeleteTarget(item)}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -305,8 +393,6 @@ function ExternalLiveSourcesPage() {
           </>
         }
       />
-      <Card>
-        <CardContent>
         <div className="mb-4 flex flex-wrap items-center gap-2">
             <Input
               placeholder="按名称搜索"
@@ -345,98 +431,20 @@ function ExternalLiveSourcesPage() {
               </SelectContent>
             </Select>
         </div>
-        {loading ? (
-          <StateLoading />
-        ) : items.length === 0 ? (
-          <StateEmpty description="还没有外部直播源" />
-        ) : visibleItems.length === 0 ? (
-          <StateEmpty description="当前筛选下没有外部直播源" />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {batchMode && <TableHead className="w-10">选择</TableHead>}
-                <TableHead>名称</TableHead>
-                <TableHead>类型</TableHead>
-                <TableHead>订阅地址</TableHead>
-                <TableHead>状态（延迟）</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibleItems.map((item) => (
-                <TableRow key={item.id}>
-                  {batchMode && (
-                    <TableCell>
-                      <Checkbox
-                        checked={selectedIds.has(item.id)}
-                        onCheckedChange={(checked) => toggleSelected(item.id, checked === true)}
-                        aria-label={`选择 ${item.name}`}
-                      />
-                    </TableCell>
-                  )}
-                  <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell>
-                    {item.category ? (
-                      <Badge variant="outline">{EXTERNAL_LIVE_CATEGORY_LABELS[item.category]}</Badge>
-                    ) : (
-                      <span className="text-xs text-subtle">未识别</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
-                    <ExternalLink href={item.url} className="text-muted-foreground" />
-                  </TableCell>
-                  <TableCell>{renderHealth(item)}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="查看详情"
-                        aria-label={`查看详情 ${item.name}`}
-                        onClick={() => {
-                          window.location.hash = `#/external-live/${item.id}`;
-                        }}
-                      >
-                        <Eye />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="检测"
-                        aria-label={`检测 ${item.name}`}
-                        disabled={checkingId === item.id}
-                        onClick={() => void handleCheck(item)}
-                      >
-                        {checkingId === item.id ? <Loader2 className="animate-spin" /> : <Activity />}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="编辑"
-                        aria-label={`编辑 ${item.name}`}
-                        onClick={() => openForm(item)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        variant="link-danger"
-                        size="icon"
-                        title="删除"
-                        aria-label={`删除 ${item.name}`}
-                        onClick={() => setDeleteTarget(item)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+      <DataTable
+        columns={columns}
+        rows={visibleItems}
+        rowKey={(item) => item.id}
+        loading={loading}
+        empty={
+          items.length === 0 ? (
+            <StateEmpty description="还没有外部直播源" />
+          ) : (
+            <StateEmpty description="当前筛选下没有外部直播源" />
+          )
+        }
+      />
         {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部直播源</p>}
-      </CardContent>
 
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent>
@@ -501,7 +509,6 @@ function ExternalLiveSourcesPage() {
         busy={batchBusy !== null}
         onConfirm={() => void handleBatchDelete()}
       />
-      </Card>
     </div>
   );
 }

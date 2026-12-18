@@ -1,7 +1,14 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading } from "@/components/common";
+import {
+  ConfirmDialog,
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  type DataTableColumn,
+} from "@/components/common";
 import {
   Activity,
   Braces,
@@ -39,7 +46,6 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -57,8 +63,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TablePagination, paginate } from "@/components/table-pagination";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { ExternalLink } from "@/components/external-link";
@@ -262,8 +266,7 @@ function ImportView({
           </Button>
         }
       />
-      <Card>
-        <CardContent className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <div className="flex gap-2">
           <Input
             placeholder="粘贴 TVBox 配置地址（https://…/config.json）"
@@ -352,7 +355,6 @@ function ImportView({
           importing={importing}
           rawText={configText}
         />
-      </CardContent>
 
       {/* 保存为外部数据源弹窗 */}
       <Dialog
@@ -407,7 +409,7 @@ function ImportView({
           </form>
         </DialogContent>
       </Dialog>
-      </Card>
+      </div>
     </div>
   );
 }
@@ -586,6 +588,73 @@ function ExternalConfigsPage({
     );
   }
 
+  const columns: DataTableColumn<ExternalConfig>[] = [
+    {
+      key: "name",
+      header: "名称",
+      cell: (rec) => rec.name,
+      cellClassName: "max-w-40 truncate font-medium",
+    },
+    {
+      key: "url",
+      header: "配置地址",
+      cell: (rec) => <ExternalLink href={rec.url} className="text-muted-foreground" />,
+      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+    },
+    { key: "health", header: "健康状况", cell: (rec) => renderLastCheck(rec) },
+    {
+      key: "remark",
+      header: "备注",
+      cell: (rec) => rec.remark ?? "-",
+      cellClassName: "max-w-32 truncate text-muted-foreground",
+    },
+    {
+      key: "actions",
+      header: "操作",
+      cell: (rec) => (
+        <div className="flex gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            title="查看详情"
+            aria-label={`查看详情 ${rec.name}`}
+            onClick={() => { window.location.hash = `#/external/${rec.id}`; }}
+          >
+            <Eye />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            title="检测"
+            aria-label={`检测 ${rec.name}`}
+            disabled={checkingId === rec.id}
+            onClick={() => void handleCheck(rec)}
+          >
+            <Activity />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            title="编辑"
+            aria-label={`编辑 ${rec.name}`}
+            onClick={() => openEdit(rec)}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            variant="link-danger"
+            size="icon"
+            title="删除"
+            aria-label={`删除 ${rec.name}`}
+            onClick={() => setDeleteTarget(rec)}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -604,84 +673,14 @@ function ExternalConfigsPage({
           </>
         }
       />
-      <Card>
-        <CardContent>
-        {loading ? (
-          <StateLoading />
-        ) : items.length === 0 ? (
-          <StateEmpty description="还没有外部数据源——点右上角「新增外部数据源」，或直接「从地址解析」用完即走" />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>配置地址</TableHead>
-                <TableHead>健康状况</TableHead>
-                <TableHead>备注</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((rec) => (
-                <TableRow key={rec.id}>
-                  <TableCell className="max-w-40 truncate font-medium">{rec.name}</TableCell>
-                  <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                    <ExternalLink href={rec.url} className="text-muted-foreground" />
-                  </TableCell>
-                  <TableCell>{renderLastCheck(rec)}</TableCell>
-                  <TableCell className="max-w-32 truncate text-muted-foreground">
-                    {rec.remark ?? "-"}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="查看详情"
-                        aria-label={`查看详情 ${rec.name}`}
-                        onClick={() => {
-                          window.location.hash = `#/external/${rec.id}`;
-                        }}
-                      >
-                        <Eye />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="检测"
-                        aria-label={`检测 ${rec.name}`}
-                        disabled={checkingId === rec.id}
-                        onClick={() => void handleCheck(rec)}
-                      >
-                        <Activity />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="编辑"
-                        aria-label={`编辑 ${rec.name}`}
-                        onClick={() => openEdit(rec)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        variant="link-danger"
-                        size="icon"
-                        title="删除"
-                        aria-label={`删除 ${rec.name}`}
-                        onClick={() => setDeleteTarget(rec)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部数据源</p>}
-      </CardContent>
+      <DataTable
+        columns={columns}
+        rows={items}
+        rowKey={(rec) => rec.id}
+        loading={loading}
+        empty={<StateEmpty description="还没有外部数据源——点右上角「新增外部数据源」，或直接「从地址解析」用完即走" />}
+      />
+      {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部数据源</p>}
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
@@ -739,7 +738,6 @@ function ExternalConfigsPage({
         description={<>删除后「{deleteTarget?.name}」不再出现在列表中；已导入的站点不受影响。</>}
         onConfirm={() => void handleDelete(deleteTarget!)}
       />
-      </Card>
     </div>
   );
 }

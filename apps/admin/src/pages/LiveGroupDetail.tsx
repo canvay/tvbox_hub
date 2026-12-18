@@ -7,7 +7,6 @@ import type { LiveChannel, LiveGroup } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -182,8 +181,7 @@ function LiveGroupDetailPage({
           </>
         }
       />
-      <Card>
-        <CardContent className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5">
         {loading ? (
           <StateLoading />
         ) : !group ? (
@@ -260,7 +258,6 @@ function LiveGroupDetailPage({
             </section>
           </>
         )}
-      </CardContent>
 
       {/* 移出本组确认 */}
       <ConfirmDialog
@@ -321,7 +318,7 @@ function LiveGroupDetailPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      </Card>
+      </div>
     </div>
   );
 }

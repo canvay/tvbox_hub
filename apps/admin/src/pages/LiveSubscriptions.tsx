@@ -6,7 +6,6 @@ import type { LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -211,11 +210,9 @@ function LiveSubscriptionsPage() {
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
       {/* 左：订阅列表 */}
-      <Card className="self-start">
-        <CardHeader>
-          <CardTitle>订阅列表</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <div className="self-start">
+        <div className="mb-2 text-sm font-semibold">订阅列表</div>
+        <div>
           {items.length === 0 ? (
             <StateEmpty description="还没有直播订阅" />
           ) : (
@@ -261,25 +258,25 @@ function LiveSubscriptionsPage() {
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* 右：详情 / 编辑 */}
       {current ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+        <div>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-base font-semibold">
               {editing ? "编辑订阅" : "订阅详情"}：{current.name}
               {isDefault(current) && <Badge variant="outline">默认方案 · 地址固定</Badge>}
-            </CardTitle>
+            </div>
             {!editing && (
               <Button size="sm" aria-label="编辑订阅" data-testid="edit-subscription" onClick={startEdit}>
                 <Pencil />
                 编辑
               </Button>
             )}
-          </CardHeader>
-          <CardContent className="flex flex-col gap-5">
+          </div>
+          <div className="flex flex-col gap-5">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="sub-name">订阅名称</Label>
@@ -413,10 +410,10 @@ function LiveSubscriptionsPage() {
               </div>
             )}
             {formError && <p className="text-xs text-danger">{formError}</p>}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">请选择一个订阅</CardContent></Card>
+        <div className="py-10 text-center text-sm text-muted-foreground">请选择一个订阅</div>
       )}
 
       {/* 新建订阅 */}

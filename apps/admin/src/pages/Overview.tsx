@@ -12,7 +12,6 @@ import type {
 } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ExternalLink } from "@/components/external-link";
 
 interface SiteHealth {
@@ -186,11 +185,9 @@ function OverviewPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* 服务端状态：文案与结构与旧版保持一致，E2E 依赖「服务端状态」「正常」 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>服务端状态</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm">
+        <div>
+          <div className="mb-2 text-sm font-semibold">服务端状态</div>
+          <div className="text-sm">
             {ping.loading && <StateLoading />}
             {!ping.loading && ping.data && (
               <div className="flex flex-col gap-2">
@@ -213,15 +210,13 @@ function OverviewPage() {
                 </p>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* 站点健康 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>站点健康</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
+        <div>
+          <div className="mb-2 text-sm font-semibold">站点健康</div>
+          <div className="flex flex-col gap-2 text-sm">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold tabular-nums">
                 {stats.sites ? stats.sites.total : "—"}
@@ -241,15 +236,13 @@ function OverviewPage() {
                 ? new Date(stats.sites.lastCheckedAt).toLocaleString("zh-CN")
                 : "从未测过"}
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* 内容规模 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>内容规模</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div>
+          <div className="mb-2 text-sm font-semibold">内容规模</div>
+          <div>
             {stats.content ? (
               <dl className="flex flex-col gap-1.5 text-sm">
                 <StatRow label="直播分组" value={stats.content.liveGroups} />
@@ -260,15 +253,13 @@ function OverviewPage() {
             ) : (
               <p className="text-sm text-muted-foreground">—</p>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* 方案 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>方案</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
+        <div>
+          <div className="mb-2 text-sm font-semibold">方案</div>
+          <div className="flex flex-col gap-2 text-sm">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold tabular-nums">
                 {stats.profiles ? stats.profiles.count : "—"}
@@ -294,15 +285,13 @@ function OverviewPage() {
                 </Button>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* 版本 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>版本</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
+        <div>
+          <div className="mb-2 text-sm font-semibold">版本</div>
+          <div className="flex flex-col gap-2 text-sm">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold tabular-nums">
                 {stats.versions ? stats.versions.count : "—"}
@@ -317,8 +306,8 @@ function OverviewPage() {
                   : "还没有快照"}
               </p>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
     </div>
   );

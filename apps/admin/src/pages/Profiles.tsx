@@ -25,7 +25,6 @@ import type {
 import { validateProfileSlug } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -1452,11 +1451,9 @@ function ProfilesPage() {
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
       {/* 左：方案列表 */}
-      <Card className="self-start">
-        <CardHeader>
-          <CardTitle>方案列表</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <div className="self-start">
+        <div className="mb-2 text-sm font-semibold">方案列表</div>
+        <div>
           {profiles.length === 0 ? (
             <StateEmpty description="还没有方案" />
           ) : (
@@ -1510,17 +1507,17 @@ function ProfilesPage() {
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* 右：方案详情 / 编辑器 */}
       {current ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+        <div>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-base font-semibold">
               {editing ? "编辑方案" : "方案详情"}：{name}
               {isDefault && <Badge variant="outline">默认方案 · 地址固定</Badge>}
-            </CardTitle>
+            </div>
             {!editing && (
               <Button
                 size="sm"
@@ -1532,8 +1529,8 @@ function ProfilesPage() {
                 编辑
               </Button>
             )}
-          </CardHeader>
-          <CardContent className="flex flex-col gap-5">
+          </div>
+          <div className="flex flex-col gap-5">
             {/* 基本信息 + 输出地址 */}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="flex flex-col gap-1.5">
@@ -1972,14 +1969,12 @@ function ProfilesPage() {
                 </div>
               </>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : (
-        <Card>
-          <CardContent className="py-16 text-center text-sm text-muted-foreground">
-            选择左侧方案，或新建一个方案开始组合
-          </CardContent>
-        </Card>
+        <div className="py-16 text-center text-sm text-muted-foreground">
+          选择左侧方案，或新建一个方案开始组合
+        </div>
       )}
 
       {/* 选项库搜索添加弹窗 */}

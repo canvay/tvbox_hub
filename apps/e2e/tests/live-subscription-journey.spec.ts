@@ -5,7 +5,7 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await page.goto("/");
 
   // 频道分组页建组，直播频道页建频道
-  await page.getByRole("link", { name: "直播分组" }).click();
+  await page.getByRole("link", { name: "频道分组" }).click();
   await page.getByRole("button", { name: "添加分组" }).click();
   await page.getByLabel("分组名称").fill("e2e订阅专属组");
   await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -20,7 +20,7 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await expect(page.getByRole("row", { name: /e2e订阅频道/ })).toBeVisible();
 
   // 频道组详情页：从频道库加入专属组（分组归属的唯一维护入口）
-  await page.getByRole("link", { name: "直播分组" }).click();
+  await page.getByRole("link", { name: "频道分组" }).click();
   await newGroupItem.getByRole("button", { name: /编\s*辑/ }).click();
   await page.getByRole("button", { name: /从频道库添加/ }).click();
   await page.getByLabel("搜索频道库").fill("e2e订阅频道");

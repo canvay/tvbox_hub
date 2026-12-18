@@ -4,7 +4,6 @@ import { History } from "lucide-react";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -138,8 +137,7 @@ function VersionsPage() {
           </Button>
         }
       />
-      <Card>
-        <CardContent className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <DataTable
           columns={columns}
           rows={items}
@@ -147,7 +145,6 @@ function VersionsPage() {
           loading={loading}
           empty={<StateEmpty title="还没有版本" description="点右上角「生成版本」保存当前配置" />}
         />
-      </CardContent>
 
       {/* 版本内容 */}
       <Dialog open={detail !== null} onOpenChange={(open) => !open && setDetail(null)}>
@@ -181,7 +178,7 @@ function VersionsPage() {
           if (rollbackTarget) void handleRollback(rollbackTarget.id);
         }}
       />
-      </Card>
+      </div>
     </div>
   );
 }

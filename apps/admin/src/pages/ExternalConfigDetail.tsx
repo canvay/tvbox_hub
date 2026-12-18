@@ -10,7 +10,6 @@ import { parseLooseJson } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ExternalLink } from "@/components/external-link";
 import {
   ParsedBlocks,
@@ -154,11 +153,9 @@ function ExternalConfigDetailPage({
 
   if (loading) {
     return (
-      <Card>
-        <CardContent className="py-16 text-center">
-          <StateLoading rows={6} />
-        </CardContent>
-      </Card>
+      <div className="py-16 text-center">
+        <StateLoading rows={6} />
+      </div>
     );
   }
 
@@ -173,11 +170,7 @@ function ExternalConfigDetailPage({
             </Button>
           }
         />
-        <Card>
-          <CardContent>
             <StateError message={error ?? "外部数据源不存在"} />
-          </CardContent>
-        </Card>
       </div>
     );
   }
@@ -198,8 +191,7 @@ function ExternalConfigDetailPage({
           </>
         }
       />
-      <Card>
-        <CardContent className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>配置地址：</span>
           <ExternalLink href={record.url} />
@@ -276,7 +268,6 @@ function ExternalConfigDetailPage({
             rawText={jsonText}
           />
         ) : null}
-      </CardContent>
 
       <ConfirmDialog
         open={refreshOpen}
@@ -287,7 +278,7 @@ function ExternalConfigDetailPage({
         destructive={false}
         onConfirm={() => void refresh()}
       />
-      </Card>
+      </div>
     </div>
   );
 }

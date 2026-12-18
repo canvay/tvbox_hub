@@ -1,16 +1,17 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading } from "@/components/common";
+import {
+  ConfirmDialog,
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  type DataTableColumn,
+} from "@/components/common";
 import { Plus, Zap } from "lucide-react";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { ExternalLink } from "@/components/external-link";
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
@@ -237,6 +237,119 @@ function ResourceSitesPage() {
     }
   }
 
+  const columns: DataTableColumn<ResourceSite>[] = [
+    {
+      key: "name",
+      header: "名称",
+      cell: (site) => (
+        <div className="flex items-center gap-1.5">
+          <SiteIcon url={site.iconUrl} name={site.name} host={site.host} />
+          {site.name}
+        </div>
+      ),
+      cellClassName: "font-medium",
+    },
+    {
+      key: "host",
+      header: "网址",
+      cell: (site) => (
+        <ExternalLink href={`https://${site.host}`} className="text-muted-foreground">
+          {`https://${site.host}`}
+        </ExternalLink>
+      ),
+      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "interfaces",
+      header: "接口",
+      cell: (site) => (
+        <button
+          type="button"
+          className="cursor-pointer tabular-nums underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          onClick={() => setDetailSiteId(site.id)}
+          title="查看接口详情"
+        >
+          {site.interfaceCount}
+        </button>
+      ),
+    },
+    {
+      key: "health",
+      header: "状态（延迟）",
+      cell: (site) => {
+        const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
+        return (
+          <button
+            type="button"
+            aria-label="查看检测记录"
+            className="flex cursor-pointer items-center gap-1.5 rounded-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            onClick={() => void openRecords(site)}
+            title="查看检测记录"
+          >
+            <Badge variant={health.variant}>{health.label}</Badge>
+            {site.lastCheck?.latencyMs != null && (
+              <span className="tabular-nums text-xs text-muted-foreground">
+                {site.lastCheck.latencyMs}ms
+              </span>
+            )}
+          </button>
+        );
+      },
+    },
+    {
+      key: "remark",
+      header: "备注",
+      cell: (site) => site.remark ?? "-",
+      cellClassName: "max-w-60 truncate text-muted-foreground",
+    },
+    {
+      key: "actions",
+      header: "操作",
+      cell: (site) => (
+        <div className="flex gap-0.5">
+          <Button variant="link" size="sm" disabled={checkingId === site.id} onClick={() => void handleCheck(site)}>
+            检测
+          </Button>
+          <Button variant="link" size="sm" onClick={() => setDetailSiteId(site.id)}>
+            查看
+          </Button>
+          <Button variant="link" size="sm" onClick={() => void openEdit(site)}>
+            编辑
+          </Button>
+          <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
+            删除
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  const recordColumns: DataTableColumn<HealthRecord>[] = [
+    {
+      key: "checkedAt",
+      header: "时间",
+      cell: (r) => new Date(r.checkedAt).toLocaleString("zh-CN"),
+      cellClassName: "text-xs text-muted-foreground",
+    },
+    {
+      key: "result",
+      header: "结果",
+      cell: (r) => <Badge variant={r.ok ? "ok" : "danger"}>{r.ok ? "可用" : "失效"}</Badge>,
+    },
+    {
+      key: "latency",
+      header: "延迟",
+      cell: (r) => (r.latencyMs === null ? "-" : `${r.latencyMs}ms`),
+      cellClassName: "tabular-nums",
+    },
+    {
+      key: "reason",
+      header: "原因",
+      cell: (r) => r.reason ?? "-",
+      cellClassName: "max-w-48 truncate text-muted-foreground",
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -254,8 +367,6 @@ function ResourceSitesPage() {
           </>
         }
       />
-      <Card>
-        <CardContent>
         <div className="mb-4 flex flex-wrap gap-2">
           <Input
             placeholder="按站点名称搜索"
@@ -277,90 +388,13 @@ function ResourceSitesPage() {
             </SelectContent>
           </Select>
         </div>
-        {loading ? (
-          <StateLoading />
-        ) : items.length === 0 ? (
-          <StateEmpty description="还没有站点——点右上角「新建站点」添加一个互联网影视资源站" />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>网址</TableHead>
-                <TableHead>接口</TableHead>
-                <TableHead>状态（延迟）</TableHead>
-                <TableHead>备注</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((site) => {
-                const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
-                return (
-                  <TableRow key={site.id}>
-                    <TableCell className="font-medium">
-                      <div className="flex items-center gap-1.5">
-                        <SiteIcon url={site.iconUrl} name={site.name} host={site.host} />
-                        {site.name}
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                      <ExternalLink href={`https://${site.host}`} className="text-muted-foreground">
-                        {`https://${site.host}`}
-                      </ExternalLink>
-                    </TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        className="cursor-pointer tabular-nums underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        onClick={() => setDetailSiteId(site.id)}
-                        title="查看接口详情"
-                      >
-                        {site.interfaceCount}
-                      </button>
-                    </TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        aria-label="查看检测记录"
-                        className="flex cursor-pointer items-center gap-1.5 rounded-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        onClick={() => void openRecords(site)}
-                        title="查看检测记录"
-                      >
-                        <Badge variant={health.variant}>{health.label}</Badge>
-                        {site.lastCheck?.latencyMs != null && (
-                          <span className="tabular-nums text-xs text-muted-foreground">
-                            {site.lastCheck.latencyMs}ms
-                          </span>
-                        )}
-                      </button>
-                    </TableCell>
-                    <TableCell className="max-w-60 truncate text-muted-foreground">
-                      {site.remark ?? "-"}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-0.5">
-                        <Button variant="link" size="sm" disabled={checkingId === site.id} onClick={() => void handleCheck(site)}>
-                          检测
-                        </Button>
-                        <Button variant="link" size="sm" onClick={() => setDetailSiteId(site.id)}>
-                          查看
-                        </Button>
-                        <Button variant="link" size="sm" onClick={() => void openEdit(site)}>
-                          编辑
-                        </Button>
-                        <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
-                          删除
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
+      <DataTable
+        columns={columns}
+        rows={items}
+        rowKey={(site) => site.id}
+        loading={loading}
+        empty={<StateEmpty description="还没有站点——点右上角「新建站点」添加一个互联网影视资源站" />}
+      />
 
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent>
@@ -448,47 +482,19 @@ function ResourceSitesPage() {
           <DialogHeader>
             <DialogTitle>{recordsFor ? `检测记录：${recordsFor.name}` : "检测记录"}</DialogTitle>
           </DialogHeader>
-          {recordsLoading ? (
-            <StateLoading />
-          ) : records.length === 0 ? (
-            <StateEmpty description="还没有检测记录" />
-          ) : (
-            <div className="max-h-96 overflow-y-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>时间</TableHead>
-                    <TableHead>结果</TableHead>
-                    <TableHead>延迟</TableHead>
-                    <TableHead>原因</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {records.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {new Date(r.checkedAt).toLocaleString("zh-CN")}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={r.ok ? "ok" : "danger"}>{r.ok ? "可用" : "失效"}</Badge>
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {r.latencyMs === null ? "-" : `${r.latencyMs}ms`}
-                      </TableCell>
-                      <TableCell className="max-w-48 truncate text-muted-foreground">
-                        {r.reason ?? "-"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+          <div className="max-h-96 overflow-y-auto">
+            <DataTable
+              columns={recordColumns}
+              rows={records}
+              rowKey={(r) => r.id}
+              loading={recordsLoading}
+              empty={<StateEmpty description="还没有检测记录" />}
+            />
+          </div>
         </DialogContent>
       </Dialog>
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
-      </Card>
     </div>
   );
 }

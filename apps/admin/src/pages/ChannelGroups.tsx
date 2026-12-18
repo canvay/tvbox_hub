@@ -1,12 +1,18 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
+import {
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  ConfirmDialog,
+  type DataTableColumn,
+} from "@/components/common";
 import { Copy, Download, Eye, Info, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import type { LiveGroup } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +22,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 
 /**
@@ -140,6 +145,70 @@ function ChannelGroupsPage() {
     }
   }
 
+  const columns: DataTableColumn<LiveGroup>[] = [
+    { key: "name", header: "名称", cell: (g) => <span className="font-medium">{g.name}</span> },
+    {
+      key: "password",
+      header: "密码",
+      cell: (g) =>
+        g.password ? (
+          <Badge variant="warning">有密码</Badge>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        ),
+    },
+    {
+      key: "channels",
+      header: "频道数",
+      cell: (g) => (
+        <Button
+          variant="link"
+          size="sm"
+          aria-label={`查看 ${g.name} 的频道`}
+          onClick={() => setChannelsGroupId(g.id)}
+        >
+          {g.channels.length}
+        </Button>
+      ),
+      cellClassName: "tabular-nums",
+    },
+    {
+      key: "actions",
+      header: "操作",
+      cell: (g) => (
+        <div className="flex items-center gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            title="查看详情"
+            aria-label={`查看详情 ${g.name}`}
+            onClick={() => { window.location.hash = `#/liveGroups/${g.id}`; }}
+          >
+            <Eye />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            title="编辑"
+            aria-label={`编辑 ${g.name}`}
+            onClick={() => { window.location.hash = `#/liveGroups/${g.id}/edit`; }}
+          >
+            <Pencil />
+          </Button>
+          <Button
+            variant="link-danger"
+            size="icon"
+            title="删除"
+            aria-label={`删除 ${g.name}`}
+            onClick={() => setDeleteGroup(g)}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -153,81 +222,27 @@ function ChannelGroupsPage() {
           </>
         }
       />
-      <Card>
-        <CardContent>
-        <div className="mb-4 flex flex-wrap gap-2">
-          <Input
-            placeholder="按分组名称搜索"
-            className="w-56"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        {loading ? (
-          <StateLoading />
-        ) : groups.length === 0 ? (
-          <StateEmpty description="还没有频道分组" />
-        ) : visibleGroups.length === 0 ? (
-          <StateEmpty description="未找到匹配的频道分组" />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>密码</TableHead>
-                <TableHead>频道数</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibleGroups.map((g) => (
-                <TableRow key={g.id}>
-                  <TableCell className="font-medium">{g.name}</TableCell>
-                  <TableCell>
-                    {g.password ? <Badge variant="warning">有密码</Badge> : <span className="text-muted-foreground">-</span>}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    <Button variant="link" size="sm" aria-label={`查看 ${g.name} 的频道`} onClick={() => setChannelsGroupId(g.id)}>
-                      {g.channels.length}
-                    </Button>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="查看详情"
-                        aria-label={`查看详情 ${g.name}`}
-                        onClick={() => { window.location.hash = `#/liveGroups/${g.id}`; }}
-                      >
-                        <Eye />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="编辑"
-                        aria-label={`编辑 ${g.name}`}
-                        onClick={() => { window.location.hash = `#/liveGroups/${g.id}/edit`; }}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        variant="link-danger"
-                        size="icon"
-                        title="删除"
-                        aria-label={`删除 ${g.name}`}
-                        onClick={() => setDeleteGroup(g)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Input
+          placeholder="按分组名称搜索"
+          className="w-56"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      <DataTable
+        columns={columns}
+        rows={visibleGroups}
+        rowKey={(g) => g.id}
+        loading={loading}
+        empty={
+          groups.length === 0 ? (
+            <StateEmpty description="还没有频道分组" />
+          ) : (
+            <StateEmpty description="未找到匹配的频道分组" />
+          )
+        }
+      />
 
       {/* 新建分组弹窗 */}
       <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
@@ -312,7 +327,6 @@ function ChannelGroupsPage() {
           if (deleteGroup) void handleDeleteGroup(deleteGroup);
         }}
       />
-      </Card>
     </div>
   );
 }

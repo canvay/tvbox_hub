@@ -1,12 +1,18 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
+import {
+  notify,
+  PageHeader,
+  StateEmpty,
+  ConfirmDialog,
+  DataTable,
+  type DataTableColumn,
+} from "@/components/common";
 import { Plus } from "lucide-react";
 import type { Parse, ParseType } from "@tvbox-hub/shared";
 import { PARSE_TYPES, PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -23,7 +29,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ExternalLink } from "@/components/external-link";
 
 const TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
@@ -118,6 +123,39 @@ function ParsesPage() {
     await load();
   }
 
+  const columns: DataTableColumn<Parse>[] = [
+    { key: "name", header: "名称", cell: (p) => <span className="font-medium">{p.name}</span> },
+    {
+      key: "type",
+      header: "类型",
+      cell: (p) => (
+        <Badge variant="outline">
+          {p.type} · {PARSE_TYPE_LABELS[p.type]}
+        </Badge>
+      ),
+    },
+    {
+      key: "url",
+      header: "解析地址",
+      cell: (p) => <ExternalLink href={p.url} className="text-muted-foreground" />,
+      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "actions",
+      header: "操作",
+      cell: (p) => (
+        <div className="flex gap-0.5">
+          <Button variant="link" size="sm" onClick={() => openEdit(p)}>
+            编辑
+          </Button>
+          <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(p)}>
+            删除
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -129,51 +167,14 @@ function ParsesPage() {
           </Button>
         }
       />
-      <Card>
-        <CardContent>
-        {loading ? (
-          <StateLoading />
-        ) : items.length === 0 ? (
-          <StateEmpty description="还没有解析器——点右上角「添加解析器」" />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>类型</TableHead>
-                <TableHead>解析地址</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((parse) => (
-                <TableRow key={parse.id}>
-                  <TableCell className="font-medium">{parse.name}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">
-                      {parse.type} · {PARSE_TYPE_LABELS[parse.type]}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
-                    <ExternalLink href={parse.url} className="text-muted-foreground" />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-0.5">
-                      <Button variant="link" size="sm" onClick={() => openEdit(parse)}>
-                        编辑
-                      </Button>
-                      <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(parse)}>
-                        删除
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个解析器</p>}
-      </CardContent>
+      <DataTable
+        columns={columns}
+        rows={items}
+        rowKey={(p) => p.id}
+        loading={loading}
+        empty={<StateEmpty description="还没有解析器——点右上角「添加解析器」" />}
+      />
+      {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个解析器</p>}
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
@@ -238,7 +239,6 @@ function ParsesPage() {
           if (deleteTarget) void handleDelete(deleteTarget);
         }}
       />
-      </Card>
     </div>
   );
 }

@@ -1,7 +1,14 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
+import {
+  ConfirmDialog,
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  type DataTableColumn,
+} from "@/components/common";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   FlagPoolItem,
@@ -12,7 +19,6 @@ import type {
   WallpaperPoolItem,
 } from "@tvbox-hub/shared";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -23,7 +29,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ExternalLink } from "@/components/external-link";
 
 /** 池类型：决定 API 路径与条目形态（flags 只有值，其余为名称 + 地址） */
@@ -135,44 +140,58 @@ function PoolRow({
   );
 }
 
-/** Jar 包表格行：标题 / 地址 / md5 / 接口（可点击查看列表）/ 操作 */
-function JarRow({
-  item,
+/** Jar 包表格列：标题 / 地址 / md5 / 接口（可点击查看列表）/ 操作 */
+function makeJarColumns({
   onViewInterfaces,
   onEdit,
   onDelete,
 }: {
-  item: SpiderJarPoolItem;
-  onViewInterfaces: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <TableRow>
-      <TableCell className="font-medium">{item.name}</TableCell>
-      <TableCell className="max-w-96 truncate font-mono text-xs text-muted-foreground">
-        <ExternalLink href={item.url} />
-      </TableCell>
-      <TableCell className="font-mono text-xs">{item.md5 || "—"}</TableCell>
-      <TableCell className="tabular-nums">
+  onViewInterfaces: (item: SpiderJarPoolItem) => void;
+  onEdit: (item: SpiderJarPoolItem) => void;
+  onDelete: (item: SpiderJarPoolItem) => void;
+}): DataTableColumn<SpiderJarPoolItem>[] {
+  return [
+    { key: "name", header: "标题", cell: (item) => item.name, cellClassName: "font-medium" },
+    {
+      key: "url",
+      header: "地址",
+      cell: (item) => <ExternalLink href={item.url} />,
+      cellClassName: "max-w-96 truncate font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "md5",
+      header: "md5",
+      cell: (item) => item.md5 || "—",
+      cellClassName: "font-mono text-xs",
+    },
+    {
+      key: "interfaces",
+      header: "接口",
+      cell: (item) => (
         <button
           type="button"
           className="cursor-pointer underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           aria-label={`查看 ${item.name} 包含的接口`}
           title="查看包含的接口"
-          onClick={onViewInterfaces}
+          onClick={() => onViewInterfaces(item)}
         >
           {item.interfaceCount}
         </button>
-      </TableCell>
-      <TableCell>
+      ),
+      cellClassName: "tabular-nums",
+    },
+    {
+      key: "actions",
+      header: "操作",
+      headClassName: "w-24",
+      cell: (item) => (
         <div className="flex gap-1">
           <Button
             variant="ghost"
             size="icon"
             aria-label={`编辑 Jar 包 ${item.name}`}
             title="编辑"
-            onClick={onEdit}
+            onClick={() => onEdit(item)}
           >
             <Pencil />
           </Button>
@@ -181,14 +200,14 @@ function JarRow({
             size="icon"
             aria-label={`删除 Jar 包 ${item.name}`}
             title="删除"
-            onClick={onDelete}
+            onClick={() => onDelete(item)}
           >
             <Trash2 />
           </Button>
         </div>
-      </TableCell>
-    </TableRow>
-  );
+      ),
+    },
+  ];
 }
 
 /** 新增 / 编辑弹窗状态：null 为关闭；两态共用同一组表单字段，编辑态额外带条目 id */
@@ -320,6 +339,21 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
 
   if (loading) return <Spinner text={`加载${meta.title}…`} />;
 
+  const jarColumns = makeJarColumns({
+    onViewInterfaces: (item) => void openInterfaces(item),
+    onEdit: (item) =>
+      setForm({
+        mode: "edit",
+        id: item.id,
+        value: "",
+        name: item.name,
+        url: item.url,
+        md5: item.md5 ?? "",
+      }),
+    onDelete: (item) =>
+      setDeleting({ id: item.id, label: item.name, profiles: item.profiles }),
+  });
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -332,48 +366,17 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
           </Button>
         }
       />
-      <Card className={kind === "spider-jars" ? undefined : "max-w-3xl"}>
-        <CardContent className="flex flex-col gap-3">
+      <div className={kind === "spider-jars" ? "flex flex-col gap-3" : "flex max-w-3xl flex-col gap-3"}>
           {items.length === 0 ? (
             <StateEmpty description={meta.emptyHint} />
           ) : kind === "spider-jars" ? (
             <div className="rounded-base border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>标题</TableHead>
-                    <TableHead>地址</TableHead>
-                    <TableHead>md5</TableHead>
-                    <TableHead>接口</TableHead>
-                    <TableHead className="w-24">操作</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((item) => {
-                    if (!("md5" in item)) return null;
-                    return (
-                      <JarRow
-                        key={item.id}
-                        item={item}
-                        onViewInterfaces={() => void openInterfaces(item)}
-                        onEdit={() =>
-                          setForm({
-                            mode: "edit",
-                            id: item.id,
-                            value: "",
-                            name: item.name,
-                            url: item.url,
-                            md5: item.md5 ?? "",
-                          })
-                        }
-                        onDelete={() =>
-                          setDeleting({ id: item.id, label: item.name, profiles: item.profiles })
-                        }
-                      />
-                    );
-                  })}
-                </TableBody>
-              </Table>
+              <DataTable
+                columns={jarColumns}
+                rows={items.filter((item): item is SpiderJarPoolItem => "md5" in item)}
+                rowKey={(item) => item.id}
+                empty={<StateEmpty description={meta.emptyHint} />}
+              />
             </div>
           ) : (
             <ul className="divide-y divide-border rounded-base border border-border">
@@ -409,8 +412,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+      </div>
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>

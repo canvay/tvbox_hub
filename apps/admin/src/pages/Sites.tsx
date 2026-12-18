@@ -1,6 +1,13 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading } from "@/components/common";
+import {
+  ConfirmDialog,
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  type DataTableColumn,
+} from "@/components/common";
 import { Plus } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
@@ -15,7 +22,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -32,10 +38,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
 import { SiteIcon } from "@/components/site-icon";
-import { TablePagination, paginate } from "@/components/table-pagination";
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
 import { Textarea } from "@/components/ui/textarea";
@@ -322,7 +326,107 @@ function SitesPage() {
     }
   }
 
-  const paged = paginate(items, page, pageSize);
+  const columns: DataTableColumn<Site>[] = [
+    ...(batchMode
+      ? [
+          {
+            key: "select",
+            header: "选择",
+            cell: (site: Site) => (
+              <Checkbox
+                checked={selectedIds.has(site.id)}
+                onCheckedChange={(checked) => toggleSelected(site.id, checked === true)}
+                aria-label={`选择 ${site.name}`}
+              />
+            ),
+            headClassName: "w-10",
+          },
+        ]
+      : []),
+    {
+      key: "name",
+      header: "名称",
+      cell: (site) => site.name,
+      cellClassName: "max-w-44 truncate font-medium",
+    },
+    {
+      key: "type",
+      header: "类型",
+      cell: (site) => (
+        <Badge variant="outline">
+          {site.type} · {SITE_TYPE_LABELS[site.type]}
+          {site.type === 3 &&
+            ` / ${site.spiderType ? SPIDER_TYPE_SHORT_LABELS[site.spiderType] : "未分类"}`}
+        </Badge>
+      ),
+    },
+    {
+      key: "url",
+      header: "接口地址",
+      cell: (site) => (
+        <div className="flex items-center gap-2 truncate">
+          <span className="truncate">
+            {/^https?:\/\//i.test(site.url) ? (
+              <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
+            ) : (
+              site.url
+            )}
+          </span>
+          {site.spiderType === "java" && (
+            <span className="shrink-0 text-subtle">
+              <span aria-hidden>{JAR_LINK_SYMBOL}</span> JAR:{" "}
+              {site.jarId ? (jarNameById.get(site.jarId) ?? "已失效") : "未绑定"}
+            </span>
+          )}
+        </div>
+      ),
+      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+    },
+    {
+      key: "site",
+      header: "所属站点",
+      cell: (site) =>
+        site.siteId ? (
+          <button
+            type="button"
+            className="cursor-pointer text-left font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            onClick={() => setDetailSiteId(site.siteId!)}
+            title="查看站点详情"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <SiteIcon
+                url={site.siteId ? (siteIconById.get(site.siteId) ?? null) : null}
+                name={site.siteName ?? `站点 #${site.siteId}`}
+              />
+              {site.siteName ?? `站点 #${site.siteId}`}
+            </span>
+          </button>
+        ) : (
+          <span className="text-subtle">未关联</span>
+        ),
+      cellClassName: "max-w-36 truncate text-sm",
+    },
+    {
+      key: "remark",
+      header: "备注",
+      cell: (site) => site.remark ?? "-",
+      cellClassName: "max-w-40 truncate text-muted-foreground",
+    },
+    {
+      key: "actions",
+      header: "操作",
+      cell: (site) => (
+        <div className="flex gap-0.5">
+          <Button variant="link" size="sm" onClick={() => openEdit(site)}>
+            编辑
+          </Button>
+          <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
+            删除
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -372,8 +476,6 @@ function SitesPage() {
           </>
         }
       />
-      <Card>
-        <CardContent>
         <div className="mb-4 flex flex-wrap gap-2">
           <Input
             placeholder="按名称搜索"
@@ -391,115 +493,23 @@ function SitesPage() {
           />
         </div>
 
-        {loading ? (
-          <StateLoading />
-        ) : items.length === 0 ? (
-          <StateEmpty description="还没有站点接口——点右上角「添加接口」" />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {batchMode && <TableHead className="w-10">选择</TableHead>}
-                <TableHead>名称</TableHead>
-                <TableHead>类型</TableHead>
-                <TableHead>接口地址</TableHead>
-                <TableHead>所属站点</TableHead>
-                <TableHead>备注</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {paged.items.map((site) => (
-                <TableRow key={site.id}>
-                  {batchMode && (
-                    <TableCell>
-                      <Checkbox
-                        checked={selectedIds.has(site.id)}
-                        onCheckedChange={(checked) => toggleSelected(site.id, checked === true)}
-                        aria-label={`选择 ${site.name}`}
-                      />
-                    </TableCell>
-                  )}
-                  <TableCell className="max-w-44 truncate font-medium">{site.name}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">
-                      {site.type} · {SITE_TYPE_LABELS[site.type]}
-                      {site.type === 3 &&
-                        ` / ${site.spiderType ? SPIDER_TYPE_SHORT_LABELS[site.spiderType] : "未分类"}`}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="max-w-72 truncate font-mono text-xs text-muted-foreground">
-                    <div className="flex items-center gap-2 truncate">
-                      <span className="truncate">
-                        {/^https?:\/\//i.test(site.url) ? (
-                          <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
-                        ) : (
-                          site.url
-                        )}
-                      </span>
-                      {site.spiderType === "java" && (
-                        <span className="shrink-0 text-subtle">
-                          <span aria-hidden>{JAR_LINK_SYMBOL}</span>{" "}
-                          JAR:{" "}
-                          {site.jarId ? (jarNameById.get(site.jarId) ?? "已失效") : "未绑定"}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="max-w-36 truncate text-sm">
-                    {site.siteId ? (
-                      <button
-                        type="button"
-                        className="cursor-pointer text-left font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        onClick={() => setDetailSiteId(site.siteId!)}
-                        title="查看站点详情"
-                      >
-                        <span className="inline-flex items-center gap-1.5">
-                          <SiteIcon
-                            url={site.siteId ? (siteIconById.get(site.siteId) ?? null) : null}
-                            name={site.siteName ?? `站点 #${site.siteId}`}
-                          />
-                          {site.siteName ?? `站点 #${site.siteId}`}
-                        </span>
-                      </button>
-                    ) : (
-                      <span className="text-subtle">未关联</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-40 truncate text-muted-foreground">
-                    {site.remark ?? "-"}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-0.5">
-                      <Button variant="link" size="sm" onClick={() => openEdit(site)}>
-                        编辑
-                      </Button>
-                      <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
-                        删除
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        {items.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-subtle">共 {items.length} 个站点接口</p>
-            <TablePagination
-              total={items.length}
-              page={page}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-            />
-          </div>
-        )}
-      </CardContent>
+      <DataTable
+        columns={columns}
+        rows={items}
+        rowKey={(site) => site.id}
+        loading={loading}
+        empty={<StateEmpty description="还没有站点接口——点右上角「添加接口」" />}
+        pagination={{
+          page,
+          pageSize,
+          onPageChange: setPage,
+          onPageSizeChange: (size) => {
+            setPageSize(size);
+            setPage(1);
+          },
+        }}
+      />
+      {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个站点接口</p>}
 
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
@@ -664,7 +674,6 @@ function SitesPage() {
       />
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
-      </Card>
     </div>
   );
 }

@@ -43,6 +43,7 @@ export function DataTable<T>({
   loading = false,
   empty,
   pagination,
+  paginationClassName,
   className,
   tableClassName,
 }: {
@@ -52,6 +53,8 @@ export function DataTable<T>({
   loading?: boolean;
   empty?: ReactNode;
   pagination?: DataTablePagination;
+  /** 分页条额外类名（解析预览等场景保留原边框样式） */
+  paginationClassName?: string;
   className?: string;
   tableClassName?: string;
 }) {
@@ -104,6 +107,7 @@ export function DataTable<T>({
           pageSize={pagination.pageSize}
           onPageChange={pagination.onPageChange}
           onPageSizeChange={pagination.onPageSizeChange}
+          className={paginationClassName}
         />
       )}
     </div>

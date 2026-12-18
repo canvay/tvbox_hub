@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { notify } from "@/components/common";
+import {
+  DataTable,
+  notify,
+  StateEmpty,
+  type DataTableColumn,
+} from "@/components/common";
 import type { ResourceSiteDetail } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import {
@@ -11,7 +16,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { SiteIcon } from "@/components/site-icon";
 import { ExternalLink } from "@/components/external-link";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 /**
  * 站点详情弹窗：展示站点属性与其下挂载的接口列表。
@@ -51,6 +55,22 @@ export function ResourceSiteDetailDialog({
     };
   }, [siteId]);
 
+  const columns: DataTableColumn<ResourceSiteDetail["interfaces"][number]>[] = [
+    { key: "name", header: "名称", cell: (entry) => <span className="font-medium">{entry.name}</span> },
+    {
+      key: "type",
+      header: "类型",
+      cell: (entry) => `${entry.type} · ${SITE_TYPE_LABELS[entry.type]}`,
+      cellClassName: "text-xs",
+    },
+    {
+      key: "url",
+      header: "接口地址",
+      cell: (entry) => entry.url,
+      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+    },
+  ];
+
   return (
     <Dialog open={siteId !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-3xl">
@@ -85,36 +105,12 @@ export function ResourceSiteDetailDialog({
               <dd>{detail.interfaces.length}</dd>
             </dl>
             <div className="rounded-base border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>名称</TableHead>
-                    <TableHead>类型</TableHead>
-                    <TableHead>接口地址</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {detail.interfaces.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={3} className="py-6 text-center text-sm text-muted-foreground">
-                        该站点暂无关联接口
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    detail.interfaces.map((entry) => (
-                      <TableRow key={entry.id}>
-                        <TableCell className="font-medium">{entry.name}</TableCell>
-                        <TableCell className="text-xs">
-                          {entry.type} · {SITE_TYPE_LABELS[entry.type]}
-                        </TableCell>
-                        <TableCell className="max-w-80 truncate font-mono text-xs text-muted-foreground">
-                          {entry.url}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+              <DataTable
+                columns={columns}
+                rows={detail.interfaces}
+                rowKey={(entry) => entry.id}
+                empty={<StateEmpty description="该站点暂无关联接口" />}
+              />
             </div>
           </div>
         )}

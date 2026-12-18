@@ -1,11 +1,17 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
+import {
+  DataTable,
+  notify,
+  PageHeader,
+  StateEmpty,
+  ConfirmDialog,
+  type DataTableColumn,
+} from "@/components/common";
 import { Plus } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LiveLineEditor, isLinesValid } from "@/components/live-line-editor";
 
 type ChannelRow = LiveChannel & { groupIds: number[] };
@@ -106,7 +111,58 @@ function LiveChannelsPage() {
     await load();
   }
 
-  if (loading) return <StateLoading />;
+  const columns = useMemo<DataTableColumn<ChannelRow>[]>(
+    () => [
+      { key: "name", header: "频道名称", cell: (ch) => <span className="font-medium">{ch.name}</span> },
+      {
+        key: "groups",
+        header: "所属频道分组",
+        cell: (ch) =>
+          ch.groupIds.length === 0 ? (
+            <span className="text-xs text-muted-foreground">未分组</span>
+          ) : (
+            <div className="flex flex-wrap gap-1">
+              {ch.groupIds.map((gid) => (
+                <button
+                  key={gid}
+                  type="button"
+                  aria-label={`查看频道组 ${groupNameById.get(gid) ?? gid}`}
+                  onClick={() => { window.location.hash = `#/liveGroups/${gid}`; }}
+                >
+                  <Badge className="cursor-pointer">{groupNameById.get(gid) ?? gid}</Badge>
+                </button>
+              ))}
+            </div>
+          ),
+      },
+      {
+        key: "lines",
+        header: "线路",
+        cell: (ch) => (
+          <Button
+            variant="link"
+            size="sm"
+            aria-label={`编辑 ${ch.name} 的线路`}
+            onClick={() => openChannelModal(ch)}
+          >
+            {ch.urls.length}
+          </Button>
+        ),
+        cellClassName: "tabular-nums",
+      },
+      {
+        key: "actions",
+        header: "操作",
+        cell: (ch) => (
+          <div className="flex gap-0.5">
+            <Button variant="link" size="sm" onClick={() => openChannelModal(ch)}>编辑</Button>
+            <Button variant="link-danger" size="sm" onClick={() => setDeleteChannel(ch)}>删除</Button>
+          </div>
+        ),
+      },
+    ],
+    [groupNameById, openChannelModal],
+  );
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -120,8 +176,6 @@ function LiveChannelsPage() {
           </Button>
         }
       />
-      <Card>
-        <CardContent>
         {rows.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <Input
@@ -133,59 +187,19 @@ function LiveChannelsPage() {
             <span className="text-xs text-muted-foreground">共 {visibleRows.length} 个频道</span>
           </div>
         )}
-        {rows.length === 0 ? (
-          <StateEmpty description="还没有频道，点击右上角「添加频道」创建。" />
-        ) : visibleRows.length === 0 ? (
-          <StateEmpty description="未找到匹配的频道" />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>频道名称</TableHead>
-                <TableHead>所属频道分组</TableHead>
-                <TableHead>线路</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibleRows.map((ch) => (
-                <TableRow key={ch.id}>
-                  <TableCell className="font-medium">{ch.name}</TableCell>
-                  <TableCell>
-                    {ch.groupIds.length === 0 ? (
-                      <span className="text-xs text-muted-foreground">未分组</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {ch.groupIds.map((gid) => (
-                          <button
-                            key={gid}
-                            type="button"
-                            aria-label={`查看频道组 ${groupNameById.get(gid) ?? gid}`}
-                            onClick={() => { window.location.hash = `#/liveGroups/${gid}`; }}
-                          >
-                            <Badge className="cursor-pointer">{groupNameById.get(gid) ?? gid}</Badge>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    <Button variant="link" size="sm" aria-label={`编辑 ${ch.name} 的线路`} onClick={() => openChannelModal(ch)}>
-                      {ch.urls.length}
-                    </Button>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex gap-0.5">
-                      <Button variant="link" size="sm" onClick={() => openChannelModal(ch)}>编辑</Button>
-                      <Button variant="link-danger" size="sm" onClick={() => setDeleteChannel(ch)}>删除</Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
+      <DataTable
+        columns={columns}
+        rows={visibleRows}
+        rowKey={(ch) => ch.id}
+        loading={loading}
+        empty={
+          rows.length === 0 ? (
+            <StateEmpty description="还没有频道，点击右上角「添加频道」创建。" />
+          ) : (
+            <StateEmpty description="未找到匹配的频道" />
+          )
+        }
+      />
 
       {/* 频道弹窗 */}
       <Dialog open={channelModalOpen} onOpenChange={(open) => { setChannelModalOpen(open); if (!open) setEditingChannel(null); }}>
@@ -227,7 +241,6 @@ function LiveChannelsPage() {
           if (deleteChannel) void handleDeleteChannel(deleteChannel);
         }}
       />
-      </Card>
     </div>
   );
 }
