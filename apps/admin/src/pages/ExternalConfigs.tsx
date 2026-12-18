@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import { notify, StateEmpty, StateLoading } from "@/components/common";
 import {
@@ -424,7 +426,7 @@ interface ImportViewState {
   sourceName?: string;
 }
 
-export default function ExternalConfigs({
+function ExternalConfigsPage({
   routeParam,
   onTitleChange,
 }: {
@@ -750,5 +752,14 @@ export default function ExternalConfigs({
         </AlertDialogContent>
       </AlertDialog>
     </Card>
+  );
+}
+
+
+export default function ExternalConfigs(props: ComponentProps<typeof ExternalConfigsPage>) {
+  return (
+    <PageShell>
+      <ExternalConfigsPage {...props} />
+    </PageShell>
   );
 }

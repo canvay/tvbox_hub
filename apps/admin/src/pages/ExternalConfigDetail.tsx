@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import { notify, StateLoading, StateError, ConfirmDialog } from "@/components/common";
 import { ChevronDown, CircleAlert, RefreshCw } from "lucide-react";
@@ -29,7 +31,7 @@ interface ParsedResponse extends ParsedSets {
 }
 
 /** 外部数据源详情页：只读已存快照 + 从快照解析出的配置块，显式「重新拉取」才联网 */
-export default function ExternalConfigDetail({
+function ExternalConfigDetailPage({
   id,
   onBack,
   onTitleChange,
@@ -277,5 +279,14 @@ export default function ExternalConfigDetail({
         onConfirm={() => void refresh()}
       />
     </Card>
+  );
+}
+
+
+export default function ExternalConfigDetail(props: ComponentProps<typeof ExternalConfigDetailPage>) {
+  return (
+    <PageShell>
+      <ExternalConfigDetailPage {...props} />
+    </PageShell>
   );
 }

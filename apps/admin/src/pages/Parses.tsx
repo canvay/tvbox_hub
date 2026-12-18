@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Plus } from "lucide-react";
@@ -39,7 +40,7 @@ interface ParseFormState {
 const EMPTY_FORM: ParseFormState = { name: "", type: "0", url: "" };
 
 /** 解析器管理：加入方案的解析器进入 repo.json 的 parses 输出 */
-export default function Parses() {
+function ParsesPage() {
   const [items, setItems] = useState<Parse[]>([]);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState<Parse | null>(null);
@@ -235,5 +236,14 @@ export default function Parses() {
         }}
       />
     </Card>
+  );
+}
+
+
+export default function Parses() {
+  return (
+    <PageShell>
+      <ParsesPage />
+    </PageShell>
   );
 }

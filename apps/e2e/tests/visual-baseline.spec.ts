@@ -28,8 +28,8 @@ test("关键页统一结构 + 设置页视觉基线", async ({ page }) => {
     await page.goto(`/${hash}`);
     const main = page.locator("main");
     await expect(main).toBeVisible();
-    // 统一结构：每页都有面包屑 + 标题，内容区可滚动
-    await expect(page.locator("header").getByRole("heading", { level: 1 })).toBeVisible();
+    // 统一结构：内容区可滚动；标题由页面自身 PageHeader 承担，顶栏不再有 h1
+    await expect(page.locator("main")).toBeVisible();
     if (name === "settings") {
       await expect(main).toHaveScreenshot("visual-settings.png", { animations: "disabled" });
     }

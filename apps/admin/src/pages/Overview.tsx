@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { StateLoading } from "@/components/common";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
@@ -57,7 +58,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 /** 概览：服务端状态 + 四组统计（票 22） */
-export default function Overview() {
+function OverviewPage() {
   const [ping, setPing] = useState<{ loading: boolean; data?: PingResponse; error?: string }>({
     loading: true,
   });
@@ -324,5 +325,14 @@ function StatRow({ label, value }: { label: string; value: number }) {
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-medium tabular-nums">{value}</dd>
     </div>
+  );
+}
+
+
+export default function Overview() {
+  return (
+    <PageShell>
+      <OverviewPage />
+    </PageShell>
   );
 }

@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { ArrowLeft, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
@@ -23,7 +25,7 @@ type ChannelLite = LiveChannel & { groupIds: number[] };
  * 频道组详情页：查看态只读展示组信息与组内频道；编辑态可改组名密码、
  * 从频道库搜索添加频道到本组、以及把频道移出本组（不删频道本身）。
  */
-export default function LiveGroupDetail({
+function LiveGroupDetailPage({
   id,
   mode,
   onTitleChange,
@@ -319,5 +321,14 @@ export default function LiveGroupDetail({
         </DialogContent>
       </Dialog>
     </Card>
+  );
+}
+
+
+export default function LiveGroupDetail(props: ComponentProps<typeof LiveGroupDetailPage>) {
+  return (
+    <PageShell>
+      <LiveGroupDetailPage {...props} />
+    </PageShell>
   );
 }

@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { PageShell } from "@/components/layout/page-shell";
 import {
   useCallback,
   useEffect,
@@ -94,7 +96,7 @@ function BlockHeader({
 }
 
 /** 外部直播源详情：进入即只读解析快照 + 编辑态改名并勾选导入 */
-export default function ExternalLiveSourceDetail({
+function ExternalLiveSourceDetailPage({
   id,
   onTitleChange,
 }: {
@@ -650,5 +652,14 @@ export default function ExternalLiveSourceDetail({
         </Dialog>
       </CardContent>
     </Card>
+  );
+}
+
+
+export default function ExternalLiveSourceDetail(props: ComponentProps<typeof ExternalLiveSourceDetailPage>) {
+  return (
+    <PageShell>
+      <ExternalLiveSourceDetailPage {...props} />
+    </PageShell>
   );
 }

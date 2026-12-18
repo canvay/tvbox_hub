@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Info, Plus } from "lucide-react";
@@ -24,7 +25,7 @@ type ChannelRow = LiveChannel & { groupIds: number[] };
  * 直播频道：全库频道平铺列表，按名称搜索；频道可归属多个频道组。
  * 频道与播放线路在此维护，新建默认未分组；分组归属在频道组详情页维护，TXT 导入导出在「直播分组」页。
  */
-export default function LiveChannels() {
+function LiveChannelsPage() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [rows, setRows] = useState<ChannelRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -232,5 +233,14 @@ export default function LiveChannels() {
         }}
       />
     </Card>
+  );
+}
+
+
+export default function LiveChannels() {
+  return (
+    <PageShell>
+      <LiveChannelsPage />
+    </PageShell>
   );
 }

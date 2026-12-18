@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { notify, StateEmpty, StateLoading } from "@/components/common";
 import { Plus, Zap } from "lucide-react";
@@ -66,7 +67,7 @@ interface FormState {
 const EMPTY_FORM: FormState = { host: "", name: "", remark: "", defaultInterfaceId: "" };
 const HOST_PATTERN = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
-export default function ResourceSites() {
+function ResourceSitesPage() {
   const [items, setItems] = useState<ResourceSite[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -502,5 +503,14 @@ export default function ResourceSites() {
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
     </Card>
+  );
+}
+
+
+export default function ResourceSites() {
+  return (
+    <PageShell>
+      <ResourceSitesPage />
+    </PageShell>
   );
 }

@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import {
   useCallback,
   useEffect,
@@ -507,7 +508,7 @@ function AddOptionsDialog({
 
 /* ---------------- 页面 ---------------- */
 
-export default function Profiles() {
+function ProfilesPage() {
   const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [sites, setSites] = useState<Site[]>([]);
@@ -2280,5 +2281,14 @@ export default function Profiles() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+
+export default function Profiles() {
+  return (
+    <PageShell>
+      <ProfilesPage />
+    </PageShell>
   );
 }

@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { notify, StateEmpty } from "@/components/common";
 import { Braces, Copy, Lock, Pencil, Plus, Trash2 } from "lucide-react";
@@ -41,7 +42,7 @@ const EMPTY_FORM: BasicForm = { name: "", slug: "", epg: "", playerType: "" };
 const isDefault = (sub: LiveSubscription) => sub.slug === "default";
 
 /** 直播方案页：直播订阅的主从两栏管理（左列表 + 右详情/编辑） */
-export default function LiveSubscriptions() {
+function LiveSubscriptionsPage() {
   const [items, setItems] = useState<LiveSubscription[]>([]);
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [loading, setLoading] = useState(false);
@@ -476,5 +477,14 @@ export default function LiveSubscriptions() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+
+export default function LiveSubscriptions() {
+  return (
+    <PageShell>
+      <LiveSubscriptionsPage />
+    </PageShell>
   );
 }

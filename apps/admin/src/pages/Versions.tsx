@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import { Info, History } from "lucide-react";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
@@ -31,7 +32,7 @@ interface VersionDetail extends VersionMeta {
 }
 
 /** 配置版本历史与回滚（动态服务模式：回滚恢复快照时刻的默认方案成员集合） */
-export default function Versions() {
+function VersionsPage() {
   const [items, setItems] = useState<VersionMeta[]>([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -186,5 +187,14 @@ export default function Versions() {
         }}
       />
     </Card>
+  );
+}
+
+
+export default function Versions() {
+  return (
+    <PageShell>
+      <VersionsPage />
+    </PageShell>
   );
 }

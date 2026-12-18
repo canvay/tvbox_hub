@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { PageShell } from "@/components/layout/page-shell";
 import { useEffect, useState, type FormEvent } from "react";
 import { notify } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -21,7 +23,7 @@ interface Account {
  * 设置页：维护后台管理员账号密码。
  * 保存成功后由外层登出并跳登录页（账密变更使既有会话失效）。
  */
-export default function Settings({ onSaved }: { onSaved: () => void }) {
+function SettingsPage({ onSaved }: { onSaved: () => void }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [username, setUsername] = useState("");
@@ -126,5 +128,14 @@ export default function Settings({ onSaved }: { onSaved: () => void }) {
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+
+export default function Settings(props: ComponentProps<typeof SettingsPage>) {
+  return (
+    <PageShell>
+      <SettingsPage {...props} />
+    </PageShell>
   );
 }

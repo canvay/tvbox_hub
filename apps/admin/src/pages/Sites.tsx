@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { notify, StateEmpty, StateLoading } from "@/components/common";
 import { Plus } from "lucide-react";
@@ -90,7 +91,7 @@ const EMPTY_FORM: SiteFormState = {
   siteId: "auto",
 };
 
-export default function Sites() {
+function SitesPage() {
   const [items, setItems] = useState<Site[]>([]);
   const [siteOptions, setSiteOptions] = useState<ResourceSite[]>([]);
   const [jarOptions, setJarOptions] = useState<JarOption[]>([]);
@@ -686,5 +687,14 @@ export default function Sites() {
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
     </Card>
+  );
+}
+
+
+export default function Sites() {
+  return (
+    <PageShell>
+      <SitesPage />
+    </PageShell>
   );
 }

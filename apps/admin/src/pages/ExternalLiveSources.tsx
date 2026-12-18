@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { notify, StateEmpty, StateLoading, HealthBadge } from "@/components/common";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -51,7 +52,7 @@ interface FormState {
 const EMPTY: FormState = { name: "", url: "", epg: "", playerType: "" };
 
 /** 外部直播源列表：外部订阅条目落成的一等实体，详情里显式抓取并解析导入 */
-export default function ExternalLiveSources() {
+function ExternalLiveSourcesPage() {
   const [items, setItems] = useState<ExternalLiveSource[]>([]);
   const [loading, setLoading] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -525,5 +526,14 @@ export default function ExternalLiveSources() {
         </AlertDialogContent>
       </AlertDialog>
     </Card>
+  );
+}
+
+
+export default function ExternalLiveSources() {
+  return (
+    <PageShell>
+      <ExternalLiveSourcesPage />
+    </PageShell>
   );
 }

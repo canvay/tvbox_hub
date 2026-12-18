@@ -63,10 +63,12 @@
 
 ## 视觉规范与组件治理
 
-- **锌灰极简**：管理端现行视觉语言——零彩度中性灰阶、近黑主色、仅浅色，由票 18（shadcn/ui 全量替换 AntD）确立。本轮规范保留其配色，只统一组件、布局与交互（见 ADR-0009）。
+- **锌灰极简**：管理端现行视觉语言——零彩度中性灰阶、近黑主色，由票 18（shadcn/ui 全量替换 AntD）确立；浅色为基准，深色由同一套灰阶反转派生（票 122）。布局壳迁移保留其配色，只换结构与交互（见 ADR-0009、ADR-0011）。
 - **设计 token（Design token）**：集中定义间距（4px 刻度）、字号/行高、圆角、阴影、层级与语义色的 CSS 变量；组件只引用 token，不硬编码色值或间距。调主题只改 token 定义处。
 - **UI 组件层（`components/ui/`）**：`apps/admin/src/components/ui/` 下的标准组件，由 shadcn CLI 独占管理（`components.json` + `add`），不手写；本地自定义变体通过 smart-merge 保留。story 文件集中在 `apps/admin/src/stories/`，不与组件实现同目录，CLI 无需例外规则。
   _Avoid_: 手写 shadcn 组件、手抄组件
 - **业务共享层（`components/common/`）**：跨页面复用的自建共享组件（PageHeader、FilterBar、DataTable 封装、DetailSection、StatusBadge、空态/加载/错误、ConfirmDialog 等），与 `components/ui/` 物理隔离，避免被 CLI `add` 覆盖。
 - **页面骨架模式**：跨页统一的结构约定——列表页为 PageHeader + FilterBar + DataTable，详情页为 DetailSection + 状态/反馈，反馈统一 `sonner`、危险操作统一 `alert-dialog`。
 - **组件目录（Storybook）**：`apps/admin` 内用 `@storybook/react-vite` 搭建的组件浏览器，story 集中在 `apps/admin/src/stories/`（镜像 `ui/` 与 `common/` 结构），覆盖对应组件，作为 ADR-0009 的可视化补充；仅本地脚本、不接 CI/部署，不替代 Playwright 视觉基线。
+- **布局壳（Layout shell）**：管理端的外层结构——侧栏、顶栏、命令面板与响应式抽屉，由 `components/layout/` 组合；以 `D:\Dev\Projects\shadcn-admin` 为蓝本，保留 hash 路由与「锌灰极简」token（见 ADR-0011）。_Avoid_: 页面骨架模式（那是页面内部的内容结构，不是外层壳）
+- **页面外壳（PageShell）**：`components/layout/` 内的组合组件，统一渲染顶栏（SidebarTrigger + 搜索 + 主题切换）与内容区，17 个页面各包一层；顶栏不含面包屑与页面标题，标题由页面自身的 PageHeader 承担。

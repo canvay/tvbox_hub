@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { notify, StateEmpty } from "@/components/common";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -215,7 +217,7 @@ interface DeleteTarget {
  * 设置项池独立页（票 24）：按 kind 渲染单一池的维护界面。
  * 原「配置设置」一页三池，现三页共用本组件；服务端 API 不变。
  */
-export default function PoolPage({ kind }: { kind: PoolKind }) {
+function PoolPagePage({ kind }: { kind: PoolKind }) {
   const meta = POOL_META[kind];
   const isFlags = kind === "flags";
   const [items, setItems] = useState<PoolItem[]>([]);
@@ -545,5 +547,14 @@ export default function PoolPage({ kind }: { kind: PoolKind }) {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+
+export default function PoolPage(props: ComponentProps<typeof PoolPagePage>) {
+  return (
+    <PageShell>
+      <PoolPagePage {...props} />
+    </PageShell>
   );
 }

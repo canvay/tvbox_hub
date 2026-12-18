@@ -15,7 +15,8 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
     window.location.hash = "#/lives";
   });
   await expect(page).toHaveURL(/#\/liveGroups$/);
-  await expect(page.locator("h1", { hasText: "直播分组" })).toBeVisible();
+  // 顶栏不再有页面标题；分组页标题由页面自身的 CardTitle 承担
+  await expect(page.getByText("频道分组", { exact: true })).toBeVisible();
 
   // 频道分组页：添加分组
   await page.getByRole("link", { name: "直播分组" }).click();

@@ -1,3 +1,4 @@
+import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Copy, Download, Eye, Info, Pencil, Plus, Trash2, Upload } from "lucide-react";
@@ -22,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
  * 频道分组页：维护频道组（名称/密码）、TXT 导入导出。点频道数只读查看组内频道；
  * 组内频道的增删与组的编辑在频道组详情页完成。
  */
-export default function ChannelGroups() {
+function ChannelGroupsPage() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -314,5 +315,14 @@ export default function ChannelGroups() {
         }}
       />
     </Card>
+  );
+}
+
+
+export default function ChannelGroups() {
+  return (
+    <PageShell>
+      <ChannelGroupsPage />
+    </PageShell>
   );
 }
