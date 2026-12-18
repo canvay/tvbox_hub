@@ -10,7 +10,7 @@ const apiTarget = process.env.VITE_API_TARGET ?? "http://localhost:3100";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { "@": path.resolve(__dirname, "./src") },
+    alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
   server: {
     proxy: {
