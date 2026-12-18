@@ -46,6 +46,9 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await page.getByRole("button", { name: "编辑订阅" }).click();
   await page.getByLabel("添加 e2e订阅专属组").click();
   await page.getByRole("button", { name: "保存" }).click();
+  // 保存是两次串行 PUT（基本信息 + 频道组），toast 在两次成功后才发出；
+  // 不等它就直接读 TXT 会抢在写库前，拿到空串（issue #109）
+  await expect(page.getByText("订阅已保存")).toBeVisible();
 
   // 订阅地址公开可读
   const subTxt = await page.request.get("/api/live/s/e2e-sub.txt");
