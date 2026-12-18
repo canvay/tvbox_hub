@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, StateEmpty, StateLoading } from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading } from "@/components/common";
 import { Plus } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
@@ -325,10 +325,11 @@ function SitesPage() {
   const paged = paginate(items, page, pageSize);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>站点接口</CardTitle>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="站点接口"
+        actions={
+          <>
           {batchMode ? (
             <>
               <Button
@@ -368,9 +369,11 @@ function SitesPage() {
             <Plus />
             添加接口
           </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
+          </>
+        }
+      />
+      <Card>
+        <CardContent>
         <div className="mb-4 flex flex-wrap gap-2">
           <Input
             placeholder="按名称搜索"
@@ -661,7 +664,8 @@ function SitesPage() {
       />
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

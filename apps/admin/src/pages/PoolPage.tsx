@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   FlagPoolItem,
@@ -321,20 +321,18 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   if (loading) return <Spinner text={`加载${meta.title}…`} />;
 
   return (
-    <>
-      <Card className={kind === "spider-jars" ? undefined : "max-w-3xl"}>
-        <CardHeader>
-          <div>
-            <CardTitle>
-              {meta.title}（{items.length}）
-            </CardTitle>
-            <CardDescription>{meta.description}</CardDescription>
-          </div>
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title={`${meta.title}（${items.length}）`}
+        description={meta.description}
+        actions={
           <Button onClick={() => setForm({ mode: "add", ...EMPTY_FIELDS })}>
             <Plus />
             添加
           </Button>
-        </CardHeader>
+        }
+      />
+      <Card className={kind === "spider-jars" ? undefined : "max-w-3xl"}>
         <CardContent className="flex flex-col gap-3">
           {items.length === 0 ? (
             <StateEmpty description={meta.emptyHint} />
@@ -532,7 +530,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         busy={busy}
         onConfirm={() => void confirmDelete()}
       />
-    </>
+    </div>
   );
 }
 

@@ -128,18 +128,19 @@ function VersionsPage() {
   ];
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4 pt-5">
-        <PageHeader
-          title="版本"
-          actions={
-            <Button disabled={generating} onClick={() => void handleGenerate()}>
-              <History />
-              生成版本
-            </Button>
-          }
-        />
-        <Alert variant="info">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="版本"
+        actions={
+          <Button disabled={generating} onClick={() => void handleGenerate()}>
+            <History />
+            生成版本
+          </Button>
+        }
+      />
+      <Card>
+        <CardContent className="flex flex-col gap-4">
+          <Alert variant="info">
           <Info />
           <AlertDescription>
             「生成版本」把当前默认方案的成员站点集合存为快照（只保留最近 10 个，最旧的自动删除）；「回滚」恢复到快照时刻的成员集合（回滚前会自动保存当前状态，可撤销回滚）。配置本身实时生效，版本仅作存档与恢复。
@@ -186,7 +187,8 @@ function VersionsPage() {
           if (rollbackTarget) void handleRollback(rollbackTarget.id);
         }}
       />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

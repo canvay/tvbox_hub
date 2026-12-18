@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { notify, StateEmpty } from "@/components/common";
+import { notify, PageHeader, StateEmpty } from "@/components/common";
 import { Activity, ArrowLeft, ChevronDown, RefreshCw } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
@@ -332,12 +332,13 @@ function ExternalLiveSourceDetailPage({
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-3">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title={`外部直播源：${source?.name ?? "加载中"}`}
+        actions={
+          <>
           <Button
             variant="ghost"
-            size="sm"
             onClick={() => {
               window.location.hash = "#/externalLiveSources";
             }}
@@ -345,9 +346,6 @@ function ExternalLiveSourceDetailPage({
             <ArrowLeft />
             返回
           </Button>
-          外部直播源：{source?.name ?? "加载中"}
-        </CardTitle>
-        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => void doRefresh()} disabled={busy}>
             <RefreshCw />
             重新拉取
@@ -362,9 +360,11 @@ function ExternalLiveSourceDetailPage({
           >
             {editMode ? "退出导入" : "开始导入"}
           </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+          </>
+        }
+      />
+      <Card>
+        <CardContent className="flex flex-col gap-4">
         {source && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span>
@@ -651,7 +651,8 @@ function ExternalLiveSourceDetailPage({
           </DialogContent>
         </Dialog>
       </CardContent>
-    </Card>
+      </Card>
+    </div>
   );
 }
 

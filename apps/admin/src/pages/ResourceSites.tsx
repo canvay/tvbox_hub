@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, StateEmpty, StateLoading } from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading } from "@/components/common";
 import { Plus, Zap } from "lucide-react";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
@@ -238,11 +238,12 @@ function ResourceSitesPage() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>站点</CardTitle>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={checkingAll} onClick={() => void handleCheckAll()}>
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="站点"
+        actions={
+          <>
+          <Button variant="secondary" disabled={checkingAll} onClick={() => void handleCheckAll()}>
             <Zap />
             检测全部
           </Button>
@@ -250,9 +251,11 @@ function ResourceSitesPage() {
             <Plus />
             新建站点
           </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
+          </>
+        }
+      />
+      <Card>
+        <CardContent>
         <div className="mb-4 flex flex-wrap gap-2">
           <Input
             placeholder="按站点名称搜索"
@@ -485,7 +488,8 @@ function ResourceSitesPage() {
       </Dialog>
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

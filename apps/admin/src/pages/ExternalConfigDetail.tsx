@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { notify, StateLoading, StateError, ConfirmDialog } from "@/components/common";
+import { notify, PageHeader, StateLoading, StateError, ConfirmDialog } from "@/components/common";
 import { ChevronDown, CircleAlert, RefreshCw } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
@@ -164,33 +164,42 @@ function ExternalConfigDetailPage({
 
   if (error || !record) {
     return (
-      <Card>
-        <CardHeader className="flex flex-row items-center gap-2">
-          <CardTitle>外部数据源详情</CardTitle>
-          <Button variant="secondary" className="ml-auto" onClick={onBack}>
-            返回列表
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <StateError message={error ?? "外部数据源不存在"} />
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-4 sm:gap-6">
+        <PageHeader
+          title="外部数据源详情"
+          actions={
+            <Button variant="secondary" onClick={onBack}>
+              返回列表
+            </Button>
+          }
+        />
+        <Card>
+          <CardContent>
+            <StateError message={error ?? "外部数据源不存在"} />
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center gap-2">
-        <CardTitle>外部数据源详情 · {record.name}</CardTitle>
-        <Button variant="secondary" className="ml-auto" onClick={onBack}>
-          返回列表
-        </Button>
-        <Button disabled={refreshing} onClick={() => setRefreshOpen(true)}>
-          <RefreshCw />
-          重新拉取
-        </Button>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title={`外部数据源详情 · ${record.name}`}
+        actions={
+          <>
+          <Button variant="secondary" onClick={onBack}>
+            返回列表
+          </Button>
+          <Button disabled={refreshing} onClick={() => setRefreshOpen(true)}>
+            <RefreshCw />
+            重新拉取
+          </Button>
+          </>
+        }
+      />
+      <Card>
+        <CardContent className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>配置地址：</span>
           <ExternalLink href={record.url} />
@@ -278,7 +287,8 @@ function ExternalConfigDetailPage({
         destructive={false}
         onConfirm={() => void refresh()}
       />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

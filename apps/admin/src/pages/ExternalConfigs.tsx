@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { ConfirmDialog, notify, StateEmpty, StateLoading } from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading } from "@/components/common";
 import {
   Activity,
   Braces,
@@ -253,14 +253,17 @@ function ImportView({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>从配置导入</CardTitle>
-        <Button variant="secondary" onClick={onBack}>
-          返回列表
-        </Button>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="从配置导入"
+        actions={
+          <Button variant="secondary" onClick={onBack}>
+            返回列表
+          </Button>
+        }
+      />
+      <Card>
+        <CardContent className="flex flex-col gap-4">
         <div className="flex gap-2">
           <Input
             placeholder="粘贴 TVBox 配置地址（https://…/config.json）"
@@ -404,7 +407,8 @@ function ImportView({
           </form>
         </DialogContent>
       </Dialog>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
@@ -583,10 +587,11 @@ function ExternalConfigsPage({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>外部配置源</CardTitle>
-        <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="外部配置源"
+        actions={
+          <>
           <Button variant="ghost" onClick={() => { window.location.hash = "#/parse"; }}>
             <Download />
             从地址解析
@@ -595,9 +600,11 @@ function ExternalConfigsPage({
             <Plus />
             新增外部数据源
           </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
+          </>
+        }
+      />
+      <Card>
+        <CardContent>
         <p className="mb-3 text-xs text-subtle">
           外部数据源是保存起来的 TVBox 配置地址收藏夹：随时回来检测、解析、挑站点导入；不被配置方案引用。
         </p>
@@ -734,7 +741,8 @@ function ExternalConfigsPage({
         description={<>删除后「{deleteTarget?.name}」不再出现在列表中；已导入的站点不受影响。</>}
         onConfirm={() => void handleDelete(deleteTarget!)}
       />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

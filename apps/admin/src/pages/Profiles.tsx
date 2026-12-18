@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
@@ -1440,15 +1440,21 @@ function ProfilesPage() {
   const editing = mode === "edit";
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="配置方案"
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus />
+            新建方案
+          </Button>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
       {/* 左：方案列表 */}
       <Card className="self-start">
         <CardHeader>
           <CardTitle>方案列表</CardTitle>
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus />
-            新建方案
-          </Button>
         </CardHeader>
         <CardContent>
           {profiles.length === 0 ? (
@@ -2263,6 +2269,7 @@ function ProfilesPage() {
         description={<>删除后「{deleteTarget?.name}」的成员关系一并清除，其配置地址立即失效。</>}
         onConfirm={() => void handleDelete(deleteTarget!)}
       />
+      </div>
     </div>
   );
 }

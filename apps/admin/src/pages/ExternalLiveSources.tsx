@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, StateEmpty, StateLoading, HealthBadge } from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty, StateLoading, HealthBadge } from "@/components/common";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORIES,
@@ -256,10 +256,11 @@ function ExternalLiveSourcesPage() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>外部直播源</CardTitle>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="外部直播源"
+        actions={
+          <>
           {batchMode ? (
             <>
               <Button variant="ghost" onClick={exitBatchMode}>
@@ -300,9 +301,11 @@ function ExternalLiveSourcesPage() {
             <Plus />
             添加外部直播源
           </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
+          </>
+        }
+      />
+      <Card>
+        <CardContent>
         <div className="mb-4 flex flex-wrap items-center gap-2">
             <Input
               placeholder="按名称搜索"
@@ -500,7 +503,8 @@ function ExternalLiveSourcesPage() {
         busy={batchBusy !== null}
         onConfirm={() => void handleBatchDelete()}
       />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

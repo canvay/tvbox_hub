@@ -1,5 +1,5 @@
 import { PageShell } from "@/components/layout/page-shell";
-import { StateLoading } from "@/components/common";
+import { PageHeader, StateLoading } from "@/components/common";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
 import { notify } from "@/components/common";
@@ -165,21 +165,26 @@ function OverviewPage() {
   }, [load]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="text-xs text-muted-foreground">
-          {refreshedAt ? `数据时间：${refreshedAt.toLocaleString("zh-CN")}` : "正在读取数据…"}
-        </p>
-        <Button variant="secondary" size="sm" disabled={loading} onClick={() => void load()}>
-          <RefreshCw />
-          刷新
-        </Button>
-        {errors.length > 0 && (
-          <p className="text-xs text-danger">部分数据读取失败：{errors.join("、")}</p>
-        )}
-      </div>
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="概览"
+        description={
+          refreshedAt
+            ? `数据时间：${refreshedAt.toLocaleString("zh-CN")}`
+            : "正在读取数据…"
+        }
+        actions={
+          <Button variant="secondary" disabled={loading} onClick={() => void load()}>
+            <RefreshCw />
+            刷新
+          </Button>
+        }
+      />
+      {errors.length > 0 && (
+        <p className="text-xs text-danger">部分数据读取失败：{errors.join("、")}</p>
+      )}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* 服务端状态：文案与结构与旧版保持一致，E2E 依赖「服务端状态」「正常」 */}
         <Card>
           <CardHeader>

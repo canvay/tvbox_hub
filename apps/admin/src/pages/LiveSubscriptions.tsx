@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import { Braces, Copy, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
@@ -199,15 +199,21 @@ function LiveSubscriptionsPage() {
   if (loading) return <Spinner text="加载直播方案…" />;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="直播订阅"
+        actions={
+          <Button onClick={() => { setCreateForm(EMPTY_FORM); setFormError(null); setCreateOpen(true); }}>
+            <Plus />
+            新建订阅
+          </Button>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
       {/* 左：订阅列表 */}
       <Card className="self-start">
         <CardHeader>
           <CardTitle>订阅列表</CardTitle>
-          <Button size="sm" onClick={() => { setCreateForm(EMPTY_FORM); setFormError(null); setCreateOpen(true); }}>
-            <Plus />
-            新建订阅
-          </Button>
         </CardHeader>
         <CardContent>
           {items.length === 0 ? (
@@ -462,6 +468,7 @@ function LiveSubscriptionsPage() {
         confirmLabel="确定删除"
         onConfirm={() => void handleDelete()}
       />
+      </div>
     </div>
   );
 }

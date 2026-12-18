@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
+import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Plus } from "lucide-react";
 import type { Parse, ParseType } from "@tvbox-hub/shared";
 import { PARSE_TYPES, PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
@@ -119,15 +119,18 @@ function ParsesPage() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>解析</CardTitle>
-        <Button onClick={openCreate}>
-          <Plus />
-          添加解析器
-        </Button>
-      </CardHeader>
-      <CardContent>
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="解析"
+        actions={
+          <Button onClick={openCreate}>
+            <Plus />
+            添加解析器
+          </Button>
+        }
+      />
+      <Card>
+        <CardContent>
         {loading ? (
           <StateLoading />
         ) : items.length === 0 ? (
@@ -235,7 +238,8 @@ function ParsesPage() {
           if (deleteTarget) void handleDelete(deleteTarget);
         }}
       />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
+import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Info, Plus } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -110,17 +110,18 @@ function LiveChannelsPage() {
   if (loading) return <StateLoading />;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>直播频道</CardTitle>
-        <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="直播频道"
+        actions={
           <Button onClick={() => openChannelModal(null)}>
             <Plus />
             添加频道
           </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
+        }
+      />
+      <Card>
+        <CardContent>
         <Alert variant="info" className="mb-4">
           <Info />
           <AlertDescription>
@@ -232,7 +233,8 @@ function LiveChannelsPage() {
           if (deleteChannel) void handleDeleteChannel(deleteChannel);
         }}
       />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

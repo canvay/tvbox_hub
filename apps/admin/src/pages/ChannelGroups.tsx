@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
+import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { Copy, Download, Eye, Info, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import type { LiveGroup } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -141,16 +141,19 @@ function ChannelGroupsPage() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>频道分组</CardTitle>
-        <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title="频道分组"
+        actions={
+          <>
           <Button variant="ghost" onClick={() => void openImport()}><Upload />导入 TXT</Button>
           <Button variant="ghost" onClick={() => void openExport()}><Download />导出 TXT</Button>
           <Button onClick={() => openGroupModal()}><Plus />添加分组</Button>
-        </div>
-      </CardHeader>
-      <CardContent>
+          </>
+        }
+      />
+      <Card>
+        <CardContent>
         <Alert variant="info" className="mb-4">
           <Info />
           <AlertDescription>
@@ -314,7 +317,8 @@ function ChannelGroupsPage() {
           if (deleteGroup) void handleDeleteGroup(deleteGroup);
         }}
       />
-    </Card>
+      </Card>
+    </div>
   );
 }
 

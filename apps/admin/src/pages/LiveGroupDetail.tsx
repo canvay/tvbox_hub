@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
+import { notify, PageHeader, StateEmpty, StateLoading, ConfirmDialog } from "@/components/common";
 import { ArrowLeft, Pencil, Plus, Search, Trash2, UserPlus } from "lucide-react";
 import type { LiveChannel, LiveGroup } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -159,17 +159,16 @@ function LiveGroupDetailPage({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => { window.location.hash = "#/liveGroups"; }}>
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader
+        title={`频道组：${group?.name ?? "加载中"}`}
+        actions={
+          <>
+          <Button variant="ghost" onClick={() => { window.location.hash = "#/liveGroups"; }}>
             <ArrowLeft />
             返回
           </Button>
-          <span>频道组：{group?.name ?? "加载中"}</span>
           <Badge variant={isEdit ? "warning" : "outline"}>{isEdit ? "编辑态" : "查看态"}</Badge>
-        </CardTitle>
-        <div className="flex flex-wrap gap-2">
           {isEdit ? (
             <Button variant="secondary" onClick={() => { window.location.hash = detailHash; }}>
               完成查看
@@ -180,9 +179,11 @@ function LiveGroupDetailPage({
               编辑
             </Button>
           )}
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
+          </>
+        }
+      />
+      <Card>
+        <CardContent className="flex flex-col gap-5">
         {loading ? (
           <StateLoading />
         ) : !group ? (
@@ -320,7 +321,8 @@ function LiveGroupDetailPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+      </Card>
+    </div>
   );
 }
 

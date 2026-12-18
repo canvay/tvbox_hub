@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useEffect, useState, type FormEvent } from "react";
-import { notify } from "@/components/common";
+import { notify, PageHeader } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -71,11 +71,10 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
   }
 
   return (
-    <Card className="max-w-xl">
-      <CardHeader>
-        <CardTitle>账号设置</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      <PageHeader title="账号设置" description="维护后台管理员账号密码" />
+      <Card className="max-w-xl">
+        <CardContent className="flex flex-col gap-5">
         {account?.usingDefaultPassword && (
           <p className="rounded-base border border-warning bg-warning-soft px-3 py-2 text-xs text-warning">
             当前仍是默认密码，建议尽快修改。
@@ -127,7 +126,8 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
           </FieldGroup>
         </form>
       </CardContent>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
