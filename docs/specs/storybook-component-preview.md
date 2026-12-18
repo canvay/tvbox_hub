@@ -50,3 +50,4 @@
 ## 进一步说明
 
 - 规格确认后已出子票；收到明确的「开工」指令才开始实现。
+- **当前 story 规模**：共 35 个（`ui/` 24 + `common/` 7 + `layout/` 3 + 根目录 token 1）。本规格与 `storybook-stories-separate-dir.md` 中的「33」是初始范围（ui 25 + common 7 + token 1）；之后 `91af21f` 增补 3 个 layout story，Toaster 两个 story 收敛为 1 个，故 ui 现为 24。

@@ -1,19 +1,9 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
 import { Braces, Copy, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -464,18 +454,14 @@ function LiveSubscriptionsPage() {
       </Dialog>
 
       {/* 删除 */}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除该直播订阅？</AlertDialogTitle>
-            <AlertDialogDescription>订阅地址会随即失效；频道组本身不受影响。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete()}><Trash2 />确定删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="删除该直播订阅？"
+        description="订阅地址会随即失效；频道组本身不受影响。"
+        confirmLabel="确定删除"
+        onConfirm={() => void handleDelete()}
+      />
     </div>
   );
 }

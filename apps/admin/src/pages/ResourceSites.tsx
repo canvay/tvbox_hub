@@ -1,18 +1,8 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, StateEmpty, StateLoading } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty, StateLoading } from "@/components/common";
 import { Plus, Zap } from "lucide-react";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -442,20 +432,13 @@ function ResourceSitesPage() {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除该站点？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除后「{deleteTarget?.name ?? ""}」下的接口只解除关联，不会被删除；检测记录随站点清除。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete()}>确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="确认删除该站点？"
+        description={<>删除后「{deleteTarget?.name ?? ""}」下的接口只解除关联，不会被删除；检测记录随站点清除。</>}
+        onConfirm={() => void handleDelete()}
+      />
 
       <Dialog open={recordsFor !== null} onOpenChange={(open) => !open && setRecordsFor(null)}>
         <DialogContent>

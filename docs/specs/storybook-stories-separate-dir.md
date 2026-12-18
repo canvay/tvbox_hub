@@ -35,7 +35,7 @@
 
 - 好测试的标准：只验证外部可观察行为——Storybook 能否构建、story 是否覆盖目标组件；不验证 story 内容细节或文件内部实现。
 - Seam：`pnpm --filter @tvbox-hub/admin build-storybook`，沿用既有验收入口。
-- 验收：构建通过；`src/stories/` 下 story 数量与迁移前一致（33 个）；组件原目录不再有 `*.stories.tsx`；不跑 E2E（视觉基线仍由既有 Playwright 用例负责）。
+- 验收：构建通过；`src/stories/` 下 story 数量与迁移前一致（当时 33 个；当前 35 个，因后续增补 3 个 layout story、Toaster story 由 2 合 1）；组件原目录不再有 `*.stories.tsx`；不跑 E2E（视觉基线仍由既有 Playwright 用例负责）。
 
 ## 范围外
 

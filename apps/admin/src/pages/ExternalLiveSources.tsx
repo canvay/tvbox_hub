@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, StateEmpty, StateLoading, HealthBadge } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty, StateLoading, HealthBadge } from "@/components/common";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORIES,
@@ -9,16 +9,6 @@ import {
   type ExternalLiveSource,
   type HealthStatus,
 } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -492,39 +482,24 @@ function ExternalLiveSourcesPage() {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除该外部直播源？</AlertDialogTitle>
-            <AlertDialogDescription>快照与解析结果一并删除，已导入的频道不受影响。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete()}>
-              <Trash2 />
-              确定删除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="删除该外部直播源？"
+        description="快照与解析结果一并删除，已导入的频道不受影响。"
+        confirmLabel="确定删除"
+        onConfirm={() => void handleDelete()}
+      />
 
-      <AlertDialog open={batchDeleteOpen} onOpenChange={(open) => setBatchDeleteOpen(open)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>批量删除已勾选的外部直播源？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将删除已勾选的 {selectedIds.size} 个外部直播源；快照与解析结果一并删除，已导入的频道不受影响。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={batchBusy !== null}>取消</AlertDialogCancel>
-            <AlertDialogAction disabled={batchBusy !== null} onClick={() => void handleBatchDelete()}>
-              {batchBusy === "delete" ? <Loader2 className="animate-spin" /> : <Trash2 />}
-              确定删除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="批量删除已勾选的外部直播源？"
+        description={<>将删除已勾选的 {selectedIds.size} 个外部直播源；快照与解析结果一并删除，已导入的频道不受影响。</>}
+        confirmLabel="确定删除"
+        busy={batchBusy !== null}
+        onConfirm={() => void handleBatchDelete()}
+      />
     </Card>
   );
 }

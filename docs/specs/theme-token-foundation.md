@@ -8,7 +8,7 @@
 
 ## 解决方案
 
-保留 `index.css` 现有的全部浅色色值与 system-ui 字体栈，按 shadcn-admin 的结构拆分 CSS、补齐 `@layer base` / `@utility` / 折叠动画、补齐 `.dark`（用同一套锌灰阶反转派生，浅色零改动）与基于 cookie 的 `ThemeProvider`；把 sonner 的主题来源切到新 Provider 并移除 `next-themes`；Storybook 加 ThemeProvider decorator，让 33 个 story 可在明暗两套下验证。同步修订 ADR-0009 与视觉规格中「不做深色/仅浅色」的约束。
+保留 `index.css` 现有的全部浅色色值与 system-ui 字体栈，按 shadcn-admin 的结构拆分 CSS、补齐 `@layer base` / `@utility` / 折叠动画、补齐 `.dark`（用同一套锌灰阶反转派生，浅色零改动）与基于 cookie 的 `ThemeProvider`；把 sonner 的主题来源切到新 Provider 并移除 `next-themes`；Storybook 加 ThemeProvider decorator，让 story（写下时 33 个，当前 35 个）可在明暗两套下验证。同步修订 ADR-0009 与视觉规格中「不做深色/仅浅色」的约束。
 
 分四批实施，每批独立可验收；只做底座，不开设置页切换 UI、不做布局壳、不改业务页面。
 
@@ -46,7 +46,7 @@
 ## 测试决策
 
 - 好测试的标准：只验证外部可观察行为——构建是否通过、CSS 变量在明暗两套下是否可读且语义正确、cookie 是否写入、`<html>` 是否挂上正确的主题 class；不验证实现细节或类名拼接方式。
-- **主 seam（唯一新增）**：现有 Storybook。`tokens.stories.tsx` 是现成的运行时 CSS 变量读取 seam，扩展为明暗两组；33 个组件 story 通过 decorator 在两套主题下各渲染一次。不新增测试框架。
+- **主 seam（唯一新增）**：现有 Storybook。`tokens.stories.tsx` 是现成的运行时 CSS 变量读取 seam，扩展为明暗两组；组件 story（规格写下时 33 个，当前 34 个，另加 1 个 token story 共 35 个）通过 decorator 在两套主题下各渲染一次。不新增测试框架。
 - 静态门禁：`pnpm --filter @tvbox-hub/admin build` 与 `build-storybook`；grep 检查组件/页面无硬编码色值（`#hex`、`bg-*-500` 等）、全仓无 `src/index.css` 残留引用。
 - 回归门禁：复用 `apps/e2e` 既有旅程，不加新 E2E 用例。
 - 视觉基线：token story 浅/深各截一张，作为后续主题变更的对比基线。

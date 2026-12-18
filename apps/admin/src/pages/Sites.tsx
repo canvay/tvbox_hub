@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { notify, StateEmpty, StateLoading } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty, StateLoading } from "@/components/common";
 import { Plus } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
@@ -12,16 +12,6 @@ import {
   SPIDER_TYPE_SHORT_LABELS,
   inferSpiderType,
 } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -653,37 +643,22 @@ function SitesPage() {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除该站点接口？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除后将从所有方案成员中移除；所属站点的检测记录不受影响。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="确认删除该站点接口？"
+        description="删除后将从所有方案成员中移除；所属站点的检测记录不受影响。"
+        onConfirm={() => void handleDelete(deleteTarget!)}
+      />
 
-      <AlertDialog open={batchDeleteOpen} onOpenChange={setBatchDeleteOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认批量删除？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将删除已选的 {selectedIds.size} 个站点接口，并从所有方案中移除。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction disabled={batchBusy} onClick={() => void handleBatchDelete()}>
-              确定
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="确认批量删除？"
+        description={<>将删除已选的 {selectedIds.size} 个站点接口，并从所有方案中移除。</>}
+        busy={batchBusy}
+        onConfirm={() => void handleBatchDelete()}
+      />
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
     </Card>

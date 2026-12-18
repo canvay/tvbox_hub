@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
 import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
@@ -23,16 +23,6 @@ import type {
   TvboxRepoConfig,
 } from "@tvbox-hub/shared";
 import { validateProfileSlug } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -2266,20 +2256,13 @@ function ProfilesPage() {
       </Dialog>
 
       {/* 删除确认 */}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除该方案？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除后「{deleteTarget?.name}」的成员关系一并清除，其配置地址立即失效。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="确认删除该方案？"
+        description={<>删除后「{deleteTarget?.name}」的成员关系一并清除，其配置地址立即失效。</>}
+        onConfirm={() => void handleDelete(deleteTarget!)}
+      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   FlagPoolItem,
@@ -11,16 +11,6 @@ import type {
   SpiderJarPoolItem,
   WallpaperPoolItem,
 } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -347,7 +337,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {items.length === 0 ? (
-            <StateEmpty description="{meta.emptyHint}" />
+            <StateEmpty description={meta.emptyHint} />
           ) : kind === "spider-jars" ? (
             <div className="rounded-base border border-border">
               <Table>
@@ -525,27 +515,23 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
       </Dialog>
 
       {/* 删除确认（含引用提示） */}
-      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除「{deleting?.label}」？</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleting && deleting.profiles.length > 0 && (
-                <span className="block text-warning">
-                  它正被 {deleting.profiles.map((p) => p.name).join("、")} 引用。
-                </span>
-              )}
-              {meta.deleteHint}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={() => void confirmDelete()}>
-              确定
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={<>确认删除「{deleting?.label}」？</>}
+        description={
+          <>
+            {deleting && deleting.profiles.length > 0 && (
+              <span className="block text-warning">
+                它正被 {deleting.profiles.map((p) => p.name).join("、")} 引用。
+              </span>
+            )}
+            {meta.deleteHint}
+          </>
+        }
+        busy={busy}
+        onConfirm={() => void confirmDelete()}
+      />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { notify, StateEmpty, StateLoading } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty, StateLoading } from "@/components/common";
 import {
   Activity,
   Braces,
@@ -36,16 +36,6 @@ import {
   SPIDER_TYPE_SHORT_LABELS,
   parseLooseJson,
 } from "@tvbox-hub/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -737,20 +727,13 @@ function ExternalConfigsPage({
       </Dialog>
 
       {/* 删除确认 */}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除该外部数据源？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除后「{deleteTarget?.name}」不再出现在列表中；已导入的站点不受影响。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDelete(deleteTarget!)}>确定</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="确认删除该外部数据源？"
+        description={<>删除后「{deleteTarget?.name}」不再出现在列表中；已导入的站点不受影响。</>}
+        onConfirm={() => void handleDelete(deleteTarget!)}
+      />
     </Card>
   );
 }
