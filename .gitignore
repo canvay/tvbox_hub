@@ -4,6 +4,7 @@ node_modules/
 # 构建产物
 dist/
 coverage/
+storybook-static/
 
 # Playwright 生成产物
 apps/e2e/playwright-report/
@@ -14,6 +15,9 @@ apps/e2e/test-results/
 *.db-journal
 *.sqlite
 data/
+
+# 日志
+*.log
 
 # 环境变量与密钥
 .env
