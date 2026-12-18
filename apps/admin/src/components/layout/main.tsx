@@ -13,8 +13,8 @@ export function Main({ fixed, className, fluid, children, ...props }: MainProps)
     <div
       data-layout={fixed ? "fixed" : "auto"}
       className={cn(
-        "px-4 py-6",
-        fixed && "flex grow flex-col overflow-hidden",
+        "flex min-h-0 flex-1 flex-col px-4 py-6 [&>div]:flex-1",
+        fixed && "overflow-hidden",
         !fluid && "@7xl/content:mx-auto @7xl/content:w-full @7xl/content:max-w-7xl",
         className,
       )}

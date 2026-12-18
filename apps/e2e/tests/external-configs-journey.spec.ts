@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { clickRowAction, rowActionButton } from "./row-actions";
 
 /**
  * 配置管理旅程（票 20）：
@@ -42,7 +43,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(sourceRow.getByText(/2 个站点 · \d+ms/)).toBeVisible();
 
   // 查看详情：整页详情页，URL 带 hash；JSON 默认折叠、展开限高
-  await sourceRow.getByRole("button", { name: "查看详情" }).click();
+  await clickRowAction(page, sourceRow, "查看详情");
   await expect(page).toHaveURL(/\/#\/external\/\d+/);
   const detail = page.locator("main");
   const jsonToggle = detail.getByRole("button", { name: /配置原文/ });
@@ -62,17 +63,17 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByRole("dialog")).toContainText("e2e-ext-value");
   await page.keyboard.press("Escape");
   await expect(detailRowB.getByText("-", { exact: true })).toBeVisible();
-  await detailRowA.getByRole("button", { name: "查看 e2e导入站甲 的原始 JSON" }).click();
+  await clickRowAction(page, detailRowA, "原始 JSON");
   await expect(page.getByRole("dialog")).toContainText("e2e-ext-value");
   await page.keyboard.press("Escape");
 
   // 直播与内置分组：按名称查回原文 lives[] 条目查看原始配置
   const liveRow = detail.getByRole("row").filter({ hasText: "e2e配置直播组" });
-  await liveRow.getByRole("button", { name: "查看 e2e配置直播组 的原始配置" }).click();
+  await clickRowAction(page, liveRow, "原始配置");
   await expect(page.getByRole("dialog")).toContainText("live.txt");
   await page.keyboard.press("Escape");
   const builtinRow = detail.getByRole("row").filter({ hasText: "e2e内置直播组" });
-  await builtinRow.getByRole("button", { name: "查看内置分组 e2e内置直播组 的原始配置" }).click();
+  await clickRowAction(page, builtinRow, "原始配置");
   await expect(page.getByRole("dialog")).toContainText("e2e内置频道");
   await page.keyboard.press("Escape");
 
@@ -132,9 +133,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   // 资源站 Host 列：从站点配置里解析出的资源站域名
   await expect(siteSection.getByRole("columnheader", { name: "资源站 Host" })).toBeVisible();
   await expect(siteSection.getByRole("columnheader", { name: "扩展参数" })).toBeVisible();
-  await expect(
-    siteSection.getByRole("button", { name: "查看 e2e导入站甲 的原始 JSON" }),
-  ).toBeVisible();
+  await expect(rowActionButton(siteSection.getByRole("row").filter({ hasText: "e2e导入站甲" }))).toBeVisible();
   await expect(siteSection.getByText("localhost:3198").first()).toBeVisible();
 
   // 跳过条目默认折叠：只显示数量，展开后才渲染明细
@@ -168,9 +167,11 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByText(/解析器（1）/)).toBeVisible();
   await expect(page.getByText(/Spider jar（1）/)).toBeVisible();
   // 原始配置入口在解析页同样可用（共用组件，rawText 来自本次解析）
-  await expect(page.getByRole("button", { name: "查看 e2e配置直播组 的原始配置" })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "查看内置分组 e2e内置直播组 的原始配置" }),
+    rowActionButton(page.getByRole("row").filter({ hasText: "e2e配置直播组" })),
+  ).toBeVisible();
+  await expect(
+    rowActionButton(page.getByRole("row").filter({ hasText: "e2e内置直播组" })),
   ).toBeVisible();
   const checkLive = page.getByRole("checkbox", { name: "选择直播 e2e配置直播组" });
   await expect(checkLive).not.toBeChecked();

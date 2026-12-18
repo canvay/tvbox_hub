@@ -1,14 +1,33 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  useReactTable,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getSortedRowModel,
+  getPaginationRowModel,
+  getFacetedRowModel,
+  getFacetedUniqueValues,
+  type ColumnDef,
+  type PaginationState,
+  type RowSelectionState,
+  type SortingState,
+  type VisibilityState,
+} from "@tanstack/react-table";
+import {
   ConfirmDialog,
-  DataTable,
   notify,
   PageHeader,
   StateEmpty,
-  type DataTableColumn,
 } from "@/components/common";
-import { Plus } from "lucide-react";
+import {
+  DataTableBulkActions,
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+} from "@/components/data-table";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
   JAR_LINK_SYMBOL,
@@ -93,8 +112,13 @@ function SitesPage() {
   const [search, setSearch] = useState("");
   const [selectedTypes, setSelectedTypes] = useState<number[]>([]);
   const [selectedSpiderTypes, setSelectedSpiderTypes] = useState<SpiderType[]>([]);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 20,
+  });
 
   const [editing, setEditing] = useState<Site | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -102,8 +126,6 @@ function SitesPage() {
   const [spiderTypeTouched, setSpiderTypeTouched] = useState(false);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
   const [saving, setSaving] = useState(false);
-  const [batchMode, setBatchMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
@@ -173,16 +195,6 @@ function SitesPage() {
     void loadSiteOptions();
     void loadJarOptions();
   }, [load, loadSiteOptions, loadJarOptions]);
-
-  useEffect(() => {
-    setPage(1);
-    setSelectedIds(new Set());
-  }, [search, selectedTypes, selectedSpiderTypes]);
-
-  useEffect(() => {
-    const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
-    setPage((p) => Math.min(p, pageCount));
-  }, [items.length, pageSize]);
 
   function openCreate() {
     setEditing(null);
@@ -273,120 +285,85 @@ function SitesPage() {
     void loadSiteOptions();
   }
 
-  function toggleSelected(id: number, checked: boolean) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
-  function selectAllVisible() {
-    setSelectedIds(new Set(items.map((s) => s.id)));
-  }
-
-  function invertSelectedVisible() {
-    setSelectedIds((prev) => {
-      const next = new Set<number>();
-      for (const s of items) {
-        if (!prev.has(s.id)) next.add(s.id);
-      }
-      return next;
-    });
-  }
-
-  async function handleBatchDelete() {
-    if (!selectedIds.size) return;
-    setBatchBusy(true);
-    try {
-      const res = await fetch("/api/sites/batch/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: [...selectedIds] }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        deleted?: number;
-        missing?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        notify.error(body.error ?? "批量删除失败");
-        return;
-      }
-      notify.success(
-        `已删除 ${body.deleted ?? 0} 个接口` + (body.missing ? `，${body.missing} 个不存在` : ""),
-      );
-      setBatchDeleteOpen(false);
-      setSelectedIds(new Set());
-      await load();
-      void loadSiteOptions();
-    } finally {
-      setBatchBusy(false);
-    }
-  }
-
-  const columns: DataTableColumn<Site>[] = [
-    ...(batchMode
-      ? [
-          {
-            key: "select",
-            header: "选择",
-            cell: (site: Site) => (
-              <Checkbox
-                checked={selectedIds.has(site.id)}
-                onCheckedChange={(checked) => toggleSelected(site.id, checked === true)}
-                aria-label={`选择 ${site.name}`}
-              />
-            ),
-            headClassName: "w-10",
-          },
-        ]
-      : []),
+  const columns: ColumnDef<Site>[] = [
     {
-      key: "name",
-      header: "名称",
-      cell: (site) => site.name,
-      cellClassName: "max-w-44 truncate font-medium",
-    },
-    {
-      key: "type",
-      header: "类型",
-      cell: (site) => (
-        <Badge variant="outline">
-          {site.type} · {SITE_TYPE_LABELS[site.type]}
-          {site.type === 3 &&
-            ` / ${site.spiderType ? SPIDER_TYPE_SHORT_LABELS[site.spiderType] : "未分类"}`}
-        </Badge>
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="全选本页"
+          className="translate-y-0.5"
+        />
       ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={`选择 ${row.original.name}`}
+          className="translate-y-0.5"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { thClassName: "w-10" },
     },
     {
-      key: "url",
-      header: "接口地址",
-      cell: (site) => (
-        <div className="flex items-center gap-2 truncate">
-          <span className="truncate">
-            {/^https?:\/\//i.test(site.url) ? (
-              <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
-            ) : (
-              site.url
-            )}
-          </span>
-          {site.spiderType === "java" && (
-            <span className="shrink-0 text-subtle">
-              <span aria-hidden>{JAR_LINK_SYMBOL}</span> JAR:{" "}
-              {site.jarId ? (jarNameById.get(site.jarId) ?? "已失效") : "未绑定"}
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
+      cell: ({ row }) => row.original.name,
+      meta: { label: "名称", tdClassName: "max-w-44 truncate font-medium" },
+    },
+    {
+      accessorKey: "type",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="类型" />,
+      cell: ({ row }) => {
+        const site = row.original;
+        return (
+          <Badge variant="outline">
+            {site.type} · {SITE_TYPE_LABELS[site.type]}
+            {site.type === 3 &&
+              ` / ${site.spiderType ? SPIDER_TYPE_SHORT_LABELS[site.spiderType] : "未分类"}`}
+          </Badge>
+        );
+      },
+      meta: { label: "类型" },
+    },
+    {
+      accessorKey: "url",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="接口地址" />,
+      cell: ({ row }) => {
+        const site = row.original;
+        return (
+          <div className="flex items-center gap-2 truncate">
+            <span className="truncate">
+              {/^https?:\/\//i.test(site.url) ? (
+                <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
+              ) : (
+                site.url
+              )}
             </span>
-          )}
-        </div>
-      ),
-      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+            {site.spiderType === "java" && (
+              <span className="shrink-0 text-subtle">
+                <span aria-hidden>{JAR_LINK_SYMBOL}</span> JAR:{" "}
+                {site.jarId ? (jarNameById.get(site.jarId) ?? "已失效") : "未绑定"}
+              </span>
+            )}
+          </div>
+        );
+      },
+      meta: { label: "接口地址", tdClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground" },
     },
     {
-      key: "site",
-      header: "所属站点",
-      cell: (site) =>
-        site.siteId ? (
+      id: "site",
+      accessorFn: (site) => site.siteName ?? "",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="所属站点" />,
+      cell: ({ row }) => {
+        const site = row.original;
+        return site.siteId ? (
           <button
             type="button"
             className="cursor-pointer text-left font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -403,113 +380,153 @@ function SitesPage() {
           </button>
         ) : (
           <span className="text-subtle">未关联</span>
-        ),
-      cellClassName: "max-w-36 truncate text-sm",
+        );
+      },
+      meta: { label: "所属站点", tdClassName: "max-w-36 truncate text-sm" },
     },
     {
-      key: "remark",
-      header: "备注",
-      cell: (site) => site.remark ?? "-",
-      cellClassName: "max-w-40 truncate text-muted-foreground",
+      accessorKey: "remark",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
+      cell: ({ row }) => row.original.remark ?? "-",
+      meta: { label: "备注", tdClassName: "max-w-40 truncate text-muted-foreground" },
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      cell: (site) => (
-        <div className="flex gap-0.5">
-          <Button variant="link" size="sm" onClick={() => openEdit(site)}>
-            编辑
-          </Button>
-          <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
-            删除
-          </Button>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const site = row.original;
+        return (
+          <DataTableRowActions
+            label={`操作 ${site.name}`}
+            actions={[
+              { label: "编辑", icon: Pencil, onSelect: () => openEdit(site) },
+              {
+                label: "删除",
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => setDeleteTarget(site),
+              },
+            ]}
+          />
+        );
+      },
+      enableSorting: false,
+      enableHiding: false,
     },
   ];
+
+  const table = useReactTable({
+    data: items,
+    columns,
+    state: { sorting, columnVisibility, rowSelection, pagination },
+    getRowId: (row) => String(row.id),
+    enableRowSelection: true,
+    onSortingChange: setSorting,
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    onPaginationChange: setPagination,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    getFacetedRowModel: getFacetedRowModel(),
+    getFacetedUniqueValues: getFacetedUniqueValues(),
+  });
+
+  const pageCount = table.getPageCount();
+
+  // 筛选条件变化时回到第一页并清空勾选
+  useEffect(() => {
+    table.setPageIndex(0);
+    table.resetRowSelection();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, selectedTypes, selectedSpiderTypes]);
+
+  // 数据变少时修正越界的页码
+  useEffect(() => {
+    if (pageCount > 0 && pagination.pageIndex >= pageCount) {
+      table.setPageIndex(pageCount - 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageCount, pagination.pageIndex]);
+
+  async function handleBatchDelete() {
+    const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+    if (ids.length === 0) return;
+    setBatchBusy(true);
+    try {
+      const res = await fetch("/api/sites/batch/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        deleted?: number;
+        missing?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        notify.error(body.error ?? "批量删除失败");
+        return;
+      }
+      notify.success(
+        `已删除 ${body.deleted ?? 0} 个接口` + (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
+      setBatchDeleteOpen(false);
+      table.resetRowSelection();
+      await load();
+      void loadSiteOptions();
+    } finally {
+      setBatchBusy(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
         title="影视接口"
         actions={
-          <>
-          {batchMode ? (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setBatchMode(false);
-                  setSelectedIds(new Set());
-                }}
-              >
-                取消勾选
-              </Button>
-              <Button variant="ghost" size="sm" onClick={selectAllVisible}>
-                全选
-              </Button>
-              <Button variant="ghost" size="sm" onClick={invertSelectedVisible}>
-                反选
-              </Button>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                已选 {selectedIds.size}/{items.length}
-              </span>
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={batchBusy || selectedIds.size === 0}
-                onClick={() => setBatchDeleteOpen(true)}
-              >
-                批量删除
-              </Button>
-            </>
-          ) : (
-            <Button variant="secondary" size="sm" onClick={() => setBatchMode(true)}>
-              批量操作
-            </Button>
-          )}
           <Button onClick={openCreate}>
             <Plus />
             添加接口
           </Button>
-          </>
         }
       />
-        <div className="mb-4 flex flex-wrap gap-2">
-          <Input
-            placeholder="按名称搜索"
-            className="w-56"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <TypeTreeFilter
-            selectedTypes={selectedTypes}
-            selectedSpiderTypes={selectedSpiderTypes}
-            onChange={(types, spiderTypes) => {
-              setSelectedTypes(types);
-              setSelectedSpiderTypes(spiderTypes);
-            }}
-          />
-        </div>
-
-      <DataTable
-        columns={columns}
-        rows={items}
-        rowKey={(site) => site.id}
+      <DataTableView
+        table={table}
         loading={loading}
         empty={<StateEmpty description="还没有站点接口——点右上角「添加接口」" />}
-        pagination={{
-          page,
-          pageSize,
-          onPageChange: setPage,
-          onPageSizeChange: (size) => {
-            setPageSize(size);
-            setPage(1);
-          },
-        }}
-      />
-      {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个站点接口</p>}
+        toolbar={
+          <DataTableToolbar
+            table={table}
+            searchPlaceholder="按名称搜索"
+            searchValue={search}
+            onSearchChange={setSearch}
+            toolbarExtra={
+              <TypeTreeFilter
+                selectedTypes={selectedTypes}
+                selectedSpiderTypes={selectedSpiderTypes}
+                onChange={(types, spiderTypes) => {
+                  setSelectedTypes(types);
+                  setSelectedSpiderTypes(spiderTypes);
+                }}
+              />
+            }
+          />
+        }
+      >
+        <DataTableBulkActions table={table} entityName="接口">
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={batchBusy}
+            onClick={() => setBatchDeleteOpen(true)}
+          >
+            <Trash2 className="size-4" />
+            批量删除
+          </Button>
+        </DataTableBulkActions>
+      </DataTableView>
 
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
@@ -668,7 +685,9 @@ function SitesPage() {
         open={batchDeleteOpen}
         onOpenChange={setBatchDeleteOpen}
         title="确认批量删除？"
-        description={<>将删除已选的 {selectedIds.size} 个站点接口，并从所有方案中移除。</>}
+        description={
+          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个站点接口，并从所有方案中移除。</>
+        }
         busy={batchBusy}
         onConfirm={() => void handleBatchDelete()}
       />

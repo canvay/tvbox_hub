@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { DataTable, type DataTableColumn } from '@/components/common/data-table';
+import type { ColumnDef } from '@tanstack/react-table';
+import { DataTableToolbar, DataTableView, useDataTable } from '@/components/data-table';
 import { StateEmpty } from '@/components/common/states';
 import { HealthBadge } from '@/components/common/status-badge';
 
@@ -18,25 +19,51 @@ const rows: Row[] = [
   { id: 4, name: '线路 D', status: 'ok', delay: 85 },
 ];
 
-const columns: DataTableColumn<Row>[] = [
-  { key: 'name', header: '名称', cell: (row) => row.name },
-  { key: 'status', header: '状态', cell: (row) => <HealthBadge status={row.status} /> },
-  { key: 'delay', header: '延迟(ms)', cell: (row) => <span className="tabular-nums">{row.delay}</span> },
+const columns: ColumnDef<Row>[] = [
+  { accessorKey: 'name', header: '名称', cell: ({ row }) => row.original.name },
+  {
+    accessorKey: 'status',
+    header: '状态',
+    cell: ({ row }) => <HealthBadge status={row.original.status} />,
+  },
+  {
+    accessorKey: 'delay',
+    header: '延迟(ms)',
+    cell: ({ row }) => <span className="tabular-nums">{row.original.delay}</span>,
+  },
 ];
 
-const TypedDataTable = DataTable<Row>;
+function DemoTable({
+  data,
+  loading,
+  empty,
+}: {
+  data: Row[];
+  loading?: boolean;
+  empty?: ReactNode;
+}) {
+  const { table } = useDataTable({
+    data,
+    columns,
+    getRowId: (row) => String(row.id),
+  });
+  return (
+    <DataTableView
+      table={table}
+      loading={loading}
+      empty={empty}
+      toolbar={<DataTableToolbar table={table} searchKey="name" searchPlaceholder="按名称搜索" />}
+    />
+  );
+}
 
 const meta = {
   title: 'Common/DataTable',
-  component: TypedDataTable,
+  component: DemoTable,
   parameters: { layout: 'padded' },
   tags: ['autodocs'],
-  args: {
-    columns,
-    rows,
-    rowKey: (row: Row) => row.id,
-  },
-} satisfies Meta<typeof TypedDataTable>;
+  args: { data: rows },
+} satisfies Meta<typeof DemoTable>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -44,22 +71,13 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 
 export const Empty: Story = {
-  args: { rows: [], empty: <StateEmpty description="还没有任何线路" /> },
+  args: { data: [], empty: <StateEmpty description="还没有任何线路" /> },
 };
 
 export const Loading: Story = {
   args: { loading: true },
 };
 
-export const WithPagination: Story = {
-  render: (args) => {
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(2);
-    return (
-      <DataTable
-        {...args}
-        pagination={{ page, pageSize, onPageChange: setPage, onPageSizeChange: setPageSize }}
-      />
-    );
-  },
+export const WithSelection: Story = {
+  args: { data: rows.slice(0, 2) },
 };

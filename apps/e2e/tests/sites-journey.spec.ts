@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { clickRowAction } from "./row-actions";
 
 // 进入站点管理页（票 03 起的旅程前置）
 async function gotoSitesPage(page: import("@playwright/test").Page) {
@@ -47,7 +48,7 @@ test("站点旅程：添加站点→入默认方案→配置可见→删除→�
   expect(cfg2.sites.some((s) => s.name === SITE_NAME)).toBe(true);
 
   // 删除站点 → 成员关系级联消失 → repo.json 移除
-  await row.getByRole("button", { name: "删除" }).click();
+  await clickRowAction(page, row, "删除");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("row", { name: new RegExp(SITE_NAME) })).toHaveCount(0);
   const cfg3 = (await (
@@ -77,7 +78,7 @@ test("爬虫源类型：表单自动识别、列表展示与按类型筛选", as
   await expect(row.getByText("3 · 爬虫源 / JS")).toBeVisible();
 
   // Jar 包选项只对 java 类型显示：type=3 但非 java 的接口不应出现该字段
-  await row.getByRole("button", { name: "编辑" }).click();
+  await clickRowAction(page, row, "编辑");
   await expect(page.locator("#site-jar")).toHaveCount(0);
   await page.getByRole("button", { name: /取\s*消/ }).click();
 
@@ -132,29 +133,31 @@ test("批量操作：全选/反选与批量删除", async ({ page }) => {
   await expect(rowA).toBeVisible();
   await expect(rowB).toBeVisible();
 
-  // 默认只读：无勾选框；开启批量操作后出现
-  await expect(page.getByRole("checkbox", { name: "选择 e2e批量甲" })).toHaveCount(0);
-  await page.getByRole("button", { name: "批量操作" }).click();
+  // 勾选框常驻；未勾选时无底部气泡
   const checkA = page.getByRole("checkbox", { name: "选择 e2e批量甲" });
   const checkB = page.getByRole("checkbox", { name: "选择 e2e批量乙" });
   await expect(checkA).not.toBeChecked();
   await expect(checkB).not.toBeChecked();
+  await expect(page.locator('[role="toolbar"]')).toHaveCount(0);
 
-  // 全选 → 反选 → 单选一条
-  await page.getByRole("button", { name: "全选", exact: true }).click();
+  // 表头「全选本页」→ 再点一次取消
+  await page.getByRole("checkbox", { name: "全选本页" }).click();
   await expect(checkA).toBeChecked();
   await expect(checkB).toBeChecked();
-  await page.getByRole("button", { name: "反选", exact: true }).click();
+  await page.getByRole("checkbox", { name: "全选本页" }).click();
   await expect(checkA).not.toBeChecked();
   await expect(checkB).not.toBeChecked();
+
+  // 单选一条 → 底部气泡出现
   await checkA.click();
   await expect(checkA).toBeChecked();
   await expect(checkB).not.toBeChecked();
+  await expect(page.locator('[role="toolbar"]')).toBeVisible();
 
   // 批量删除（只删勾选的一条）
-  await page.getByRole("button", { name: "批量删除" }).click();
+  await page.locator('[role="toolbar"]').getByRole("button", { name: "批量删除" }).click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm.getByText(/已选的 1 个站点/)).toBeVisible();
+  await expect(confirm.getByText(/已选的 1 个站点接口/)).toBeVisible();
   await confirm.getByRole("button", { name: "确定" }).click();
   await expect(rowA).toHaveCount(0);
   await expect(rowB).toBeVisible();

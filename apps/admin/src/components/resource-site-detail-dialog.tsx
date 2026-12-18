@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  DataTable,
-  notify,
-  StateEmpty,
-  type DataTableColumn,
-} from "@/components/common";
+import { notify, StateEmpty } from "@/components/common";
+import { DataTableToolbar, DataTableView, useDataTable } from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import type { ResourceSiteDetail } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import {
@@ -55,21 +52,32 @@ export function ResourceSiteDetailDialog({
     };
   }, [siteId]);
 
-  const columns: DataTableColumn<ResourceSiteDetail["interfaces"][number]>[] = [
-    { key: "name", header: "名称", cell: (entry) => <span className="font-medium">{entry.name}</span> },
+  const columns: ColumnDef<ResourceSiteDetail["interfaces"][number]>[] = [
     {
-      key: "type",
-      header: "类型",
-      cell: (entry) => `${entry.type} · ${SITE_TYPE_LABELS[entry.type]}`,
-      cellClassName: "text-xs",
+      accessorKey: "name",
+      header: "名称",
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      meta: { label: "名称" },
     },
     {
-      key: "url",
+      accessorKey: "type",
+      header: "类型",
+      cell: ({ row }) => `${row.original.type} · ${SITE_TYPE_LABELS[row.original.type]}`,
+      meta: { label: "类型", tdClassName: "text-xs" },
+    },
+    {
+      accessorKey: "url",
       header: "接口地址",
-      cell: (entry) => entry.url,
-      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+      cell: ({ row }) => row.original.url,
+      meta: { label: "接口地址", tdClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground" },
     },
   ];
+
+  const { table } = useDataTable({
+    data: detail?.interfaces ?? [],
+    columns,
+    getRowId: (entry) => String(entry.id),
+  });
 
   return (
     <Dialog open={siteId !== null} onOpenChange={(open) => !open && onClose()}>
@@ -104,14 +112,11 @@ export function ResourceSiteDetailDialog({
               <dt className="text-muted-foreground">接口数</dt>
               <dd>{detail.interfaces.length}</dd>
             </dl>
-            <div className="rounded-base border border-border">
-              <DataTable
-                columns={columns}
-                rows={detail.interfaces}
-                rowKey={(entry) => entry.id}
-                empty={<StateEmpty description="该站点暂无关联接口" />}
-              />
-            </div>
+            <DataTableView
+              table={table}
+              toolbar={<DataTableToolbar table={table} />}
+              empty={<StateEmpty description="该站点暂无关联接口" />}
+            />
           </div>
         )}
       </DialogContent>

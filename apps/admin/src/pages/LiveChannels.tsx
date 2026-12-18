@@ -1,14 +1,20 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  DataTable,
   notify,
   PageHeader,
   StateEmpty,
   ConfirmDialog,
-  type DataTableColumn,
 } from "@/components/common";
-import { Plus } from "lucide-react";
+import {
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,7 +39,6 @@ function LiveChannelsPage() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [rows, setRows] = useState<ChannelRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState("");
 
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [editingChannel, setEditingChannel] = useState<ChannelRow | null>(null);
@@ -67,9 +72,6 @@ function LiveChannelsPage() {
   }, [load]);
 
   const groupNameById = useMemo(() => new Map(groups.map((g) => [g.id, g.name])), [groups]);
-  const visibleRows = rows.filter((ch) =>
-    ch.name.toLowerCase().includes(search.trim().toLowerCase()),
-  );
 
   function openChannelModal(channel: ChannelRow | null) {
     setEditingChannel(channel);
@@ -111,18 +113,24 @@ function LiveChannelsPage() {
     await load();
   }
 
-  const columns = useMemo<DataTableColumn<ChannelRow>[]>(
+  const columns = useMemo<ColumnDef<ChannelRow>[]>(
     () => [
-      { key: "name", header: "频道名称", cell: (ch) => <span className="font-medium">{ch.name}</span> },
       {
-        key: "groups",
-        header: "所属频道分组",
-        cell: (ch) =>
-          ch.groupIds.length === 0 ? (
+        accessorKey: "name",
+        header: ({ column }) => <DataTableColumnHeader column={column} title="频道名称" />,
+        cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+        meta: { label: "频道名称" },
+      },
+      {
+        id: "groups",
+        accessorFn: (ch) => ch.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join(","),
+        header: ({ column }) => <DataTableColumnHeader column={column} title="所属频道分组" />,
+        cell: ({ row }) =>
+          row.original.groupIds.length === 0 ? (
             <span className="text-xs text-muted-foreground">未分组</span>
           ) : (
             <div className="flex flex-wrap gap-1">
-              {ch.groupIds.map((gid) => (
+              {row.original.groupIds.map((gid) => (
                 <button
                   key={gid}
                   type="button"
@@ -134,35 +142,53 @@ function LiveChannelsPage() {
               ))}
             </div>
           ),
+        meta: { label: "所属频道分组" },
       },
       {
-        key: "lines",
-        header: "线路",
-        cell: (ch) => (
+        id: "lines",
+        accessorFn: (ch) => ch.urls.length,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="线路" />,
+        cell: ({ row }) => (
           <Button
             variant="link"
             size="sm"
-            aria-label={`编辑 ${ch.name} 的线路`}
-            onClick={() => openChannelModal(ch)}
+            aria-label={`编辑 ${row.original.name} 的线路`}
+            onClick={() => openChannelModal(row.original)}
           >
-            {ch.urls.length}
+            {row.original.urls.length}
           </Button>
         ),
-        cellClassName: "tabular-nums",
+        meta: { label: "线路", tdClassName: "tabular-nums" },
       },
       {
-        key: "actions",
+        id: "actions",
         header: "操作",
-        cell: (ch) => (
-          <div className="flex gap-0.5">
-            <Button variant="link" size="sm" onClick={() => openChannelModal(ch)}>编辑</Button>
-            <Button variant="link-danger" size="sm" onClick={() => setDeleteChannel(ch)}>删除</Button>
-          </div>
+        cell: ({ row }) => (
+          <DataTableRowActions
+            label={`操作 ${row.original.name}`}
+            actions={[
+              {
+                label: "编辑",
+                icon: Pencil,
+                onSelect: () => openChannelModal(row.original),
+              },
+              {
+                label: "删除",
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => setDeleteChannel(row.original),
+              },
+            ]}
+          />
         ),
+        enableSorting: false,
+        enableHiding: false,
       },
     ],
     [groupNameById, openChannelModal],
   );
+
+  const { table } = useDataTable({ data: rows, columns, getRowId: (ch) => String(ch.id) });
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -176,22 +202,10 @@ function LiveChannelsPage() {
           </Button>
         }
       />
-        {rows.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Input
-              placeholder="按频道名称搜索"
-              className="w-56"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <span className="text-xs text-muted-foreground">共 {visibleRows.length} 个频道</span>
-          </div>
-        )}
-      <DataTable
-        columns={columns}
-        rows={visibleRows}
-        rowKey={(ch) => ch.id}
+      <DataTableView
+        table={table}
         loading={loading}
+        toolbar={<DataTableToolbar table={table} searchKey="name" searchPlaceholder="按频道名称搜索" />}
         empty={
           rows.length === 0 ? (
             <StateEmpty description="还没有频道，点击右上角「添加频道」创建。" />

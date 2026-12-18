@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { clickRowAction } from "./row-actions";
 
 const SITE_NAME = "e2e版本站";
 
@@ -75,7 +76,8 @@ test("版本旅程：入方案成员→生成版本→移出成员→回滚→�
 
   // 查看手动快照（列表倒序：第一行是回滚自动快照；第二行才是）内容包含站点名
   await page.getByRole("link", { name: "接口版本", exact: true }).click();
-  await page.getByRole("row", { name: /#\d+/ }).nth(1).getByRole("button", { name: "查看" }).click();
+  const versionRow = page.getByRole("row", { name: /#\d+/ }).nth(1);
+  await clickRowAction(page, versionRow, "查看");
   const json = await page.getByTestId("version-json").innerText();
   expect(json).toContain(SITE_NAME);
 });

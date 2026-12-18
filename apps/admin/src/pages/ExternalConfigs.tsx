@@ -3,12 +3,18 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import {
   ConfirmDialog,
-  DataTable,
   notify,
   PageHeader,
   StateEmpty,
-  type DataTableColumn,
 } from "@/components/common";
+import {
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
   Activity,
   Braces,
@@ -439,6 +445,69 @@ function ExternalConfigsPage({
   const [deleteTarget, setDeleteTarget] = useState<ExternalConfig | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
 
+  const columns: ColumnDef<ExternalConfig>[] = [
+    {
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
+      cell: ({ row }) => row.original.name,
+      meta: { label: "名称", tdClassName: "max-w-40 truncate font-medium" },
+    },
+    {
+      accessorKey: "url",
+      header: "配置地址",
+      cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
+      meta: { label: "配置地址", tdClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground" },
+    },
+    {
+      id: "health",
+      header: "健康状况",
+      cell: ({ row }) => renderLastCheck(row.original),
+      meta: { label: "健康状况" },
+    },
+    {
+      accessorKey: "remark",
+      header: "备注",
+      cell: ({ row }) => row.original.remark ?? "-",
+      meta: { label: "备注", tdClassName: "max-w-32 truncate text-muted-foreground" },
+    },
+    {
+      id: "actions",
+      header: "操作",
+      cell: ({ row }) => {
+        const rec = row.original;
+        return (
+          <DataTableRowActions
+            label={`操作 ${rec.name}`}
+            actions={[
+              {
+                label: "查看详情",
+                icon: Eye,
+                onSelect: () => { window.location.hash = `#/external/${rec.id}`; },
+              },
+              {
+                label: "检测",
+                icon: Activity,
+                disabled: checkingId === rec.id,
+                onSelect: () => void handleCheck(rec),
+              },
+              { label: "编辑", icon: Pencil, onSelect: () => openEdit(rec) },
+              {
+                label: "删除",
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => setDeleteTarget(rec),
+              },
+            ]}
+          />
+        );
+      },
+      enableSorting: false,
+      enableHiding: false,
+    },
+  ];
+
+  const { table } = useDataTable({ data: items, columns, getRowId: (rec) => String(rec.id) });
+
   /* 解析导入子页：非 null 时整页渲染导入视图；"" = 从地址解析（不保存直接用），有值 = 从记录解析 */
   const [importView, setImportView] = useState<ImportViewState | null>(null);
 
@@ -588,73 +657,6 @@ function ExternalConfigsPage({
     );
   }
 
-  const columns: DataTableColumn<ExternalConfig>[] = [
-    {
-      key: "name",
-      header: "名称",
-      cell: (rec) => rec.name,
-      cellClassName: "max-w-40 truncate font-medium",
-    },
-    {
-      key: "url",
-      header: "配置地址",
-      cell: (rec) => <ExternalLink href={rec.url} className="text-muted-foreground" />,
-      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
-    },
-    { key: "health", header: "健康状况", cell: (rec) => renderLastCheck(rec) },
-    {
-      key: "remark",
-      header: "备注",
-      cell: (rec) => rec.remark ?? "-",
-      cellClassName: "max-w-32 truncate text-muted-foreground",
-    },
-    {
-      key: "actions",
-      header: "操作",
-      cell: (rec) => (
-        <div className="flex gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            title="查看详情"
-            aria-label={`查看详情 ${rec.name}`}
-            onClick={() => { window.location.hash = `#/external/${rec.id}`; }}
-          >
-            <Eye />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="检测"
-            aria-label={`检测 ${rec.name}`}
-            disabled={checkingId === rec.id}
-            onClick={() => void handleCheck(rec)}
-          >
-            <Activity />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="编辑"
-            aria-label={`编辑 ${rec.name}`}
-            onClick={() => openEdit(rec)}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            variant="link-danger"
-            size="icon"
-            title="删除"
-            aria-label={`删除 ${rec.name}`}
-            onClick={() => setDeleteTarget(rec)}
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      ),
-    },
-  ];
-
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -673,14 +675,12 @@ function ExternalConfigsPage({
           </>
         }
       />
-      <DataTable
-        columns={columns}
-        rows={items}
-        rowKey={(rec) => rec.id}
+      <DataTableView
+        table={table}
         loading={loading}
+        toolbar={<DataTableToolbar table={table} />}
         empty={<StateEmpty description="还没有外部数据源——点右上角「新增外部数据源」，或直接「从地址解析」用完即走" />}
       />
-      {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部数据源</p>}
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>

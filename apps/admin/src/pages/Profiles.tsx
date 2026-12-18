@@ -39,7 +39,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
-import { TablePagination, paginate } from "@/components/table-pagination";
 import { SortableRows, reorder } from "@/components/sortable-list";
 import {
   Select,
@@ -859,7 +858,12 @@ function ProfilesPage() {
     setSitePage(1);
   }, [siteSearch, siteTypes, siteSpiderTypes]);
 
-  const pagedSites = paginate(filteredSites, sitePage, sitePageSize);
+  const sitePageCount = Math.max(1, Math.ceil(filteredSites.length / sitePageSize));
+  const pagedSites = {
+    items: filteredSites.slice((sitePage - 1) * sitePageSize, sitePage * sitePageSize),
+    page: sitePage,
+    pageCount: sitePageCount,
+  };
 
   /** 按站点分组展示接口；未关联接口的每条自成一组，归入「未分组」 */
   const groupedPagedSites = useMemo(() => {
@@ -1838,13 +1842,47 @@ function ProfilesPage() {
                           </div>
                         ))}
                       </div>
-                      <TablePagination
-                        total={filteredSites.length}
-                        page={sitePage}
-                        pageSize={sitePageSize}
-                        onPageChange={setSitePage}
-                        onPageSizeChange={setSitePageSize}
-                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="tabular-nums">
+                          第 {sitePage} / {sitePageCount} 页
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={sitePage <= 1}
+                            onClick={() => setSitePage((p) => Math.max(1, p - 1))}
+                          >
+                            上一页
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={sitePage >= sitePageCount}
+                            onClick={() => setSitePage((p) => Math.min(sitePageCount, p + 1))}
+                          >
+                            下一页
+                          </Button>
+                          <Select
+                            value={String(sitePageSize)}
+                            onValueChange={(value) => {
+                              setSitePageSize(Number(value));
+                              setSitePage(1);
+                            }}
+                          >
+                            <SelectTrigger className="h-8 w-20" aria-label="每页条数">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {[20, 50, 100].map((size) => (
+                                <SelectItem key={size} value={String(size)}>
+                                  {size}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
                     </>
                   )}
                 </Section>

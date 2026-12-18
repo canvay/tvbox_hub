@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  DataTable,
-  notify,
-  type DataTableColumn,
-} from "@/components/common";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { notify } from "@/components/common";
+import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
 import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
@@ -47,6 +45,25 @@ import {
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
 import { cn } from "@/lib/utils";
+
+/** 预览表格沿用的轻量列描述；统一转换为 TanStack ColumnDef 后交给新表格渲染 */
+type PreviewColumn<T> = {
+  key: string;
+  header: ReactNode;
+  cell: (row: T) => ReactNode;
+  headClassName?: string;
+  cellClassName?: string;
+};
+
+function toColumnDefs<T>(columns: PreviewColumn<T>[]): ColumnDef<T>[] {
+  return columns.map((column) => ({
+    id: column.key,
+    header: typeof column.header === "string" ? column.header : () => column.header,
+    cell: ({ row }) => column.cell(row.original),
+    meta: { thClassName: column.headClassName, tdClassName: column.cellClassName },
+    enableSorting: false,
+  }));
+}
 
 /** 解析条目上的库内状态标记：解析页由 preview 端点带出；详情快照解析时缺省 */
 export type PreviewEntry = ParsedSiteEntry & {
@@ -403,7 +420,7 @@ export function ParsedBlocks({
 
   type IndexedRow<T> = { index: number; entry: T };
 
-  const siteColumns: DataTableColumn<IndexedRow<PreviewEntry>>[] = [
+  const siteColumns: PreviewColumn<IndexedRow<PreviewEntry>>[] = [
     ...(selectMode
       ? [
           {
@@ -596,32 +613,27 @@ export function ParsedBlocks({
       header: "操作",
       headClassName: "w-24",
       cell: (row) => (
-        <div className="flex gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            title="检测"
-            aria-label={`检测 ${row.entry.name}`}
-            disabled={checkingOne === row.index}
-            onClick={() => void runChecks([row.index], row.index)}
-          >
-            <Activity />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="原始 JSON"
-            aria-label={`查看 ${row.entry.name} 的原始 JSON`}
-            onClick={() => setRawJsonFor(row.index)}
-          >
-            <FileJson />
-          </Button>
-        </div>
+        <DataTableRowActions
+          label={`操作 ${row.entry.name}`}
+          actions={[
+            {
+              label: "检测",
+              icon: Activity,
+              disabled: checkingOne === row.index,
+              onSelect: () => void runChecks([row.index], row.index),
+            },
+            {
+              label: "原始 JSON",
+              icon: FileJson,
+              onSelect: () => setRawJsonFor(row.index),
+            },
+          ]}
+        />
       ),
     },
   ];
 
-  const liveColumns: DataTableColumn<IndexedRow<PreviewLive>>[] = [
+  const liveColumns: PreviewColumn<IndexedRow<PreviewLive>>[] = [
     ...(selectMode
       ? [
           {
@@ -663,20 +675,21 @@ export function ParsedBlocks({
       header: "操作",
       headClassName: "w-20",
       cell: (row) => (
-        <Button
-          variant="ghost"
-          size="icon"
-          title="原始配置"
-          aria-label={`查看 ${row.entry.name} 的原始配置`}
-          onClick={() => setRawLiveFor(row.index)}
-        >
-          <FileJson />
-        </Button>
+        <DataTableRowActions
+          label={`操作 ${row.entry.name}`}
+          actions={[
+            {
+              label: "原始配置",
+              icon: FileJson,
+              onSelect: () => setRawLiveFor(row.index),
+            },
+          ]}
+        />
       ),
     },
   ];
 
-  const builtinColumns: DataTableColumn<IndexedRow<PreviewLiveGroup>>[] = [
+  const builtinColumns: PreviewColumn<IndexedRow<PreviewLiveGroup>>[] = [
     ...(selectMode
       ? [
           {
@@ -723,20 +736,21 @@ export function ParsedBlocks({
       header: "操作",
       headClassName: "w-20",
       cell: (row) => (
-        <Button
-          variant="ghost"
-          size="icon"
-          title="原始配置"
-          aria-label={`查看内置分组 ${row.entry.name} 的原始配置`}
-          onClick={() => setRawBuiltinFor(row.index)}
-        >
-          <FileJson />
-        </Button>
+        <DataTableRowActions
+          label={`操作内置分组 ${row.entry.name}`}
+          actions={[
+            {
+              label: "原始配置",
+              icon: FileJson,
+              onSelect: () => setRawBuiltinFor(row.index),
+            },
+          ]}
+        />
       ),
     },
   ];
 
-  const parseColumns: DataTableColumn<IndexedRow<PreviewParse>>[] = [
+  const parseColumns: PreviewColumn<IndexedRow<PreviewParse>>[] = [
     ...(selectMode
       ? [
           {
@@ -782,7 +796,7 @@ export function ParsedBlocks({
     },
   ];
 
-  const spiderColumns: DataTableColumn<IndexedRow<PreviewSpider>>[] = [
+  const spiderColumns: PreviewColumn<IndexedRow<PreviewSpider>>[] = [
     ...(selectMode
       ? [
           {
@@ -896,6 +910,39 @@ export function ParsedBlocks({
     await onImport(selection);
   }
 
+  // 各预览块统一走新表格引擎；筛选仍由上方状态驱动，分页/排序/列显隐交给 TanStack
+  const siteRows = visibleIndexes.map((index) => ({ index, entry: sites[index]! }));
+  const liveRows = visibleLiveIndexes.map((index) => ({ index, entry: lives[index]! }));
+  const builtinRows = builtinLiveGroups.map((entry, index) => ({ index, entry }));
+  const parseRows = visibleParseIndexes.map((index) => ({ index, entry: parses[index]! }));
+  const spiderRows = visibleSpiderIndexes.map((index) => ({ index, entry: spiders[index]! }));
+
+  const { table: siteTable } = useDataTable({
+    data: siteRows,
+    columns: toColumnDefs(siteColumns),
+    getRowId: (row) => String(row.index),
+  });
+  const { table: liveTable } = useDataTable({
+    data: liveRows,
+    columns: toColumnDefs(liveColumns),
+    getRowId: (row) => String(row.index),
+  });
+  const { table: builtinTable } = useDataTable({
+    data: builtinRows,
+    columns: toColumnDefs(builtinColumns),
+    getRowId: (row) => String(row.index),
+  });
+  const { table: parseTable } = useDataTable({
+    data: parseRows,
+    columns: toColumnDefs(parseColumns),
+    getRowId: (row) => String(row.index),
+  });
+  const { table: spiderTable } = useDataTable({
+    data: spiderRows,
+    columns: toColumnDefs(spiderColumns),
+    getRowId: (row) => String(row.index),
+  });
+
   return (
     <>
       {warnings.length > 0 && (
@@ -998,18 +1045,7 @@ export function ParsedBlocks({
                         站点检测
                       </Button>
                     </div>
-                    <DataTable
-                      columns={siteColumns}
-                      rows={visibleIndexes.map((index) => ({ index, entry: sites[index]! }))}
-                      rowKey={(row) => row.index}
-                      paginationClassName="border-t border-border px-3 py-2"
-                      pagination={{
-                        page: pageSites,
-                        pageSize: previewPageSize,
-                        onPageChange: setPageSites,
-                        onPageSizeChange: changePreviewPageSize,
-                      }}
-                    />
+                    <DataTableView table={siteTable} />
                     <Dialog
                       open={extFor !== null}
                       onOpenChange={(open) => {
@@ -1081,18 +1117,7 @@ export function ParsedBlocks({
                     <p className="px-3 pt-2 text-xs text-subtle">
                       外部订阅条目：每条落为一个外部直播源，可到「外部直播源」页抓取并解析导入频道
                     </p>
-                    <DataTable
-                      columns={liveColumns}
-                      rows={visibleLiveIndexes.map((index) => ({ index, entry: lives[index]! }))}
-                      rowKey={(row) => row.index}
-                      paginationClassName="border-t border-border px-3 py-2"
-                      pagination={{
-                        page: pageLives,
-                        pageSize: previewPageSize,
-                        onPageChange: setPageLives,
-                        onPageSizeChange: changePreviewPageSize,
-                      }}
-                    />
+                    <DataTableView table={liveTable} />
                     <Dialog
                       open={rawLiveFor !== null}
                       onOpenChange={(open) => {
@@ -1149,11 +1174,7 @@ export function ParsedBlocks({
                         )}
                       </div>
                     )}
-                    <DataTable
-                      columns={builtinColumns}
-                      rows={builtinLiveGroups.map((entry, index) => ({ index, entry }))}
-                      rowKey={(row) => row.index}
-                    />
+                    <DataTableView table={builtinTable} />
                     <Dialog
                       open={rawBuiltinFor !== null}
                       onOpenChange={(open) => {
@@ -1220,18 +1241,7 @@ export function ParsedBlocks({
                       </Select>
                       {sectionSelectOps(visibleParseIndexes, setSelectedParses)}
                     </div>
-                    <DataTable
-                      columns={parseColumns}
-                      rows={visibleParseIndexes.map((index) => ({ index, entry: parses[index]! }))}
-                      rowKey={(row) => row.index}
-                      paginationClassName="border-t border-border px-3 py-2"
-                      pagination={{
-                        page: pageParses,
-                        pageSize: previewPageSize,
-                        onPageChange: setPageParses,
-                        onPageSizeChange: changePreviewPageSize,
-                      }}
-                    />
+                    <DataTableView table={parseTable} />
                   </div>
                 )}
               </section>
@@ -1253,18 +1263,7 @@ export function ParsedBlocks({
                         {sectionSelectOps(visibleSpiderIndexes, setSelectedSpiders)}
                       </div>
                     )}
-                    <DataTable
-                      columns={spiderColumns}
-                      rows={visibleSpiderIndexes.map((index) => ({ index, entry: spiders[index]! }))}
-                      rowKey={(row) => row.index}
-                      paginationClassName="border-t border-border px-3 py-2"
-                      pagination={{
-                        page: pageSpiders,
-                        pageSize: previewPageSize,
-                        onPageChange: setPageSpiders,
-                        onPageSizeChange: changePreviewPageSize,
-                      }}
-                    />
+                    <DataTableView table={spiderTable} />
                   </div>
                 )}
               </section>

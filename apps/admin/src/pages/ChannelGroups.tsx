@@ -1,13 +1,19 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  DataTable,
   notify,
   PageHeader,
   StateEmpty,
   ConfirmDialog,
-  type DataTableColumn,
 } from "@/components/common";
+import {
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Copy, Download, Eye, Info, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import type { LiveGroup } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -31,7 +37,6 @@ import { Textarea } from "@/components/ui/textarea";
 function ChannelGroupsPage() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState("");
 
   /* 新建分组弹窗（编辑在详情页） */
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -52,10 +57,6 @@ function ChannelGroupsPage() {
 
   /* 删除分组确认 */
   const [deleteGroup, setDeleteGroup] = useState<LiveGroup | null>(null);
-
-  const visibleGroups = groups.filter((g) =>
-    g.name.toLowerCase().includes(search.trim().toLowerCase()),
-  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -145,69 +146,75 @@ function ChannelGroupsPage() {
     }
   }
 
-  const columns: DataTableColumn<LiveGroup>[] = [
-    { key: "name", header: "名称", cell: (g) => <span className="font-medium">{g.name}</span> },
+  const columns: ColumnDef<LiveGroup>[] = [
     {
-      key: "password",
-      header: "密码",
-      cell: (g) =>
-        g.password ? (
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      meta: { label: "名称" },
+    },
+    {
+      accessorKey: "password",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="密码" />,
+      cell: ({ row }) =>
+        row.original.password ? (
           <Badge variant="warning">有密码</Badge>
         ) : (
           <span className="text-muted-foreground">-</span>
         ),
+      meta: { label: "密码" },
     },
     {
-      key: "channels",
-      header: "频道数",
-      cell: (g) => (
+      id: "channels",
+      accessorFn: (g) => g.channels.length,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="频道数" />,
+      cell: ({ row }) => (
         <Button
           variant="link"
           size="sm"
-          aria-label={`查看 ${g.name} 的频道`}
-          onClick={() => setChannelsGroupId(g.id)}
+          aria-label={`查看 ${row.original.name} 的频道`}
+          onClick={() => setChannelsGroupId(row.original.id)}
         >
-          {g.channels.length}
+          {row.original.channels.length}
         </Button>
       ),
-      cellClassName: "tabular-nums",
+      meta: { label: "频道数", tdClassName: "tabular-nums" },
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      cell: (g) => (
-        <div className="flex items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            title="查看详情"
-            aria-label={`查看详情 ${g.name}`}
-            onClick={() => { window.location.hash = `#/liveGroups/${g.id}`; }}
-          >
-            <Eye />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="编辑"
-            aria-label={`编辑 ${g.name}`}
-            onClick={() => { window.location.hash = `#/liveGroups/${g.id}/edit`; }}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            variant="link-danger"
-            size="icon"
-            title="删除"
-            aria-label={`删除 ${g.name}`}
-            onClick={() => setDeleteGroup(g)}
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const g = row.original;
+        return (
+          <DataTableRowActions
+            label={`操作 ${g.name}`}
+            actions={[
+              {
+                label: "查看详情",
+                icon: Eye,
+                onSelect: () => { window.location.hash = `#/liveGroups/${g.id}`; },
+              },
+              {
+                label: "编辑",
+                icon: Pencil,
+                onSelect: () => { window.location.hash = `#/liveGroups/${g.id}/edit`; },
+              },
+              {
+                label: "删除",
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => setDeleteGroup(g),
+              },
+            ]}
+          />
+        );
+      },
+      enableSorting: false,
+      enableHiding: false,
     },
   ];
+
+  const { table } = useDataTable({ data: groups, columns, getRowId: (g) => String(g.id) });
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -222,19 +229,10 @@ function ChannelGroupsPage() {
           </>
         }
       />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Input
-          placeholder="按分组名称搜索"
-          className="w-56"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-      <DataTable
-        columns={columns}
-        rows={visibleGroups}
-        rowKey={(g) => g.id}
+      <DataTableView
+        table={table}
         loading={loading}
+        toolbar={<DataTableToolbar table={table} searchKey="name" searchPlaceholder="按分组名称搜索" />}
         empty={
           groups.length === 0 ? (
             <StateEmpty description="还没有频道分组" />

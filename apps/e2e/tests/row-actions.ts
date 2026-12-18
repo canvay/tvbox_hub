@@ -1,0 +1,12 @@
+import type { Locator, Page } from "@playwright/test";
+
+/** 打开行尾「...」菜单并点击指定操作 */
+export async function clickRowAction(page: Page, row: Locator, action: string) {
+  await row.getByRole("button", { name: /^操作/ }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+/** 行尾「...」菜单按钮 */
+export function rowActionButton(row: Locator) {
+  return row.getByRole("button", { name: /^操作/ });
+}

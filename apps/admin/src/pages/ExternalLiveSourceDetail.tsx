@@ -8,13 +8,9 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import {
-  DataTable,
-  notify,
-  PageHeader,
-  StateEmpty,
-  type DataTableColumn,
-} from "@/components/common";
+import { notify, PageHeader, StateEmpty } from "@/components/common";
+import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, ArrowLeft, ChevronDown, RefreshCw } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
@@ -46,6 +42,28 @@ interface ParsedResult {
 }
 
 const keyOf = (gi: number, ci: number) => `${gi}:${ci}`;
+
+type ChannelCellRow = {
+  ch: ParsedLiveGroup["channels"][number];
+  ci: number;
+  gi: number;
+};
+
+/** 频道组内的频道表格：统一走新表格引擎，行数据由调用方按筛选结果传入 */
+function ChannelTable({
+  rows,
+  columns,
+}: {
+  rows: ChannelCellRow[];
+  columns: ColumnDef<ChannelCellRow>[];
+}) {
+  const { table } = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (row) => keyOf(row.gi, row.ci),
+  });
+  return <DataTableView table={table} tableClassName="table-fixed" />;
+}
 
 /** 可折叠分块标题：与「外部数据源详情」一致——chevron 折叠指示 + 标签（数量）+ 已选数 */
 function BlockHeader({
@@ -334,79 +352,79 @@ function ExternalLiveSourceDetailPage({
     }
   };
 
-  type ChannelCellRow = { ch: ParsedLiveGroup["channels"][number]; ci: number };
-  const channelColumns = (gi: number): DataTableColumn<ChannelCellRow>[] => [
+  const channelColumns = (gi: number): ColumnDef<ChannelCellRow>[] => [
     ...(editMode
       ? [
           {
-            key: "select",
+            id: "select",
             header: "选择",
-            headClassName: "w-[6%]",
-            cell: (row: ChannelCellRow) => {
-              const key = keyOf(gi, row.ci);
+            cell: ({ row }: { row: { original: ChannelCellRow } }) => {
+              const key = keyOf(gi, row.original.ci);
               return (
                 <Checkbox
                   checked={selected.has(key)}
                   onCheckedChange={(v) => toggle(key, v === true)}
-                  aria-label={`选择频道 ${row.ch.name}`}
+                  aria-label={`选择频道 ${row.original.ch.name}`}
                 />
               );
             },
-          },
+            enableSorting: false,
+            enableHiding: false,
+            meta: { thClassName: "w-[6%]" },
+          } as ColumnDef<ChannelCellRow>,
         ]
       : []),
     {
-      key: "name",
+      id: "name",
       header: "频道名",
-      headClassName: "w-[24%]",
-      cell: (row) =>
+      cell: ({ row }) =>
         editMode ? (
           <input
             className="w-full min-w-0 rounded-base border border-border bg-surface px-2 py-1 text-sm"
-            value={row.ch.name}
-            aria-label={`频道名 ${gi + 1}-${row.ci + 1}`}
-            onChange={(e) => renameChannel(gi, row.ci, e.target.value)}
+            value={row.original.ch.name}
+            aria-label={`频道名 ${gi + 1}-${row.original.ci + 1}`}
+            onChange={(e) => renameChannel(gi, row.original.ci, e.target.value)}
           />
         ) : (
-          <span className="font-medium">{row.ch.name}</span>
+          <span className="font-medium">{row.original.ch.name}</span>
         ),
+      meta: { thClassName: "w-[24%]" },
     },
     {
-      key: "urls",
+      id: "urls",
       header: "线路",
-      headClassName: "w-[38%]",
-      cell: (row) => {
-        const key = keyOf(gi, row.ci);
+      cell: ({ row }) => {
+        const key = keyOf(gi, row.original.ci);
         return (
           <Button
             variant="link"
             size="sm"
             className="max-w-full justify-start"
-            aria-label={`查看 ${row.ch.name} 的线路`}
-            onClick={() => setLinesFor({ key, name: row.ch.name, urls: row.ch.urls })}
+            aria-label={`查看 ${row.original.ch.name} 的线路`}
+            onClick={() => setLinesFor({ key, name: row.original.ch.name, urls: row.original.ch.urls })}
           >
             <span className="truncate">
-              {row.ch.urls[0]
-                ? row.ch.urls[0].name
-                  ? `${row.ch.urls[0].url}$${row.ch.urls[0].name}`
-                  : row.ch.urls[0].url
+              {row.original.ch.urls[0]
+                ? row.original.ch.urls[0].name
+                  ? `${row.original.ch.urls[0].url}$${row.original.ch.urls[0].name}`
+                  : row.original.ch.urls[0].url
                 : "无线路"}
             </span>
-            {row.ch.urls.length > 1 && (
+            {row.original.ch.urls.length > 1 && (
               <span className="shrink-0 text-xs text-muted-foreground">
-                +{row.ch.urls.length - 1}
+                +{row.original.ch.urls.length - 1}
               </span>
             )}
           </Button>
         );
       },
+      meta: { thClassName: "w-[38%]" },
     },
     {
-      key: "check",
+      id: "check",
       header: "检测结果",
-      headClassName: "w-[19%]",
-      cell: (row) => {
-        const key = keyOf(gi, row.ci);
+      cell: ({ row }) => {
+        const key = keyOf(gi, row.original.ci);
         const results = checkResults[key];
         if (checkingKey === key) {
           return <span className="text-xs text-muted-foreground">检测中…</span>;
@@ -434,25 +452,30 @@ function ExternalLiveSourceDetailPage({
           </div>
         );
       },
+      meta: { thClassName: "w-[19%]" },
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      headClassName: "w-[13%]",
-      cell: (row) => {
-        const key = keyOf(gi, row.ci);
+      cell: ({ row }) => {
+        const key = keyOf(gi, row.original.ci);
         return (
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={checkingKey === key}
-            aria-label={`检测 ${row.ch.name} 线路`}
-            onClick={() => void doCheckLines(key, row.ch.urls)}
-          >
-            <Activity />
-          </Button>
+          <DataTableRowActions
+            label={`操作 ${row.original.ch.name}`}
+            actions={[
+              {
+                label: "检测线路",
+                icon: Activity,
+                disabled: checkingKey === key,
+                onSelect: () => void doCheckLines(key, row.original.ch.urls),
+              },
+            ]}
+          />
         );
       },
+      enableSorting: false,
+      enableHiding: false,
+      meta: { thClassName: "w-[13%]" },
     },
   ];
 
@@ -610,12 +633,9 @@ function ExternalLiveSourceDetailPage({
                       />
 
                       {groupExpanded && (
-                        <DataTable
+                        <ChannelTable
+                          rows={g.channels.map((ch, ci) => ({ ch, ci, gi }))}
                           columns={channelColumns(gi)}
-                          rows={g.channels.map((ch, ci) => ({ ch, ci }))}
-                          rowKey={(row) => keyOf(gi, row.ci)}
-                          tableClassName="table-fixed"
-                          empty={<StateEmpty description="该分组暂无频道" />}
                         />
                       )}
                     </section>

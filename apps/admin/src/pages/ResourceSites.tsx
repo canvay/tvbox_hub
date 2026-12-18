@@ -2,13 +2,19 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   ConfirmDialog,
-  DataTable,
   notify,
   PageHeader,
   StateEmpty,
-  type DataTableColumn,
 } from "@/components/common";
-import { Plus, Zap } from "lucide-react";
+import {
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Activity, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -237,46 +243,56 @@ function ResourceSitesPage() {
     }
   }
 
-  const columns: DataTableColumn<ResourceSite>[] = [
+  const healthFilterFn = (
+    row: { getValue: (id: string) => unknown },
+    id: string,
+    value: unknown,
+  ) => !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
+
+  const columns: ColumnDef<ResourceSite>[] = [
     {
-      key: "name",
-      header: "名称",
-      cell: (site) => (
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
+      cell: ({ row }) => (
         <div className="flex items-center gap-1.5">
-          <SiteIcon url={site.iconUrl} name={site.name} host={site.host} />
-          {site.name}
+          <SiteIcon url={row.original.iconUrl} name={row.original.name} host={row.original.host} />
+          {row.original.name}
         </div>
       ),
-      cellClassName: "font-medium",
+      meta: { label: "名称", tdClassName: "font-medium" },
     },
     {
-      key: "host",
-      header: "网址",
-      cell: (site) => (
-        <ExternalLink href={`https://${site.host}`} className="text-muted-foreground">
-          {`https://${site.host}`}
+      accessorKey: "host",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="网址" />,
+      cell: ({ row }) => (
+        <ExternalLink href={`https://${row.original.host}`} className="text-muted-foreground">
+          {`https://${row.original.host}`}
         </ExternalLink>
       ),
-      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+      meta: { label: "网址", tdClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground" },
     },
     {
-      key: "interfaces",
-      header: "接口",
-      cell: (site) => (
+      id: "interfaces",
+      accessorFn: (site) => site.interfaceCount,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="接口" />,
+      cell: ({ row }) => (
         <button
           type="button"
           className="cursor-pointer tabular-nums underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          onClick={() => setDetailSiteId(site.id)}
+          onClick={() => setDetailSiteId(row.original.id)}
           title="查看接口详情"
         >
-          {site.interfaceCount}
+          {row.original.interfaceCount}
         </button>
       ),
+      meta: { label: "接口" },
     },
     {
-      key: "health",
-      header: "状态（延迟）",
-      cell: (site) => {
+      id: "health",
+      accessorFn: (site) => site.healthStatus,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="状态（延迟）" />,
+      cell: ({ row }) => {
+        const site = row.original;
         const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
         return (
           <button
@@ -295,60 +311,84 @@ function ResourceSitesPage() {
           </button>
         );
       },
+      filterFn: healthFilterFn,
+      meta: { label: "状态（延迟）" },
     },
     {
-      key: "remark",
-      header: "备注",
-      cell: (site) => site.remark ?? "-",
-      cellClassName: "max-w-60 truncate text-muted-foreground",
+      accessorKey: "remark",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
+      cell: ({ row }) => row.original.remark ?? "-",
+      meta: { label: "备注", tdClassName: "max-w-60 truncate text-muted-foreground" },
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      cell: (site) => (
-        <div className="flex gap-0.5">
-          <Button variant="link" size="sm" disabled={checkingId === site.id} onClick={() => void handleCheck(site)}>
-            检测
-          </Button>
-          <Button variant="link" size="sm" onClick={() => setDetailSiteId(site.id)}>
-            查看
-          </Button>
-          <Button variant="link" size="sm" onClick={() => void openEdit(site)}>
-            编辑
-          </Button>
-          <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(site)}>
-            删除
-          </Button>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const site = row.original;
+        return (
+          <DataTableRowActions
+            label={`操作 ${site.name}`}
+            actions={[
+              {
+                label: "检测",
+                icon: Activity,
+                disabled: checkingId === site.id,
+                onSelect: () => void handleCheck(site),
+              },
+              { label: "查看", icon: Eye, onSelect: () => setDetailSiteId(site.id) },
+              { label: "编辑", icon: Pencil, onSelect: () => void openEdit(site) },
+              {
+                label: "删除",
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => setDeleteTarget(site),
+              },
+            ]}
+          />
+        );
+      },
+      enableSorting: false,
+      enableHiding: false,
     },
   ];
 
-  const recordColumns: DataTableColumn<HealthRecord>[] = [
+  const recordColumns: ColumnDef<HealthRecord>[] = [
     {
-      key: "checkedAt",
-      header: "时间",
-      cell: (r) => new Date(r.checkedAt).toLocaleString("zh-CN"),
-      cellClassName: "text-xs text-muted-foreground",
+      accessorKey: "checkedAt",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="时间" />,
+      cell: ({ row }) => new Date(row.original.checkedAt).toLocaleString("zh-CN"),
+      meta: { label: "时间", tdClassName: "text-xs text-muted-foreground" },
     },
     {
-      key: "result",
+      id: "result",
+      accessorFn: (r) => (r.ok ? "ok" : "failed"),
       header: "结果",
-      cell: (r) => <Badge variant={r.ok ? "ok" : "danger"}>{r.ok ? "可用" : "失效"}</Badge>,
+      cell: ({ row }) => (
+        <Badge variant={row.original.ok ? "ok" : "danger"}>{row.original.ok ? "可用" : "失效"}</Badge>
+      ),
+      meta: { label: "结果" },
     },
     {
-      key: "latency",
-      header: "延迟",
-      cell: (r) => (r.latencyMs === null ? "-" : `${r.latencyMs}ms`),
-      cellClassName: "tabular-nums",
+      id: "latency",
+      accessorFn: (r) => r.latencyMs ?? -1,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="延迟" />,
+      cell: ({ row }) => (row.original.latencyMs === null ? "-" : `${row.original.latencyMs}ms`),
+      meta: { label: "延迟", tdClassName: "tabular-nums" },
     },
     {
-      key: "reason",
+      accessorKey: "reason",
       header: "原因",
-      cell: (r) => r.reason ?? "-",
-      cellClassName: "max-w-48 truncate text-muted-foreground",
+      cell: ({ row }) => row.original.reason ?? "-",
+      meta: { label: "原因", tdClassName: "max-w-48 truncate text-muted-foreground" },
     },
   ];
+
+  const { table } = useDataTable({ data: items, columns, getRowId: (site) => String(site.id) });
+  const { table: recordTable } = useDataTable({
+    data: records,
+    columns: recordColumns,
+    getRowId: (r) => String(r.id),
+  });
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -367,32 +407,29 @@ function ResourceSitesPage() {
           </>
         }
       />
-        <div className="mb-4 flex flex-wrap gap-2">
-          <Input
-            placeholder="按站点名称搜索"
-            className="w-56"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <Select value={healthFilter} onValueChange={setHealthFilter}>
-            <SelectTrigger className="w-32" aria-label="健康筛选">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部状态</SelectItem>
-              {Object.entries(HEALTH_LABELS).map(([key, value]) => (
-                <SelectItem key={key} value={key}>
-                  {value.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      <DataTable
-        columns={columns}
-        rows={items}
-        rowKey={(site) => site.id}
+      <DataTableView
+        table={table}
         loading={loading}
+        toolbar={
+          <DataTableToolbar
+            table={table}
+            searchPlaceholder="按站点名称搜索"
+            searchValue={search}
+            onSearchChange={setSearch}
+            filters={[
+              {
+                columnId: "health",
+                title: "状态",
+                options: Object.entries(HEALTH_LABELS).map(([key, value]) => ({
+                  label: value.label,
+                  value: key,
+                })),
+                value: healthFilter === "all" ? [] : [healthFilter],
+                onValueChange: (values) => setHealthFilter(values[0] ?? "all"),
+              },
+            ]}
+          />
+        }
         empty={<StateEmpty description="还没有站点——点右上角「新建站点」添加一个互联网影视资源站" />}
       />
 
@@ -483,10 +520,8 @@ function ResourceSitesPage() {
             <DialogTitle>{recordsFor ? `检测记录：${recordsFor.name}` : "检测记录"}</DialogTitle>
           </DialogHeader>
           <div className="max-h-96 overflow-y-auto">
-            <DataTable
-              columns={recordColumns}
-              rows={records}
-              rowKey={(r) => r.id}
+            <DataTableView
+              table={recordTable}
               loading={recordsLoading}
               empty={<StateEmpty description="还没有检测记录" />}
             />

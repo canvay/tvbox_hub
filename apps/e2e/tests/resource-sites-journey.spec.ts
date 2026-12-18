@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { clickRowAction, rowActionButton } from "./row-actions";
 
 async function openApp(page: import("@playwright/test").Page) {
   await page.goto("/");
@@ -30,7 +31,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   // 操作列去掉「记录」「接口」，改用「查看」
   await expect(siteRow.getByRole("button", { name: "记录", exact: true })).toHaveCount(0);
   await expect(siteRow.getByRole("button", { name: "接口", exact: true })).toHaveCount(0);
-  await expect(siteRow.getByRole("button", { name: "查看", exact: true })).toBeVisible();
+  await expect(rowActionButton(siteRow)).toBeVisible();
 
   // 名称允许重复；host 重复被拒
   await page.getByRole("button", { name: "新建站点" }).click();
@@ -40,11 +41,8 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await sameNameDialog.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // 删除同名站点，避免干扰后续基于名称的定位
-  await page
-    .getByRole("row", { name: new RegExp(SITE_NAME) })
-    .last()
-    .getByRole("button", { name: "删除" })
-    .click();
+  const duplicateRow = page.getByRole("row", { name: new RegExp(SITE_NAME) }).last();
+  await clickRowAction(page, duplicateRow, "删除");
   await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
   // 同 host 重复被拒
   await page.getByRole("button", { name: "新建站点" }).click();
@@ -76,7 +74,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await detailDialog.getByRole("button", { name: "关闭" }).click();
 
   // 操作列「查看」同样打开该站点详情
-  await siteRow.getByRole("button", { name: "查看", exact: true }).click();
+  await clickRowAction(page, siteRow, "查看");
   await expect(page.getByRole("dialog").getByText(`站点详情：${SITE_NAME}`)).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
 
@@ -88,7 +86,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
 
   // 删除站点：接口保留但解除关联
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
-  await siteRow.getByRole("button", { name: "删除" }).click();
+  await clickRowAction(page, siteRow, "删除");
   await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
   await expect(siteRow).toHaveCount(0);
 

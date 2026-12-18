@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { clickRowAction } from "./row-actions";
 
 async function openApp(page: Page) {
   await page.goto("/");
@@ -28,7 +29,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await add.getByRole("button", { name: /确\s*定/ }).click();
 
   const row = page.getByRole("row", { name: new RegExp(NAME) });
-  await row.getByRole("button", { name: "编辑" }).click();
+  await clickRowAction(page, row, "编辑");
   const edit = page.getByRole("dialog");
   await edit.getByLabel("扩展参数（ext）").fill('{"flag":"ad"}');
   await edit.getByLabel("绑定的 Jar 包（Java 爬虫源）").click();

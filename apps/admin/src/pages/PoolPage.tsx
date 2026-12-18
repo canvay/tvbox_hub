@@ -3,12 +3,18 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ConfirmDialog,
-  DataTable,
   notify,
   PageHeader,
   StateEmpty,
-  type DataTableColumn,
 } from "@/components/common";
+import {
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   FlagPoolItem,
@@ -149,63 +155,62 @@ function makeJarColumns({
   onViewInterfaces: (item: SpiderJarPoolItem) => void;
   onEdit: (item: SpiderJarPoolItem) => void;
   onDelete: (item: SpiderJarPoolItem) => void;
-}): DataTableColumn<SpiderJarPoolItem>[] {
+}): ColumnDef<SpiderJarPoolItem>[] {
   return [
-    { key: "name", header: "标题", cell: (item) => item.name, cellClassName: "font-medium" },
     {
-      key: "url",
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="标题" />,
+      cell: ({ row }) => row.original.name,
+      meta: { label: "标题", tdClassName: "font-medium" },
+    },
+    {
+      accessorKey: "url",
       header: "地址",
-      cell: (item) => <ExternalLink href={item.url} />,
-      cellClassName: "max-w-96 truncate font-mono text-xs text-muted-foreground",
+      cell: ({ row }) => <ExternalLink href={row.original.url} />,
+      meta: { label: "地址", tdClassName: "max-w-96 truncate font-mono text-xs text-muted-foreground" },
     },
     {
-      key: "md5",
-      header: "md5",
-      cell: (item) => item.md5 || "—",
-      cellClassName: "font-mono text-xs",
+      accessorKey: "md5",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="md5" />,
+      cell: ({ row }) => row.original.md5 || "—",
+      meta: { label: "md5", tdClassName: "font-mono text-xs" },
     },
     {
-      key: "interfaces",
-      header: "接口",
-      cell: (item) => (
+      id: "interfaces",
+      accessorFn: (item) => item.interfaceCount,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="接口" />,
+      cell: ({ row }) => (
         <button
           type="button"
           className="cursor-pointer underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          aria-label={`查看 ${item.name} 包含的接口`}
+          aria-label={`查看 ${row.original.name} 包含的接口`}
           title="查看包含的接口"
-          onClick={() => onViewInterfaces(item)}
+          onClick={() => onViewInterfaces(row.original)}
         >
-          {item.interfaceCount}
+          {row.original.interfaceCount}
         </button>
       ),
-      cellClassName: "tabular-nums",
+      meta: { label: "接口", tdClassName: "tabular-nums" },
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      headClassName: "w-24",
-      cell: (item) => (
-        <div className="flex gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`编辑 Jar 包 ${item.name}`}
-            title="编辑"
-            onClick={() => onEdit(item)}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            variant="link-danger"
-            size="icon"
-            aria-label={`删除 Jar 包 ${item.name}`}
-            title="删除"
-            onClick={() => onDelete(item)}
-          >
-            <Trash2 />
-          </Button>
-        </div>
+      cell: ({ row }) => (
+        <DataTableRowActions
+          label={`操作 Jar 包 ${row.original.name}`}
+          actions={[
+            { label: "编辑", icon: Pencil, onSelect: () => onEdit(row.original) },
+            {
+              label: "删除",
+              icon: Trash2,
+              destructive: true,
+              onSelect: () => onDelete(row.original),
+            },
+          ]}
+        />
       ),
+      enableSorting: false,
+      enableHiding: false,
     },
   ];
 }
@@ -337,8 +342,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     }
   }
 
-  if (loading) return <Spinner text={`加载${meta.title}…`} />;
-
+  const jarRows = items.filter((item): item is SpiderJarPoolItem => "md5" in item);
   const jarColumns = makeJarColumns({
     onViewInterfaces: (item) => void openInterfaces(item),
     onEdit: (item) =>
@@ -353,6 +357,13 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     onDelete: (item) =>
       setDeleting({ id: item.id, label: item.name, profiles: item.profiles }),
   });
+  const { table: jarTable } = useDataTable({
+    data: jarRows,
+    columns: jarColumns,
+    getRowId: (item) => String(item.id),
+  });
+
+  if (loading) return <Spinner text={`加载${meta.title}…`} />;
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -370,14 +381,11 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
           {items.length === 0 ? (
             <StateEmpty description={meta.emptyHint} />
           ) : kind === "spider-jars" ? (
-            <div className="rounded-base border border-border">
-              <DataTable
-                columns={jarColumns}
-                rows={items.filter((item): item is SpiderJarPoolItem => "md5" in item)}
-                rowKey={(item) => item.id}
-                empty={<StateEmpty description={meta.emptyHint} />}
-              />
-            </div>
+            <DataTableView
+              table={jarTable}
+              toolbar={<DataTableToolbar table={jarTable} />}
+              empty={<StateEmpty description={meta.emptyHint} />}
+            />
           ) : (
             <ul className="divide-y divide-border rounded-base border border-border">
               {items.map((item) => (

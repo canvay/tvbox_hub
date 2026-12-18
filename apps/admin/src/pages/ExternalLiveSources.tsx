@@ -1,21 +1,38 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  useReactTable,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getSortedRowModel,
+  getPaginationRowModel,
+  getFacetedRowModel,
+  getFacetedUniqueValues,
+  type ColumnDef,
+  type PaginationState,
+  type RowSelectionState,
+  type SortingState,
+  type VisibilityState,
+} from "@tanstack/react-table";
+import {
   ConfirmDialog,
-  DataTable,
   notify,
   PageHeader,
   StateEmpty,
   HealthBadge,
-  type DataTableColumn,
 } from "@/components/common";
+import {
+  DataTableBulkActions,
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+} from "@/components/data-table";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORIES,
   EXTERNAL_LIVE_CATEGORY_LABELS,
-  type ExternalLiveCategory,
   type ExternalLiveSource,
-  type HealthStatus,
 } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,13 +47,6 @@ import {
 import { ExternalLink } from "@/components/external-link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 interface FormState {
   name: string;
@@ -56,14 +66,16 @@ function ExternalLiveSourcesPage() {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ExternalLiveSource | null>(null);
-  const [filter, setFilter] = useState<ExternalLiveCategory | "all">("all");
-  const [healthFilter, setHealthFilter] = useState<HealthStatus | "all">("all");
-  const [search, setSearch] = useState("");
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 20,
+  });
   const [checkingId, setCheckingId] = useState<number | null>(null);
   const [batchBusy, setBatchBusy] = useState<"check" | "delete" | null>(null);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
-  const [batchMode, setBatchMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -150,7 +162,7 @@ function ExternalLiveSourcesPage() {
   }
 
   async function handleBatchCheck() {
-    const ids = [...selectedIds];
+    const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
     if (!ids.length) return;
     setBatchBusy("check");
     try {
@@ -171,6 +183,7 @@ function ExternalLiveSourcesPage() {
         `已检测 ${body.checked ?? 0} 个，其中 ${failed} 个不通` +
           (body.missing ? `，${body.missing} 个不存在` : ""),
       );
+      table.resetRowSelection();
       await load();
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "批量检测失败");
@@ -180,7 +193,7 @@ function ExternalLiveSourcesPage() {
   }
 
   async function handleBatchDelete() {
-    const ids = [...selectedIds];
+    const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
     if (!ids.length) return;
     setBatchBusy("delete");
     try {
@@ -199,53 +212,13 @@ function ExternalLiveSourcesPage() {
         `已删除 ${body.deleted ?? 0} 个` + (body.missing ? `，${body.missing} 个不存在` : ""),
       );
       setBatchDeleteOpen(false);
-      setSelectedIds(new Set());
+      table.resetRowSelection();
       await load();
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "批量删除失败");
     } finally {
       setBatchBusy(null);
     }
-  }
-
-  const visibleItems = items.filter(
-    (item) =>
-      (!search || item.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())) &&
-      (filter === "all" || item.category === filter) &&
-      (healthFilter === "all" || item.healthStatus === healthFilter),
-  );
-
-  // 筛选条件变化时清空勾选，保证勾选始终落在当前筛选结果内
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [search, filter, healthFilter]);
-
-  function toggleSelected(id: number, checked: boolean) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }
-
-  function selectAllVisible() {
-    setSelectedIds(new Set(visibleItems.map((item) => item.id)));
-  }
-
-  function invertSelectedVisible() {
-    setSelectedIds((prev) => {
-      const next = new Set<number>();
-      for (const item of visibleItems) {
-        if (!prev.has(item.id)) next.add(item.id);
-      }
-      return next;
-    });
-  }
-
-  function exitBatchMode() {
-    setBatchMode(false);
-    setSelectedIds(new Set());
   }
 
   function renderHealth(item: ExternalLiveSource) {
@@ -261,87 +234,129 @@ function ExternalLiveSourcesPage() {
     );
   }
 
-  const columns: DataTableColumn<ExternalLiveSource>[] = [
-    ...(batchMode
-      ? [
-          {
-            key: "select",
-            header: "选择",
-            cell: (item: ExternalLiveSource) => (
-              <Checkbox
-                checked={selectedIds.has(item.id)}
-                onCheckedChange={(checked) => toggleSelected(item.id, checked === true)}
-                aria-label={`选择 ${item.name}`}
-              />
-            ),
-            headClassName: "w-10",
-          },
-        ]
-      : []),
-    { key: "name", header: "名称", cell: (item) => <span className="font-medium">{item.name}</span> },
+  const arrayFilter = (row: { getValue: (id: string) => unknown }, id: string, value: unknown) =>
+    !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
+
+  const columns: ColumnDef<ExternalLiveSource>[] = [
     {
-      key: "category",
-      header: "类型",
-      cell: (item) =>
-        item.category ? (
-          <Badge variant="outline">{EXTERNAL_LIVE_CATEGORY_LABELS[item.category]}</Badge>
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="全选本页"
+          className="translate-y-0.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={`选择 ${row.original.name}`}
+          className="translate-y-0.5"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { thClassName: "w-10" },
+    },
+    {
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      meta: { label: "名称" },
+    },
+    {
+      accessorKey: "category",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="类型" />,
+      cell: ({ row }) =>
+        row.original.category ? (
+          <Badge variant="outline">{EXTERNAL_LIVE_CATEGORY_LABELS[row.original.category]}</Badge>
         ) : (
           <span className="text-xs text-subtle">未识别</span>
         ),
+      filterFn: arrayFilter,
+      meta: { label: "类型" },
     },
     {
-      key: "url",
+      accessorKey: "url",
       header: "订阅地址",
-      cell: (item) => <ExternalLink href={item.url} className="text-muted-foreground" />,
-      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+      cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
+      meta: { label: "订阅地址", tdClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground" },
     },
-    { key: "health", header: "状态（延迟）", cell: (item) => renderHealth(item) },
     {
-      key: "actions",
+      id: "health",
+      accessorFn: (item) => item.healthStatus,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="状态（延迟）" />,
+      cell: ({ row }) => renderHealth(row.original),
+      filterFn: arrayFilter,
+      meta: { label: "状态（延迟）" },
+    },
+    {
+      id: "actions",
       header: "操作",
-      cell: (item) => (
-        <div className="flex items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            title="查看详情"
-            aria-label={`查看详情 ${item.name}`}
-            onClick={() => { window.location.hash = `#/external-live/${item.id}`; }}
-          >
-            <Eye />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="检测"
-            aria-label={`检测 ${item.name}`}
-            disabled={checkingId === item.id}
-            onClick={() => void handleCheck(item)}
-          >
-            {checkingId === item.id ? <Loader2 className="animate-spin" /> : <Activity />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            title="编辑"
-            aria-label={`编辑 ${item.name}`}
-            onClick={() => openForm(item)}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            variant="link-danger"
-            size="icon"
-            title="删除"
-            aria-label={`删除 ${item.name}`}
-            onClick={() => setDeleteTarget(item)}
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const item = row.original;
+        return (
+          <DataTableRowActions
+            label={`操作 ${item.name}`}
+            actions={[
+              {
+                label: "查看详情",
+                icon: Eye,
+                onSelect: () => { window.location.hash = `#/external-live/${item.id}`; },
+              },
+              {
+                label: "检测",
+                icon: Activity,
+                disabled: checkingId === item.id,
+                onSelect: () => void handleCheck(item),
+              },
+              { label: "编辑", icon: Pencil, onSelect: () => openForm(item) },
+              {
+                label: "删除",
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => setDeleteTarget(item),
+              },
+            ]}
+          />
+        );
+      },
+      enableSorting: false,
+      enableHiding: false,
     },
   ];
+
+  const table = useReactTable({
+    data: items,
+    columns,
+    state: { sorting, columnVisibility, rowSelection, pagination },
+    getRowId: (row) => String(row.id),
+    enableRowSelection: true,
+    onSortingChange: setSorting,
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    onPaginationChange: setPagination,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    getFacetedRowModel: getFacetedRowModel(),
+    getFacetedUniqueValues: getFacetedUniqueValues(),
+  });
+
+  const pageCount = table.getPageCount();
+
+  useEffect(() => {
+    if (pageCount > 0 && pagination.pageIndex >= pageCount) {
+      table.setPageIndex(pageCount - 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageCount, pagination.pageIndex]);
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -349,92 +364,14 @@ function ExternalLiveSourcesPage() {
         title="外部直播源"
         description="保存订阅地址，添加时自动抓取识别；查看只读最近快照，可重新拉取、勾选导入频道。"
         actions={
-          <>
-          {batchMode ? (
-            <>
-              <Button variant="ghost" onClick={exitBatchMode}>
-                取消勾选
-              </Button>
-              <Button variant="ghost" onClick={selectAllVisible}>
-                全选
-              </Button>
-              <Button variant="ghost" onClick={invertSelectedVisible}>
-                反选
-              </Button>
-              <span className="text-xs tabular-nums text-muted-foreground">
-                已选 {selectedIds.size}/{visibleItems.length}
-              </span>
-              <Button
-                variant="secondary"
-                disabled={batchBusy !== null || selectedIds.size === 0}
-                onClick={() => void handleBatchCheck()}
-              >
-                {batchBusy === "check" ? <Loader2 className="animate-spin" /> : <Activity />}
-                批量检测
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={batchBusy !== null || selectedIds.size === 0}
-                onClick={() => setBatchDeleteOpen(true)}
-              >
-                {batchBusy === "delete" ? <Loader2 className="animate-spin" /> : <Trash2 />}
-                批量删除
-              </Button>
-            </>
-          ) : (
-            <Button variant="secondary" onClick={() => setBatchMode(true)}>
-              批量操作
-            </Button>
-          )}
           <Button onClick={() => openForm(null)}>
             <Plus />
             添加外部直播源
           </Button>
-          </>
         }
       />
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Input
-              placeholder="按名称搜索"
-              className="w-48"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Select
-              value={filter}
-              onValueChange={(v) => setFilter(v as ExternalLiveCategory | "all")}
-            >
-              <SelectTrigger className="w-28" aria-label="类型筛选">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部类型</SelectItem>
-                {EXTERNAL_LIVE_CATEGORIES.map((cat) => (
-                  <SelectItem key={cat} value={cat}>
-                    {EXTERNAL_LIVE_CATEGORY_LABELS[cat]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={healthFilter}
-              onValueChange={(v) => setHealthFilter(v as HealthStatus | "all")}
-            >
-              <SelectTrigger className="w-28" aria-label="健康筛选">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部状态</SelectItem>
-                <SelectItem value="ok">可用</SelectItem>
-                <SelectItem value="failed">失效</SelectItem>
-                <SelectItem value="unknown">未测</SelectItem>
-              </SelectContent>
-            </Select>
-        </div>
-      <DataTable
-        columns={columns}
-        rows={visibleItems}
-        rowKey={(item) => item.id}
+      <DataTableView
+        table={table}
         loading={loading}
         empty={
           items.length === 0 ? (
@@ -443,8 +380,60 @@ function ExternalLiveSourcesPage() {
             <StateEmpty description="当前筛选下没有外部直播源" />
           )
         }
-      />
-        {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个外部直播源</p>}
+        toolbar={
+          <DataTableToolbar
+            table={table}
+            searchPlaceholder="按名称搜索"
+            searchKey="name"
+            filters={[
+              {
+                columnId: "category",
+                title: "类型",
+                options: EXTERNAL_LIVE_CATEGORIES.map((cat) => ({
+                  label: EXTERNAL_LIVE_CATEGORY_LABELS[cat],
+                  value: cat,
+                })),
+                counts: table.getColumn("category")?.getFacetedUniqueValues() as
+                  | Map<string, number>
+                  | undefined,
+              },
+              {
+                columnId: "health",
+                title: "状态",
+                options: [
+                  { label: "可用", value: "ok" },
+                  { label: "失效", value: "failed" },
+                  { label: "未测", value: "unknown" },
+                ],
+                counts: table.getColumn("health")?.getFacetedUniqueValues() as
+                  | Map<string, number>
+                  | undefined,
+              },
+            ]}
+          />
+        }
+      >
+        <DataTableBulkActions table={table} entityName="直播源">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={batchBusy !== null}
+            onClick={() => void handleBatchCheck()}
+          >
+            {batchBusy === "check" ? <Loader2 className="animate-spin" /> : <Activity />}
+            批量检测
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={batchBusy !== null}
+            onClick={() => setBatchDeleteOpen(true)}
+          >
+            {batchBusy === "delete" ? <Loader2 className="animate-spin" /> : <Trash2 />}
+            批量删除
+          </Button>
+        </DataTableBulkActions>
+      </DataTableView>
 
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent>
@@ -504,7 +493,9 @@ function ExternalLiveSourcesPage() {
         open={batchDeleteOpen}
         onOpenChange={setBatchDeleteOpen}
         title="批量删除已勾选的外部直播源？"
-        description={<>将删除已勾选的 {selectedIds.size} 个外部直播源；快照与解析结果一并删除，已导入的频道不受影响。</>}
+        description={
+          <>将删除已勾选的 {table.getFilteredSelectedRowModel().rows.length} 个外部直播源；快照与解析结果一并删除，已导入的频道不受影响。</>
+        }
         confirmLabel="确定删除"
         busy={batchBusy !== null}
         onConfirm={() => void handleBatchDelete()}

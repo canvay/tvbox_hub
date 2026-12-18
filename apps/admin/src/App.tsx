@@ -140,7 +140,7 @@ export default function App() {
           <LayoutProvider>
             <SidebarProvider defaultOpen={getCookie("sidebar_state") !== "false"}>
               <AppSidebar />
-              <SidebarInset className="@container/content overflow-y-auto">
+              <SidebarInset className="@container/content h-svh overflow-y-auto">
                 {route.page === "overview" && <Overview />}
                 {route.page === "resourceSites" && <ResourceSites />}
                 {route.page === "sites" && <Sites />}

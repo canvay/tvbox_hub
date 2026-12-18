@@ -5,10 +5,16 @@ import {
   PageHeader,
   StateEmpty,
   ConfirmDialog,
-  DataTable,
-  type DataTableColumn,
 } from "@/components/common";
-import { Plus } from "lucide-react";
+import {
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { Parse, ParseType } from "@tvbox-hub/shared";
 import { PARSE_TYPES, PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
@@ -123,38 +129,52 @@ function ParsesPage() {
     await load();
   }
 
-  const columns: DataTableColumn<Parse>[] = [
-    { key: "name", header: "名称", cell: (p) => <span className="font-medium">{p.name}</span> },
+  const columns: ColumnDef<Parse>[] = [
     {
-      key: "type",
-      header: "类型",
-      cell: (p) => (
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
+      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      meta: { label: "名称" },
+    },
+    {
+      accessorKey: "type",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="类型" />,
+      cell: ({ row }) => (
         <Badge variant="outline">
-          {p.type} · {PARSE_TYPE_LABELS[p.type]}
+          {row.original.type} · {PARSE_TYPE_LABELS[row.original.type]}
         </Badge>
       ),
+      meta: { label: "类型" },
     },
     {
-      key: "url",
+      accessorKey: "url",
       header: "解析地址",
-      cell: (p) => <ExternalLink href={p.url} className="text-muted-foreground" />,
-      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+      cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
+      meta: { label: "解析地址", tdClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground" },
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      cell: (p) => (
-        <div className="flex gap-0.5">
-          <Button variant="link" size="sm" onClick={() => openEdit(p)}>
-            编辑
-          </Button>
-          <Button variant="link-danger" size="sm" onClick={() => setDeleteTarget(p)}>
-            删除
-          </Button>
-        </div>
+      cell: ({ row }) => (
+        <DataTableRowActions
+          label={`操作 ${row.original.name}`}
+          actions={[
+            { label: "编辑", icon: Pencil, onSelect: () => openEdit(row.original) },
+            {
+              label: "删除",
+              icon: Trash2,
+              destructive: true,
+              onSelect: () => setDeleteTarget(row.original),
+            },
+          ]}
+        />
       ),
+      enableSorting: false,
+      enableHiding: false,
     },
   ];
+
+  const { table } = useDataTable({ data: items, columns, getRowId: (p) => String(p.id) });
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -167,14 +187,12 @@ function ParsesPage() {
           </Button>
         }
       />
-      <DataTable
-        columns={columns}
-        rows={items}
-        rowKey={(p) => p.id}
+      <DataTableView
+        table={table}
         loading={loading}
+        toolbar={<DataTableToolbar table={table} />}
         empty={<StateEmpty description="还没有解析器——点右上角「添加解析器」" />}
       />
-      {items.length > 0 && <p className="mt-2 text-xs text-subtle">共 {items.length} 个解析器</p>}
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>

@@ -1,4 +1,29 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { clickRowAction } from "./row-actions";
+
+/** 分面筛选器：打开 Popover 并选中一个选项（多选面板保持打开，结束后点触发器关闭） */
+async function pickFacet(page: Page, title: string, option: string) {
+  await openFacet(page, title);
+  await page.getByRole("option", { name: option, exact: true }).click();
+  await closeFacet(page, title);
+}
+
+/** 分面筛选器：清除某个维度的筛选 */
+async function clearFacet(page: Page, title: string) {
+  await openFacet(page, title);
+  await page.getByRole("option", { name: "清除筛选" }).click();
+  await closeFacet(page, title);
+}
+
+async function openFacet(page: Page, title: string) {
+  const trigger = page.getByRole("button", { name: `筛选：${title}` });
+  if ((await trigger.getAttribute("data-state")) !== "open") await trigger.click();
+}
+
+async function closeFacet(page: Page, title: string) {
+  const trigger = page.getByRole("button", { name: `筛选：${title}` });
+  if ((await trigger.getAttribute("data-state")) === "open") await trigger.click();
+}
 
 // 外部直播源旅程：添加（自动抓取一次）→ 健康状态（检测、落库、筛选）→ 显式重新拉取 → 自动解析 → 编辑态改名 → 级联勾选导入与去重
 test("外部直播源：抓取快照、解析预览并勾选导入频道", async ({ page }) => {
@@ -15,19 +40,19 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await expect(row).toBeVisible();
 
   // 编辑表单同样不再出现 type 输入框
-  await row.getByRole("button", { name: "编辑 e2e外部直播" }).click();
+  await clickRowAction(page, row, "编辑");
   await expect(page.getByRole("dialog").getByLabel("type", { exact: true })).toHaveCount(0);
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
 
-  const healthCell = row.locator("td").nth(3);
+  const healthCell = row.locator("td").nth(4);
 
   // 健康列：新源默认「未测」；列表「检测」后落库为「可用」并展示最近延迟
   await expect(healthCell.getByText("未测")).toBeVisible();
-  await row.getByRole("button", { name: "检测 e2e外部直播" }).click();
+  await clickRowAction(page, row, "检测");
   await expect(healthCell.getByText("可用")).toBeVisible();
   await expect(healthCell.getByText(/\d+ms/)).toBeVisible();
 
-  await row.getByRole("button", { name: "查看详情" }).click();
+  await clickRowAction(page, row, "查看详情");
   await expect(page.getByText("外部直播源：e2e外部直播")).toBeVisible();
 
   // 首次添加已自动抓取并识别为 TXT；进入详情即自动解析该快照、不联网
@@ -54,7 +79,8 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await expect(page.getByRole("columnheader", { name: "操作" })).toBeVisible();
 
   // 操作列检测按钮：逐条探测线路，汇总与弹窗内均显示连通结果
-  await page.getByRole("button", { name: "检测 e2e外部频道 线路" }).click();
+  const channelRow = page.locator("tbody tr", { hasText: "e2e外部频道" });
+  await clickRowAction(page, channelRow, "检测线路");
   await expect(page.getByText(/1\/1 通/)).toBeVisible();
   await page.getByRole("button", { name: "查看 e2e外部频道 的线路" }).click();
   await expect(page.getByRole("dialog")).toContainText("http://localhost:3198/stream.m3u8");
@@ -94,20 +120,17 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   // 回到列表：详情检测与列表状态同源；刷新后健康状态仍在
   await page.getByRole("button", { name: "返回" }).click();
   const listedRow = page.locator("tbody tr", { hasText: "e2e外部直播" });
-  await expect(listedRow.locator("td").nth(3).getByText("可用")).toBeVisible();
+  await expect(listedRow.locator("td").nth(4).getByText("可用")).toBeVisible();
   await page.reload();
-  await expect(page.locator("tbody tr", { hasText: "e2e外部直播" }).locator("td").nth(3).getByText("可用")).toBeVisible();
+  await expect(page.locator("tbody tr", { hasText: "e2e外部直播" }).locator("td").nth(4).getByText("可用")).toBeVisible();
 
-  // 健康筛选：按状态过滤，与分类筛选叠加
-  const healthSelect = page.getByRole("combobox", { name: "健康筛选" });
-  await healthSelect.click();
-  await page.getByRole("option", { name: "失效" }).click();
+  // 健康筛选：按状态过滤（分面多选），与分类筛选叠加
+  await pickFacet(page, "状态", "失效");
   await expect(page.locator("tbody tr", { hasText: "e2e外部直播" })).toHaveCount(0);
-  await healthSelect.click();
-  await page.getByRole("option", { name: "可用" }).click();
+  await clearFacet(page, "状态");
+  await pickFacet(page, "状态", "可用");
   await expect(page.locator("tbody tr", { hasText: "e2e外部直播" })).toBeVisible();
-  await healthSelect.click();
-  await page.getByRole("option", { name: "全部状态" }).click();
+  await clearFacet(page, "状态");
 
   // 失败路径：订阅地址返回 503，检测后显示「失效」且悬浮提示带失败原因
   await page.getByRole("button", { name: "添加外部直播源" }).click();
@@ -116,26 +139,21 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const failRow = page.locator("tbody tr", { hasText: "e2e失效源" });
   await expect(failRow).toBeVisible();
-  const failHealthCell = failRow.locator("td").nth(3);
+  const failHealthCell = failRow.locator("td").nth(4);
   await expect(failHealthCell.getByText("未测")).toBeVisible();
-  await failRow.getByRole("button", { name: "检测 e2e失效源" }).click();
+  await clickRowAction(page, failRow, "检测");
   await expect(failHealthCell.getByText("失效")).toBeVisible();
   await expect(failHealthCell.locator("div[title]")).toHaveAttribute("title", /HTTP 503/);
-  await healthSelect.click();
-  await page.getByRole("option", { name: "失效" }).click();
+  await pickFacet(page, "状态", "失效");
   await expect(failRow).toBeVisible();
   await expect(page.locator("tbody tr", { hasText: "e2e外部直播" })).toHaveCount(0);
-  await healthSelect.click();
-  await page.getByRole("option", { name: "全部状态" }).click();
+  await clearFacet(page, "状态");
 
   // 回到列表：分类列展示 TXT，按分类筛选可隐藏该源
   await expect(listedRow.getByRole("cell", { name: "TXT", exact: true })).toBeVisible();
-  const categorySelect = page.getByRole("combobox", { name: "类型筛选" });
-  await categorySelect.click();
-  await page.getByRole("option", { name: "M3U" }).click();
+  await pickFacet(page, "类型", "M3U");
   await expect(listedRow).toHaveCount(0);
-  await categorySelect.click();
-  await page.getByRole("option", { name: "全部类型" }).click();
+  await clearFacet(page, "类型");
   await expect(listedRow).toBeVisible();
 
   // 顶部筛选栏：名称搜索与分类/健康筛选叠加
@@ -145,35 +163,32 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await expect(failRow).toBeVisible();
   await search.fill("");
 
-  // 批量模式：参考站点接口页，进入后逐行勾选（全选只作用于当前筛选结果）
-  await healthSelect.click();
-  await page.getByRole("option", { name: "失效" }).click();
-  await page.getByRole("button", { name: "批量操作" }).click();
-  await page.getByRole("button", { name: "全选" }).click();
-  await expect(page.getByText(/已选 1\/1/)).toBeVisible();
+  // 勾选框常驻：按状态筛选后表头「全选本页」只作用于当前筛选结果
+  await pickFacet(page, "状态", "失效");
+  await page.getByRole("checkbox", { name: "全选本页" }).click();
+  await expect(page.locator('[role="toolbar"]')).toBeVisible();
 
-  // 批量检测：只作用于勾选结果，并反馈通过/不通统计
-  await page.getByRole("button", { name: "批量检测" }).click();
+  // 批量检测：只作用于勾选结果，成功后清空勾选
+  await page.locator('[role="toolbar"]').getByRole("button", { name: "批量检测" }).click();
   await expect(page.getByText(/已检测 1 个，其中 1 个不通/)).toBeVisible();
   await expect(failRow.locator("td").nth(4).getByText("失效")).toBeVisible();
   await expect(listedRow).toHaveCount(0);
+  await expect(page.locator('[role="toolbar"]')).toHaveCount(0);
 
   // 批量删除：确认弹窗显示勾选数量，未勾选的源不受影响
-  await page.getByRole("button", { name: "批量删除" }).click();
+  await page.getByRole("checkbox", { name: "全选本页" }).click();
+  await page.locator('[role="toolbar"]').getByRole("button", { name: "批量删除" }).click();
   await expect(page.getByText(/将删除已勾选的 1 个外部直播源/)).toBeVisible();
   await page.getByRole("button", { name: "确定删除" }).click();
   await expect(failRow).toHaveCount(0);
-  await healthSelect.click();
-  await page.getByRole("option", { name: "全部状态" }).click();
+  await clearFacet(page, "状态");
   await expect(listedRow).toBeVisible();
 
-  // 空筛选结果：勾选被清空，批量按钮禁用
+  // 空筛选结果：气泡隐藏（无批量按钮）
   await search.fill("不存在的名字");
-  await expect(page.getByRole("button", { name: "批量检测" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "批量删除" })).toBeDisabled();
+  await expect(page.locator('[role="toolbar"]')).toHaveCount(0);
   await search.fill("");
   await expect(listedRow).toBeVisible();
-  await page.getByRole("button", { name: "取消勾选" }).click();
 
   const lives = (await (await page.request.get("/api/lives")).json()) as {
     items: Array<{

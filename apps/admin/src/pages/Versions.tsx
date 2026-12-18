@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { History } from "lucide-react";
+import { Eye, History, RotateCcw } from "lucide-react";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,18 @@ import {
 } from "@/components/ui/dialog";
 import {
   PageHeader,
-  DataTable,
-  type DataTableColumn,
   StateEmpty,
   ConfirmDialog,
   notify,
 } from "@/components/common";
+import {
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 
 interface VersionMeta {
   id: number;
@@ -99,31 +105,49 @@ function VersionsPage() {
     await load();
   }
 
-  const columns: DataTableColumn<VersionMeta>[] = [
-    { key: "id", header: "版本", cell: (record) => <span className="font-medium">#{record.id}</span> },
+  const columns: ColumnDef<VersionMeta>[] = [
     {
-      key: "createdAt",
-      header: "创建时间",
-      cell: (record) => (
-        <span className="text-muted-foreground">{new Date(record.createdAt).toLocaleString("zh-CN")}</span>
-      ),
+      accessorKey: "id",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="版本" />,
+      cell: ({ row }) => <span className="font-medium">#{row.original.id}</span>,
+      meta: { label: "版本" },
     },
-    { key: "siteCount", header: "站点数", cell: (record) => <Badge variant="default">{record.siteCount}</Badge> },
     {
-      key: "actions",
-      header: "操作",
-      cell: (record) => (
-        <div className="flex gap-0.5">
-          <Button variant="link" size="sm" onClick={() => void openDetail(record.id)}>
-            查看
-          </Button>
-          <Button variant="link" size="sm" onClick={() => setRollbackTarget(record)}>
-            回滚
-          </Button>
-        </div>
+      accessorKey: "createdAt",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="创建时间" />,
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">{new Date(row.original.createdAt).toLocaleString("zh-CN")}</span>
       ),
+      meta: { label: "创建时间" },
+    },
+    {
+      accessorKey: "siteCount",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="站点数" />,
+      cell: ({ row }) => <Badge variant="default">{row.original.siteCount}</Badge>,
+      meta: { label: "站点数" },
+    },
+    {
+      id: "actions",
+      header: "操作",
+      cell: ({ row }) => (
+        <DataTableRowActions
+          label={`操作版本 ${row.original.id}`}
+          actions={[
+            { label: "查看", icon: Eye, onSelect: () => void openDetail(row.original.id) },
+            {
+              label: "回滚",
+              icon: RotateCcw,
+              onSelect: () => setRollbackTarget(row.original),
+            },
+          ]}
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
     },
   ];
+
+  const { table } = useDataTable({ data: items, columns, getRowId: (record) => String(record.id) });
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -138,11 +162,10 @@ function VersionsPage() {
         }
       />
       <div className="flex flex-col gap-4">
-        <DataTable
-          columns={columns}
-          rows={items}
-          rowKey={(record) => record.id}
+        <DataTableView
+          table={table}
           loading={loading}
+          toolbar={<DataTableToolbar table={table} />}
           empty={<StateEmpty title="还没有版本" description="点右上角「生成版本」保存当前配置" />}
         />
 
