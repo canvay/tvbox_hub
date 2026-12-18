@@ -1,13 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 // 外部直播源旅程：添加（自动抓取一次）→ 健康状态（检测、落库、筛选）→ 显式重新拉取 → 自动解析 → 编辑态改名 → 级联勾选导入与去重
 test("外部直播源：抓取快照、解析预览并勾选导入频道", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   await page.getByRole("link", { name: "外部直播源" }).click();
   await page.getByRole("button", { name: "添加外部直播源" }).click();

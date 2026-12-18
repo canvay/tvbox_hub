@@ -1,13 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 // 直播订阅旅程：频道/分组 → 订阅 → 方案引用（内置/外链）→ 输出校验
 test("直播订阅：建组频道、组合订阅、方案内置与外链输出", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 频道分组页建组，直播频道页建频道
   await page.getByRole("link", { name: "直播分组" }).click();

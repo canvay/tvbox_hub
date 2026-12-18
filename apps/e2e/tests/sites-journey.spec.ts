@@ -1,14 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
-// 登录并进入站点管理页（票 03 起的旅程前置）
+// 进入站点管理页（票 03 起的旅程前置）
 async function gotoSitesPage(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await expect(page.getByText("请登录管理后台")).toBeVisible();
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   await page.getByRole("link", { name: "影视接口", exact: true }).click();
   await expect(page.getByRole("button", { name: "添加接口" })).toBeVisible();

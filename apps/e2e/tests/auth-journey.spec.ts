@@ -1,5 +1,8 @@
-import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
+import { test, expect, request as playwrightRequest } from "@playwright/test";
+import { E2E_ADMIN, E2E_STORAGE_STATE } from "../playwright.config";
+
+// 本文件的用例验证登录页与未登录守卫，需覆盖全局预登录的 storageState。
+test.use({ storageState: { cookies: [], origins: [] } });
 
 // 登录页的共同前置：打开首页即应落在登录页（未登录守卫）
 async function gotoLoginPage(page: import("@playwright/test").Page) {
@@ -149,6 +152,20 @@ test("设置页改账密：旧会话失效，需用新账密重新登录", async
         data: { currentPassword: NEW_PASS, username: E2E_ADMIN.username, password: E2E_ADMIN.password },
       });
       expect(restore.ok()).toBeTruthy();
+      // 账密变更会递增凭据版本，预登录 cookie 随之失效；重写本分片的 storageState，
+      // 否则后续用例会带着旧会话落到登录页。
+      const ctx = await playwrightRequest.newContext({
+        baseURL: `http://localhost:${process.env.E2E_API_PORT ?? 3199}`,
+      });
+      try {
+        const reloginAgain = await ctx.post("/api/auth/login", {
+          data: { username: E2E_ADMIN.username, password: E2E_ADMIN.password },
+        });
+        expect(reloginAgain.ok()).toBeTruthy();
+        await ctx.storageState({ path: E2E_STORAGE_STATE });
+      } finally {
+        await ctx.dispose();
+      }
     }
   }
 });

@@ -1,14 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
-// 登录并进入站点管理页（检测粒度在真实站点）
+// 进入站点管理页（检测粒度在真实站点）
 async function gotoResourceSitesPage(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await expect(page.getByText("请登录管理后台")).toBeVisible();
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await expect(page.getByRole("button", { name: "新建站点" })).toBeVisible();
 }
@@ -36,8 +30,8 @@ test("检测旅程：站点可用变绿、失效变红、健康记录可查", as
   await expect(goodRow.getByText("可用")).toBeVisible();
   await expect(goodRow.getByText(/\d+ms/)).toBeVisible();
 
-  // 必败上游：.invalid 保留 TLD，DNS 必然失败
-  await addResourceSite(page, "e2e-unreachable.invalid", "e2e坏站");
+  // 必败上游：本地未监听端口，连接立即拒绝；不走真实 DNS、不占 8s 探测超时
+  await addResourceSite(page, "127.0.0.1:3197", "e2e坏站");
   const badRow = page.getByRole("row", { name: /e2e坏站/ });
   await badRow.getByRole("button", { name: "检测", exact: true }).click();
   await expect(badRow.getByText("失效")).toBeVisible();

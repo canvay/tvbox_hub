@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:e2e": "vite --port 5199 --strictPort --bypass-lock",
+    "dev:e2e": "vite --strictPort --bypass-lock",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"

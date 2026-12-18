@@ -1,14 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 // 设置项池旅程：头部「添加」弹窗新增 flags/壁纸/spider → 方案编辑器可见 → 引用提示 → 删除后引用清空
 test("设置项池旅程：三池三页维护、方案编辑器可见、引用提示与清理", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("请登录管理后台")).toBeVisible();
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   // Flags 页：头部「添加」打开弹窗 → 填写 → 确定，列表出现新条目
   await page.getByRole("link", { name: "Flags" }).click();

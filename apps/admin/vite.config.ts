@@ -13,6 +13,8 @@ export default defineConfig({
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
   server: {
+    // E2E 分片由 VITE_PORT 注入各自端口；日常开发保持 vite 默认 5173。
+    port: Number(process.env.VITE_PORT ?? 5173),
     proxy: {
       "/api": {
         target: apiTarget,

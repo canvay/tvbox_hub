@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 /**
  * 组合方案旅程：选中 Jar 包后展开包内 Java 接口，勾选加入方案成员，
@@ -7,10 +6,6 @@ import { E2E_ADMIN } from "../playwright.config";
  */
 test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 建一个 Jar 包 + 两条绑定它的 Java 接口（一条进方案、一条不进）
   const jarRes = await page.request.post("/api/settings-pools/spider-jars", {

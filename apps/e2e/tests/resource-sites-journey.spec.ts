@@ -1,20 +1,14 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
-async function login(page: import("@playwright/test").Page) {
+async function openApp(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await expect(page.getByText("请登录管理后台")).toBeVisible();
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 }
 
 const SITE_HOST = "e2e-resource.example.com";
 const SITE_NAME = "e2e资源站";
 
 test("站点旅程：新建站点→接口按 host 自动关联→删除站点只解绑接口", async ({ page }) => {
-  await login(page);
+  await openApp(page);
 
   // 新建真实站点
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
@@ -103,7 +97,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
 });
 
 test("配置输出旅程：关联站点的接口以站点名进入方案", async ({ page }) => {
-  await login(page);
+  await openApp(page);
 
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await page.getByRole("button", { name: "新建站点" }).click();
@@ -137,7 +131,7 @@ test("配置输出旅程：关联站点的接口以站点名进入方案", async
 });
 
 test("站点接口旅程：手动选择所属站点", async ({ page }) => {
-  await login(page);
+  await openApp(page);
 
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
   await page.getByRole("button", { name: "新建站点" }).click();

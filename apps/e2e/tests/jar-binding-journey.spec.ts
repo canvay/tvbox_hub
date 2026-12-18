@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 /**
  * Java 接口绑定旅程：外部数据源解析预览标记无效接口且不可勾选；
@@ -7,10 +6,6 @@ import { E2E_ADMIN } from "../playwright.config";
  */
 test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并导入落库", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 无效 Java 接口：无自带 jar 且配置无顶层 spider
   await page.getByRole("link", { name: "外部数据源" }).click();

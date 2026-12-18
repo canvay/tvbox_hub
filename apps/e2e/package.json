@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "e2e": "playwright test",
+    "e2e": "node scripts/run-e2e.mjs",
+    "e2e:one": "playwright test",
     "e2e:headed": "playwright test --headed",
     "report": "playwright show-report"
   },

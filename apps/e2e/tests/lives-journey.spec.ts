@@ -1,14 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 // 直播频道/频道分组旅程：分组与频道分页维护 → 入默认方案成员 → live.txt 输出 → 移出成员不输出 → txt 导入导出
 test("直播频道/频道分组旅程：分页维护、成员关系、live.txt 输出、txt 导入", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("请登录管理后台")).toBeVisible();
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 旧「频道管理」路由兼容：#/lives 落到频道分组页
   await page.evaluate(() => {

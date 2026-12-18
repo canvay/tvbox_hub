@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 // 这是最重的一条旅程，全量跑时容易被 30s 默认超时截断在清理阶段，
 // 残留方案会级联污染后续 profile 用例（issue #109）
@@ -8,9 +7,6 @@ test.setTimeout(60_000);
 // 方案直播成员旅程：编辑器里添加频道组 / 外部直播源 / 直播方案，切换订阅输出形式、拖拽排序，校验输出
 test("方案编辑直播：三类成员、内置外链切换、排序与输出一致", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
   await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 
   // 准备三类候选：频道组（含频道）、外部直播源、直播订阅（含该频道组）

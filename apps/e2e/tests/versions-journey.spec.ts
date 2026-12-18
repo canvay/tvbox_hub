@@ -1,26 +1,25 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 const SITE_NAME = "e2e版本站";
 
-async function login(page: import("@playwright/test").Page) {
+async function openApp(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await expect(page.getByText("请登录管理后台")).toBeVisible();
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 }
 
-test("版本管理端点受登录保护", async ({ request }) => {
-  const res = await request.get("/api/config-versions");
-  expect(res.status()).toBe(401);
-  // repo.json 仍公开
-  expect((await request.get("/api/config/repo.json")).status()).toBe(200);
+// 端点鉴权用例必须以未登录状态发出请求，覆盖全局预登录会话。
+test.describe("未登录", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("版本管理端点受登录保护", async ({ request }) => {
+    const res = await request.get("/api/config-versions");
+    expect(res.status()).toBe(401);
+    // repo.json 仍公开
+    expect((await request.get("/api/config/repo.json")).status()).toBe(200);
+  });
 });
 
 test("版本旅程：入方案成员→生成版本→移出成员→回滚→成员恢复", async ({ page }) => {
-  await login(page);
+  await openApp(page);
 
   // 添加站点并加入默认方案
   await page.getByRole("link", { name: "影视接口", exact: true }).click();

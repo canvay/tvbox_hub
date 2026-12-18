@@ -1,15 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
 // 方案旅程：准备站点 → 新建方案 → 按名称筛选勾选成员 → 输出地址内容一致 →
 // flags 搭配 → 移出成员 → 预览页方案选择器 → 删除方案地址失效
 test("方案旅程：新建方案、按名称勾选、输出一致、JSON 弹窗、删除", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("请登录管理后台")).toBeVisible();
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 
   // 准备：两个站点接口（这里走 API 省步骤）
   const mkSite = async (name: string) => {
@@ -123,10 +117,7 @@ test("方案旅程：新建方案、按名称勾选、输出一致、JSON 弹窗
 
 test("方案编辑站点区：扁平列表、筛选与分页", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  // 等登录完成再发 API 请求：登录后 cookie 才写入，否则首个请求可能撞上竞态拿到 401
+  // 等应用就绪再发 API 请求
   await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 
   const createdIds: number[] = [];

@@ -1,18 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
-import { E2E_ADMIN } from "../playwright.config";
 
-async function login(page: Page) {
+async function openApp(page: Page) {
   await page.goto("/");
-  await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
-  await page.getByPlaceholder("密码").fill(E2E_ADMIN.password);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("服务端状态")).toBeVisible();
 }
 
 const NAME = "e2e属性站";
 
 test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → 配置输出", async ({ page }) => {
-  await login(page);
+  await openApp(page);
 
   // 建一个 Jar 包，编辑站点时通过下拉绑定（jar 不再是站点表单里的自由文本）
   const jarRes = await page.request.post("/api/settings-pools/spider-jars", {
