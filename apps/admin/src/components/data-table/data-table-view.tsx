@@ -20,6 +20,8 @@ type DataTableViewProps<TData> = {
   empty?: ReactNode;
   className?: string;
   tableClassName?: string;
+  /** 是否给表格容器加边框，默认开启；嵌套在已有边框内时传 false */
+  bordered?: boolean;
   /** 气泡操作条、确认框等，渲染在分页之后 */
   children?: ReactNode;
 };
@@ -32,6 +34,7 @@ export function DataTableView<TData>({
   empty,
   className,
   tableClassName,
+  bordered = true,
   children,
 }: DataTableViewProps<TData>) {
   const rows = table.getRowModel().rows;
@@ -46,7 +49,7 @@ export function DataTableView<TData>({
       )}
     >
       {toolbar}
-      <div className="overflow-hidden rounded-md border">
+      <div className={cn("overflow-hidden", bordered && "rounded-md border")}>
         <UiTable className={tableClassName}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (

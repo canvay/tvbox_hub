@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import {
   useReactTable,
   getCoreRowModel,
+  getExpandedRowModel,
   getFilteredRowModel,
   getSortedRowModel,
   getPaginationRowModel,
   getFacetedRowModel,
   getFacetedUniqueValues,
   type ColumnDef,
+  type ExpandedState,
   type PaginationState,
   type RowSelectionState,
   type SortingState,
@@ -19,6 +21,8 @@ type UseDataTableOptions<TData> = {
   columns: ColumnDef<TData>[];
   /** 建议始终传入稳定 id，避免异步刷新后勾选错位 */
   getRowId?: (row: TData, index: number) => string;
+  /** 返回子行以启用树形表格；子行与父行共用同一套列定义 */
+  getSubRows?: (row: TData, index: number) => TData[] | undefined;
   initialPageSize?: number;
   enableRowSelection?: boolean;
 };
@@ -31,12 +35,14 @@ export function useDataTable<TData>({
   data,
   columns,
   getRowId,
+  getSubRows,
   initialPageSize = 20,
   enableRowSelection = true,
 }: UseDataTableOptions<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [expanded, setExpanded] = useState<ExpandedState>({});
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: initialPageSize,
@@ -45,16 +51,22 @@ export function useDataTable<TData>({
   const table = useReactTable({
     data,
     columns,
-    state: { sorting, columnVisibility, rowSelection, pagination },
+    state: { sorting, columnVisibility, rowSelection, expanded, pagination },
     getRowId,
+    getSubRows,
     enableRowSelection,
-    // 页面常在 render 中重建 data 数组；保持默认开启会让每次渲染都重置页码，造成死循环
+    // 页面常在 render 中重建 data 数组；保持默认开启会让每次渲染都重置页码/展开态
     autoResetPageIndex: false,
+    autoResetExpanded: false,
+    // 子行始终跟随父行展示，不单独计入分页
+    paginateExpandedRows: false,
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
+    onExpandedChange: setExpanded,
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
+    getExpandedRowModel: getExpandedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
