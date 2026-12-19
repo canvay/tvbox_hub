@@ -1,14 +1,15 @@
 import { test, expect } from "@playwright/test";
 
 // 设置项池旅程：头部「添加」弹窗新增 flags/壁纸/spider → 方案编辑器可见 → 引用提示 → 删除后引用清空
-test("设置项池旅程：三池三页维护、方案编辑器可见、引用提示与清理", async ({ page }) => {
+test("设置项池旅程：三池维护（flags 在视频解析页）、方案编辑器可见、引用提示与清理", async ({ page }) => {
   await page.goto("/");
 
-  // Flags 页：头部「添加」打开弹窗 → 填写 → 确定，列表出现新条目
-  await page.getByRole("link", { name: "Flags" }).click();
+  // 视频解析页 Flags Tab：头部「添加」打开弹窗 → 填写 → 确定，列表出现新条目
+  await page.getByRole("link", { name: "视频解析" }).click();
+  await page.getByRole("tab", { name: "Flags" }).click();
   await page.getByRole("button", { name: "添加" }).click();
   const addDialog = page.getByRole("dialog");
-  await expect(addDialog.getByText("新增 flag")).toBeVisible();
+  await expect(addDialog.getByRole("heading", { name: "新增 flag" })).toBeVisible();
   await addDialog.getByLabel("新增 flag").fill("e2e池flag");
   await addDialog.getByRole("button", { name: "确定" }).click();
   const flagRow = page.locator("main").getByRole("listitem").filter({ hasText: "e2e池flag" });
@@ -86,8 +87,9 @@ test("设置项池旅程：三池三页维护、方案编辑器可见、引用�
     data: { flagValues: ["e2e池flag2"] },
   });
 
-  // 回到 Flags 页：删除被引用条目 → 删除确认弹窗提示引用方案 → 确认后引用清空
-  await page.getByRole("link", { name: "Flags" }).click();
+  // 回到视频解析页 Flags Tab：删除被引用条目 → 删除确认弹窗提示引用方案 → 确认后引用清空
+  await page.getByRole("link", { name: "视频解析" }).click();
+  await page.getByRole("tab", { name: "Flags" }).click();
   const flagRow2 = page.locator("main").getByRole("listitem").filter({ hasText: "e2e池flag2" });
   await flagRow2.getByRole("button", { name: "删除 flag e2e池flag2" }).click();
   await expect(page.getByText(/它正被 方案-e2e-pool-plan 引用/)).toBeVisible();

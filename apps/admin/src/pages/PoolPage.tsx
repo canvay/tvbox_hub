@@ -17,7 +17,6 @@ import {
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
-  FlagPoolItem,
   JarBoundInterface,
   PoolReference,
   SettingsPoolsResponse,
@@ -37,14 +36,13 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 
-/** 池类型：决定 API 路径与条目形态（flags 只有值，其余为名称 + 地址） */
-export type PoolKind = "flags" | "wallpapers" | "spider-jars";
+/** 池类型：决定 API 路径与条目形态（原 flags 池已并入「视频解析」页） */
+export type PoolKind = "wallpapers" | "spider-jars";
 
-type PoolItem = FlagPoolItem | WallpaperPoolItem | SpiderJarPoolItem;
+type PoolItem = WallpaperPoolItem | SpiderJarPoolItem;
 
 /** PoolKind → 服务端响应字段名（spider jar 的 URL 段与字段名不同） */
-const RESPONSE_KEY: Record<PoolKind, keyof SettingsPoolsResponse> = {
-  flags: "flags",
+const RESPONSE_KEY: Record<PoolKind, "wallpapers" | "spiderJars"> = {
   wallpapers: "wallpapers",
   "spider-jars": "spiderJars",
 };
@@ -57,20 +55,12 @@ const POOL_META: Record<
     description: string;
     path: string;
     kindLabel: string;
-    nameLabel?: string;
-    urlLabel?: string;
+    nameLabel: string;
+    urlLabel: string;
     emptyHint: string;
     deleteHint: string;
   }
 > = {
-  flags: {
-    title: "Flags",
-    description: "方案可多选；值全局唯一，改名后引用方案自动跟随。",
-    path: "flags",
-    kindLabel: "flag",
-    emptyHint: "还没有 flag，添加一个后方案编辑器即可勾选",
-    deleteHint: "删除后，引用它的方案将不再包含该 flag。",
-  },
   wallpapers: {
     title: "壁纸",
     description: "每个方案最多选一张；删除被引用的壁纸会让方案回退为不设置。",
@@ -106,14 +96,12 @@ function isHttpUrl(url: string): boolean {
 function PoolRow({
   label,
   sub,
-  mono,
   editLabel,
   onEdit,
   onDelete,
 }: {
   label: string;
   sub?: ReactNode;
-  mono?: boolean;
   editLabel: string;
   onEdit: () => void;
   onDelete: () => void;
@@ -121,7 +109,7 @@ function PoolRow({
   return (
     <li className="flex items-start gap-2 px-3 py-2">
       <div className="min-w-0 flex-1">
-        <div className={mono ? "font-mono text-sm" : "text-sm font-medium"}>{label}</div>
+        <div className="text-sm font-medium">{label}</div>
         {sub && <div className="truncate font-mono text-xs text-subtle">{sub}</div>}
       </div>
       <Button
@@ -216,10 +204,10 @@ function makeJarColumns({
 }
 
 /** 新增 / 编辑弹窗状态：null 为关闭；两态共用同一组表单字段，编辑态额外带条目 id */
-type FormFields = { value: string; name: string; url: string; md5: string };
+type FormFields = { name: string; url: string; md5: string };
 type FormState = FormFields & ({ mode: "add" } | { mode: "edit"; id: number });
 
-const EMPTY_FIELDS: FormFields = { value: "", name: "", url: "", md5: "" };
+const EMPTY_FIELDS: FormFields = { name: "", url: "", md5: "" };
 
 interface DeleteTarget {
   id: number;
@@ -229,11 +217,10 @@ interface DeleteTarget {
 
 /**
  * 设置项池独立页（票 24）：按 kind 渲染单一池的维护界面。
- * 原「配置设置」一页三池，现三页共用本组件；服务端 API 不变。
+ * 原「配置设置」一页三池，后拆三页共用本组件；flags 池已并入「视频解析」页。
  */
 function PoolPagePage({ kind }: { kind: PoolKind }) {
   const meta = POOL_META[kind];
-  const isFlags = kind === "flags";
   const [items, setItems] = useState<PoolItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -288,18 +275,12 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   async function submitForm(e: FormEvent) {
     e.preventDefault();
     if (!form) return;
-    const value = form.value.trim();
     const name = form.name.trim();
     const url = form.url.trim();
-    if (isFlags) {
-      if (!value) return notify.error("flag 值不能为空");
-      if (/\s/.test(form.value)) return notify.error("flag 值不能包含空白字符");
-    } else {
-      if (!name) return notify.error(`${meta.kindLabel}名称不能为空`);
-      if (!url) return notify.error(`${meta.kindLabel}地址不能为空`);
-      if (!isHttpUrl(url)) {
-        return notify.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
-      }
+    if (!name) return notify.error(`${meta.kindLabel}名称不能为空`);
+    if (!url) return notify.error(`${meta.kindLabel}地址不能为空`);
+    if (!isHttpUrl(url)) {
+      return notify.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
     }
     const isEdit = form.mode === "edit";
     setBusy(true);
@@ -308,17 +289,13 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          isFlags
-            ? { value }
-            : kind === "spider-jars"
-              ? { name, url, md5: form.md5.trim() }
-              : { name, url },
+          kind === "spider-jars"
+            ? { name, url, md5: form.md5.trim() }
+            : { name, url },
         ),
       });
       if (!res.ok) return handleError(res, isEdit ? "保存失败" : "添加失败");
-      notify.success(
-        isEdit ? "已保存" : isFlags ? `已添加 flag：${value}` : `已添加${meta.kindLabel}：${name}`,
-      );
+      notify.success(isEdit ? "已保存" : `已添加${meta.kindLabel}：${name}`);
       setForm(null);
       await load();
     } finally {
@@ -349,7 +326,6 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
       setForm({
         mode: "edit",
         id: item.id,
-        value: "",
         name: item.name,
         url: item.url,
         md5: item.md5 ?? "",
@@ -391,31 +367,19 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
               {items.map((item) => (
                 <PoolRow
                   key={item.id}
-                  label={"value" in item ? item.value : item.name}
-                  mono={isFlags}
-                  sub={
-                    "url" in item ? (
-                      <ExternalLink href={item.url} className="text-subtle" />
-                    ) : undefined
-                  }
-                  editLabel={`${meta.kindLabel} ${"value" in item ? item.value : item.name}`}
+                  label={item.name}
+                  sub={<ExternalLink href={item.url} className="text-subtle" />}
+                  editLabel={`${meta.kindLabel} ${item.name}`}
                   onEdit={() =>
                     setForm({
                       mode: "edit",
                       id: item.id,
-                      value: "value" in item ? item.value : "",
-                      name: "name" in item ? item.name : "",
-                      url: "url" in item ? item.url : "",
+                      name: item.name,
+                      url: item.url,
                       md5: "md5" in item ? (item.md5 ?? "") : "",
                     })
                   }
-                  onDelete={() =>
-                    setDeleting({
-                      id: item.id,
-                      label: "value" in item ? item.value : item.name,
-                      profiles: item.profiles,
-                    })
-                  }
+                  onDelete={() => setDeleting({ id: item.id, label: item.name, profiles: item.profiles })}
                 />
               ))}
             </ul>
@@ -430,61 +394,42 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
           </DialogHeader>
           {form && (
             <form onSubmit={(e) => void submitForm(e)} className="flex flex-col gap-4">
-              {isFlags ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="pool-form-name">{meta.nameLabel}</Label>
+                <Input
+                  id="pool-form-name"
+                  placeholder={
+                    form.mode === "add"
+                      ? `${meta.kindLabel}名称，如 ${kind === "wallpapers" ? "客厅默认" : "社区 jar"}`
+                      : undefined
+                  }
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="pool-form-url">{meta.urlLabel}</Label>
+                <Input
+                  id="pool-form-url"
+                  placeholder={
+                    form.mode === "add"
+                      ? `https://…/${kind === "wallpapers" ? "wallpaper.jpg" : "spider.jar"}`
+                      : undefined
+                  }
+                  value={form.url}
+                  onChange={(e) => setForm({ ...form, url: e.target.value })}
+                />
+              </div>
+              {kind === "spider-jars" && (
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="pool-form-value">
-                    {form.mode === "add" ? "新增 flag" : "flag 值"}
-                  </Label>
+                  <Label htmlFor="pool-form-md5">md5（可选）</Label>
                   <Input
-                    id="pool-form-value"
-                    placeholder={form.mode === "add" ? "新 flag 值，如 youku" : undefined}
-                    value={form.value}
-                    onChange={(e) => setForm({ ...form, value: e.target.value })}
+                    id="pool-form-md5"
+                    placeholder="粘贴带 ;md5; 后缀的地址会自动解析，也可手工填写"
+                    value={form.md5}
+                    onChange={(e) => setForm({ ...form, md5: e.target.value })}
                   />
-                  {form.mode === "edit" && (
-                    <p className="text-xs text-subtle">改名后，引用该 flag 的方案输出会自动使用新值。</p>
-                  )}
                 </div>
-              ) : (
-                <>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="pool-form-name">{meta.nameLabel}</Label>
-                    <Input
-                      id="pool-form-name"
-                      placeholder={
-                        form.mode === "add"
-                          ? `${meta.kindLabel}名称，如 ${kind === "wallpapers" ? "客厅默认" : "社区 jar"}`
-                          : undefined
-                      }
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="pool-form-url">{meta.urlLabel}</Label>
-                    <Input
-                      id="pool-form-url"
-                      placeholder={
-                        form.mode === "add"
-                          ? `https://…/${kind === "wallpapers" ? "wallpaper.jpg" : "spider.jar"}`
-                          : undefined
-                      }
-                      value={form.url}
-                      onChange={(e) => setForm({ ...form, url: e.target.value })}
-                    />
-                  </div>
-                  {kind === "spider-jars" && (
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="pool-form-md5">md5（可选）</Label>
-                      <Input
-                        id="pool-form-md5"
-                        placeholder="粘贴带 ;md5; 后缀的地址会自动解析，也可手工填写"
-                        value={form.md5}
-                        onChange={(e) => setForm({ ...form, md5: e.target.value })}
-                      />
-                    </div>
-                  )}
-                </>
               )}
               <DialogFooter>
                 <Button type="button" variant="secondary" onClick={() => setForm(null)}>

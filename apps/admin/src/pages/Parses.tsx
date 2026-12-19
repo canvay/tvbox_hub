@@ -15,7 +15,13 @@ import {
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { Parse, ParseType } from "@tvbox-hub/shared";
+import type {
+  FlagPoolItem,
+  Parse,
+  ParseType,
+  PoolReference,
+  SettingsPoolsResponse,
+} from "@tvbox-hub/shared";
 import { PARSE_TYPES, PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +41,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ExternalLink } from "@/components/external-link";
+
+/** 页内 Tab：解析器列表 / Flags 资源池（原独立 Flags 页已并入本页） */
+export type ParsesTab = "parsers" | "flags";
 
 const TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
   value: String(t),
@@ -48,15 +59,37 @@ interface ParseFormState {
   url: string;
 }
 
-const EMPTY_FORM: ParseFormState = { name: "", type: "0", url: "" };
+const EMPTY_PARSE_FORM: ParseFormState = { name: "", type: "0", url: "" };
 
-/** 解析器管理：加入方案的解析器进入 repo.json 的 parses 输出 */
-function ParsesPage() {
+/** flag 新增/编辑弹窗：null 为关闭，编辑态额外带条目 id */
+type FlagFormState = { mode: "add" | "edit"; id?: number; value: string };
+
+interface FlagDeleteTarget {
+  id: number;
+  label: string;
+  profiles: PoolReference[];
+}
+
+/** 视频解析页：解析器 CRUD + Flags 资源池维护，两者均由接口方案勾选后进入 repo.json 输出 */
+function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
+  const [tab, setTab] = useState<ParsesTab>(initialTab ?? "parsers");
+
+  // hash 与 Tab 双向同步：#/parses 默认解析器 Tab，#/parses/flags 落 Flags Tab
+  useEffect(() => {
+    const want = tab === "flags" ? "#/parses/flags" : "#/parses";
+    if (window.location.hash !== want) window.history.replaceState(null, "", want);
+  }, [tab]);
+  // 外部路由变化（如旧链接 #/flags）→ 跟随路由切 Tab
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
+
+  /* ---------------- 解析器 ---------------- */
   const [items, setItems] = useState<Parse[]>([]);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState<Parse | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState<ParseFormState>(EMPTY_FORM);
+  const [form, setForm] = useState<ParseFormState>(EMPTY_PARSE_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Parse | null>(null);
 
@@ -80,7 +113,7 @@ function ParsesPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    setForm(EMPTY_PARSE_FORM);
     setFormError(null);
     setFormOpen(true);
   }
@@ -176,25 +209,138 @@ function ParsesPage() {
 
   const { table } = useDataTable({ data: items, columns, getRowId: (p) => String(p.id) });
 
+  /* ---------------- Flags 资源池 ---------------- */
+  const [flags, setFlags] = useState<FlagPoolItem[]>([]);
+  const [flagsLoading, setFlagsLoading] = useState(true);
+  const [flagForm, setFlagForm] = useState<FlagFormState | null>(null);
+  const [flagBusy, setFlagBusy] = useState(false);
+  const [flagDeleting, setFlagDeleting] = useState<FlagDeleteTarget | null>(null);
+
+  const loadFlags = useCallback(async () => {
+    setFlagsLoading(true);
+    try {
+      const res = await fetch("/api/settings-pools");
+      if (res.ok) {
+        const body = (await res.json()) as SettingsPoolsResponse;
+        setFlags(body.flags);
+      }
+    } finally {
+      setFlagsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFlags();
+  }, [loadFlags]);
+
+  function openFlagCreate() {
+    setFlagForm({ mode: "add", value: "" });
+  }
+
+  async function handleFlagSave(e: FormEvent) {
+    e.preventDefault();
+    if (!flagForm) return;
+    const value = flagForm.value.trim();
+    if (!value) return notify.error("flag 值不能为空");
+    if (/\s/.test(flagForm.value)) return notify.error("flag 值不能包含空白字符");
+    const isEdit = flagForm.mode === "edit";
+    setFlagBusy(true);
+    try {
+      const res = await fetch(`/api/settings-pools/flags${isEdit ? `/${flagForm.id}` : ""}`, {
+        method: isEdit ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) return notify.error(body.error ?? (isEdit ? "保存失败" : "添加失败"));
+      notify.success(isEdit ? "已保存" : `已添加 flag：${value}`);
+      setFlagForm(null);
+      await loadFlags();
+    } finally {
+      setFlagBusy(false);
+    }
+  }
+
+  async function handleFlagDelete() {
+    if (!flagDeleting) return;
+    setFlagBusy(true);
+    try {
+      const res = await fetch(`/api/settings-pools/flags/${flagDeleting.id}`, { method: "DELETE" });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) return notify.error(body.error ?? "删除失败");
+      notify.success("已删除");
+      setFlagDeleting(null);
+      await loadFlags();
+    } finally {
+      setFlagBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title="解析"
+        title="视频解析"
+        description="维护解析器与 flag 资源池；接口方案勾选后写入 repo.json 输出。"
         actions={
-          <Button onClick={openCreate}>
+          <Button onClick={tab === "parsers" ? openCreate : openFlagCreate}>
             <Plus />
             添加
           </Button>
         }
       />
-      <DataTableView
-        table={table}
-        loading={loading}
-        toolbar={<DataTableToolbar table={table} />}
-        empty={<StateEmpty description="还没有解析器——点右上角「添加」" />}
-      />
+      <Tabs value={tab} onValueChange={(v) => setTab(v as ParsesTab)} className="flex-1">
+        <TabsList>
+          <TabsTrigger value="parsers">解析器</TabsTrigger>
+          <TabsTrigger value="flags">Flags</TabsTrigger>
+        </TabsList>
 
-      {/* 新增 / 编辑弹窗 */}
+        <TabsContent value="parsers" className="flex flex-col">
+          <DataTableView
+            table={table}
+            loading={loading}
+            toolbar={<DataTableToolbar table={table} />}
+            empty={<StateEmpty description="还没有解析器——点右上角「添加」" />}
+          />
+        </TabsContent>
+
+        <TabsContent value="flags" className="flex flex-col">
+          {flagsLoading ? (
+            <Spinner text="加载 Flags…" />
+          ) : flags.length === 0 ? (
+            <StateEmpty description="还没有 flag，添加一个后方案编辑器即可勾选" />
+          ) : (
+            <ul className="flex max-w-3xl flex-col divide-y divide-border rounded-base border border-border">
+              {flags.map((flag) => (
+                <li key={flag.id} className="flex items-start gap-2 px-3 py-2">
+                  <div className="min-w-0 flex-1 font-mono text-sm">{flag.value}</div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`编辑 flag ${flag.value}`}
+                    title="编辑"
+                    onClick={() => setFlagForm({ mode: "edit", id: flag.id, value: flag.value })}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    variant="link-danger"
+                    size="icon"
+                    aria-label={`删除 flag ${flag.value}`}
+                    title="删除"
+                    onClick={() =>
+                      setFlagDeleting({ id: flag.id, label: flag.value, profiles: flag.profiles })
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {/* 解析器新增 / 编辑弹窗 */}
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent>
           <DialogHeader>
@@ -247,7 +393,7 @@ function ParsesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 删除确认 */}
+      {/* 解析器删除确认 */}
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
@@ -257,15 +403,68 @@ function ParsesPage() {
           if (deleteTarget) void handleDelete(deleteTarget);
         }}
       />
+
+      {/* flag 新增 / 编辑弹窗 */}
+      <Dialog open={flagForm !== null} onOpenChange={(open) => !open && setFlagForm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{flagForm?.mode === "edit" ? "编辑 flag" : "新增 flag"}</DialogTitle>
+          </DialogHeader>
+          {flagForm && (
+            <form onSubmit={(e) => void handleFlagSave(e)} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="flag-form-value">
+                  {flagForm.mode === "add" ? "新增 flag" : "flag 值"}
+                </Label>
+                <Input
+                  id="flag-form-value"
+                  placeholder={flagForm.mode === "add" ? "新 flag 值，如 youku" : undefined}
+                  value={flagForm.value}
+                  onChange={(e) => setFlagForm({ ...flagForm, value: e.target.value })}
+                />
+                {flagForm.mode === "edit" && (
+                  <p className="text-xs text-subtle">改名后，引用该 flag 的方案输出会自动使用新值。</p>
+                )}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setFlagForm(null)}>
+                  取消
+                </Button>
+                <Button type="submit" disabled={flagBusy}>
+                  确定
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* flag 删除确认（含引用提示） */}
+      <ConfirmDialog
+        open={flagDeleting !== null}
+        onOpenChange={(open) => !open && setFlagDeleting(null)}
+        title={<>确认删除「{flagDeleting?.label}」？</>}
+        description={
+          <>
+            {flagDeleting && flagDeleting.profiles.length > 0 && (
+              <span className="block text-warning">
+                它正被 {flagDeleting.profiles.map((p) => p.name).join("、")} 引用。
+              </span>
+            )}
+            删除后，引用它的方案将不再包含该 flag。
+          </>
+        }
+        busy={flagBusy}
+        onConfirm={() => void handleFlagDelete()}
+      />
     </div>
   );
 }
 
-
-export default function Parses() {
+export default function Parses({ initialTab }: { initialTab?: ParsesTab }) {
   return (
     <PageShell>
-      <ParsesPage />
+      <ParsesPage initialTab={initialTab} />
     </PageShell>
   );
 }
