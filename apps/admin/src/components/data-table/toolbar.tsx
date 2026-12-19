@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import type { Table } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DataTableFacetedFilter, type FacetOption } from "./faceted-filter";
+import { DataTableFacetedFilter, type FacetOption, type FacetRenderContent } from "./faceted-filter";
 import { DataTableViewOptions } from "./view-options";
 
 export type DataTableFacetConfig = {
@@ -15,6 +15,8 @@ export type DataTableFacetConfig = {
   /** 受控选中值（不传则读写 column 的 filterValue） */
   value?: string[];
   onValueChange?: (values: string[]) => void;
+  /** 自定义下拉内容（如树形结构），传入后替代默认平铺选项 */
+  renderContent?: FacetRenderContent;
 };
 
 type DataTableToolbarProps<TData> = {
@@ -87,6 +89,7 @@ export function DataTableToolbar<TData>({
               counts={filter.counts}
               selectedValues={filter.value}
               onValuesChange={filter.onValueChange}
+              renderContent={filter.renderContent}
             />
           ))}
           {toolbarExtra}

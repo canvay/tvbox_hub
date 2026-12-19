@@ -1,5 +1,15 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { clickRowAction } from "./row-actions";
+
+/** 分面筛选器：打开、选/取消一个选项、关闭 */
+async function openFacet(page: Page, title: string) {
+  const trigger = page.getByRole("button", { name: `筛选：${title}` });
+  if ((await trigger.getAttribute("data-state")) !== "open") await trigger.click();
+}
+async function closeFacet(page: Page, title: string) {
+  const trigger = page.getByRole("button", { name: `筛选：${title}` });
+  if ((await trigger.getAttribute("data-state")) === "open") await trigger.click();
+}
 
 // 进入站点管理页（票 03 起的旅程前置）
 async function gotoSitesPage(page: import("@playwright/test").Page) {
@@ -91,17 +101,22 @@ test("爬虫源类型：表单自动识别、列表展示与按类型筛选", as
   const cmsRow = page.getByRole("row", { name: /e2e-CMS筛选站/ });
   await expect(cmsRow).toBeVisible();
 
-  // 类型树形筛选：勾选爬虫类型子节点（自动选中 type=3 并细分）
-  await page.getByLabel("类型筛选").click();
+  // 类型树形筛选：勾选爬虫类型 JS（自动选中 type=3 并细分）
+  await openFacet(page, "类型");
   await page.getByRole("checkbox", { name: "选择 JS" }).click();
+  await closeFacet(page, "类型");
   await expect(row).toBeVisible();
   await expect(cmsRow).toHaveCount(0);
   // 再勾选 CMS JSON 类型 → 多选同时显示两类
+  await openFacet(page, "类型");
   await page.getByRole("checkbox", { name: "全选类型：1 · CMS JSON" }).click();
+  await closeFacet(page, "类型");
   await expect(cmsRow).toBeVisible();
   await expect(row).toBeVisible();
   // 清除筛选恢复全部
+  await openFacet(page, "类型");
   await page.getByRole("button", { name: "清除筛选" }).click();
+  await closeFacet(page, "类型");
   await expect(cmsRow).toBeVisible();
 });
 

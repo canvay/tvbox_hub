@@ -22,6 +22,8 @@ type DataTableViewProps<TData> = {
   tableClassName?: string;
   /** 是否给表格容器加边框，默认开启；嵌套在已有边框内时传 false */
   bordered?: boolean;
+  /** 是否显示底部分页栏；数据量小、全量展示的表格传 false */
+  showPagination?: boolean;
   /** 气泡操作条、确认框等，渲染在分页之后 */
   children?: ReactNode;
 };
@@ -35,6 +37,7 @@ export function DataTableView<TData>({
   className,
   tableClassName,
   bordered = true,
+  showPagination = true,
   children,
 }: DataTableViewProps<TData>) {
   const rows = table.getRowModel().rows;
@@ -104,9 +107,11 @@ export function DataTableView<TData>({
         </UiTable>
       </div>
       {/* 分页条固定在页面底部，滚动表格时始终可见 */}
-      <div className="sticky bottom-0 z-10 mt-auto bg-background/95 px-1 py-2 backdrop-blur supports-backdrop-filter:bg-background/60">
-        <DataTablePagination table={table} />
-      </div>
+      {showPagination && (
+        <div className="sticky bottom-0 z-10 mt-auto bg-background/95 px-1 py-2 backdrop-blur supports-backdrop-filter:bg-background/60">
+          <DataTablePagination table={table} />
+        </div>
+      )}
       {children}
     </div>
   );

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CollapsibleSection, JsonViewThemed, notify } from "@/components/common";
-import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
+import {
+  DataTableRowActions,
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+} from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
 import type {
@@ -38,7 +43,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -47,7 +51,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ExternalLink } from "@/components/external-link";
-import { TypeTreeFilter } from "@/components/type-tree-filter";
+import { siteTypeFacetConfig } from "@/components/type-tree-filter";
 import { cn } from "@/lib/utils";
 
 /** 预览表格沿用的轻量列描述；统一转换为 TanStack ColumnDef 后交给新表格渲染 */
@@ -178,6 +182,7 @@ export function ParsedBlocks({
   onImport,
   importing = false,
   rawText = null,
+  variant = "default",
 }: {
   sites: PreviewEntry[];
   lives: PreviewLive[];
@@ -189,9 +194,14 @@ export function ParsedBlocks({
   importing?: boolean;
   /** 配置原文：用于按名称查回站点条目的原始 JSON；缺省时弹窗提示原文无对应条目 */
   rawText?: string | null;
+  /** detail 模式：勾选框常驻、批量操作用悬浮条，与「外部直播源」详情一致 */
+  variant?: "default" | "detail";
 }) {
+  const isDetail = variant === "detail";
   const [search, setSearch] = useState("");
   const [selectMode, setSelectMode] = useState(false);
+  /** detail 模式恒为勾选态，其他模式沿用「批量导入」开关 */
+  const effectiveSelectMode = isDetail || selectMode;
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selectedLives, setSelectedLives] = useState<Set<number>>(new Set());
   const [selectedBuiltin, setSelectedBuiltin] = useState<Set<number>>(new Set());
@@ -200,11 +210,11 @@ export function ParsedBlocks({
   const [selectedSiteTypes, setSelectedSiteTypes] = useState<number[]>([]);
   const [selectedSpiderTypes, setSelectedSpiderTypes] = useState<SpiderType[]>([]);
   const [parseTypeFilter, setParseTypeFilter] = useState("all");
-  const [openSites, setOpenSites] = useState(true);
-  const [openLives, setOpenLives] = useState(true);
-  const [openBuiltin, setOpenBuiltin] = useState(true);
-  const [openParses, setOpenParses] = useState(true);
-  const [openSpiders, setOpenSpiders] = useState(true);
+  const [openSites, setOpenSites] = useState(false);
+  const [openLives, setOpenLives] = useState(false);
+  const [openBuiltin, setOpenBuiltin] = useState(false);
+  const [openParses, setOpenParses] = useState(false);
+  const [openSpiders, setOpenSpiders] = useState(false);
   const [openWarnings, setOpenWarnings] = useState(false);
   const [previewPageSize, setPreviewPageSize] = useState(20);
   const [pageSites, setPageSites] = useState(1);
@@ -212,9 +222,6 @@ export function ParsedBlocks({
   const [pageParses, setPageParses] = useState(1);
   const [pageSpiders, setPageSpiders] = useState(1);
   const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
-  const [hostOverrides, setHostOverrides] = useState<Record<number, string>>({});
-  const [hostPickerFor, setHostPickerFor] = useState<number | null>(null);
-  const [extFor, setExtFor] = useState<number | null>(null);
   const [rawJsonFor, setRawJsonFor] = useState<number | null>(null);
   const [rawLiveFor, setRawLiveFor] = useState<number | null>(null);
   const [rawBuiltinFor, setRawBuiltinFor] = useState<number | null>(null);
@@ -280,34 +287,35 @@ export function ParsedBlocks({
     return { byName, byGroup };
   }, [rawText]);
 
-  /** 区块内的全选/反选按钮：只作用于本区块的可见条目 */
-  function sectionSelectOps(
+  /** 区块表头的全选勾选框：与其他页面表格一致，作用于本区块可见条目 */
+  function sectionSelectHeader(
     visible: number[],
+    selectedSet: Set<number>,
     setter: React.Dispatch<React.SetStateAction<Set<number>>>,
     onSelectAll?: (visible: number[]) => void,
-  ) {
-    if (!selectMode) return null;
-    const invert = (prev: Set<number>) => {
-      const next = new Set<number>();
-      for (const i of visible) if (!prev.has(i)) next.add(i);
-      return next;
-    };
+  ): ReactNode {
+    if (!effectiveSelectMode) return "选择";
+    const count = visible.filter((i) => selectedSet.has(i)).length;
+    const checked =
+      visible.length > 0 && count === visible.length
+        ? true
+        : count > 0
+          ? "indeterminate"
+          : false;
     return (
-      <>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
+      <Checkbox
+        checked={checked}
+        onCheckedChange={(value) => {
+          if (value === true) {
             setter(new Set(visible));
             onSelectAll?.(visible);
-          }}
-        >
-          全选
-        </Button>
-        <Button variant="secondary" size="sm" onClick={() => setter(invert)}>
-          反选
-        </Button>
-      </>
+          } else {
+            setter(new Set());
+          }
+        }}
+        aria-label="全选本页"
+        className="translate-y-0.5"
+      />
     );
   }
 
@@ -393,11 +401,16 @@ export function ParsedBlocks({
   type IndexedRow<T> = { index: number; entry: T };
 
   const siteColumns: PreviewColumn<IndexedRow<PreviewEntry>>[] = [
-    ...(selectMode
+    ...(effectiveSelectMode
       ? [
           {
             key: "select",
-            header: "选择",
+            header: sectionSelectHeader(
+              visibleIndexes,
+              selected,
+              setSelected,
+              selectAllSitesWithJars,
+            ),
             headClassName: "w-10",
             cell: (row: IndexedRow<PreviewEntry>) => {
               const entry = row.entry;
@@ -466,97 +479,6 @@ export function ParsedBlocks({
       cellClassName: "max-w-80 font-mono text-xs text-muted-foreground",
     },
     {
-      key: "ext",
-      header: "扩展参数",
-      headClassName: "w-20",
-      cellClassName: "max-w-52",
-      cell: (row) =>
-        row.entry.ext ? (
-          <Button
-            variant="link"
-            className="block h-auto w-full justify-start p-0 text-left font-mono text-xs"
-            title={row.entry.ext}
-            aria-label={`查看 ${row.entry.name} 的扩展参数`}
-            onClick={() => setExtFor(row.index)}
-          >
-            {row.entry.ext}
-          </Button>
-        ) : (
-          <span className="text-xs text-subtle">-</span>
-        ),
-    },
-    {
-      key: "host",
-      header: "资源站 Host",
-      cellClassName: "max-w-40 font-mono text-xs text-muted-foreground",
-      cell: (row) => {
-        const entry = row.entry;
-        const check = checks[row.index];
-        const targets = check?.targetHosts ?? [];
-        const current = hostOverrides[row.index] ?? entry.host ?? null;
-        const options = targets.map((t) => t.host);
-        const display =
-          current && options.includes(current)
-            ? current
-            : (targets.find((t) => t.ok)?.host ?? options[0] ?? current);
-        return (
-          <div className="flex items-center gap-1">
-            {display ? (
-              <ExternalLink href={`https://${display}`} className="truncate text-muted-foreground">
-                {display}
-              </ExternalLink>
-            ) : (
-              <span className="text-subtle">-</span>
-            )}
-            {targets.length > 1 && (
-              <Dialog
-                open={hostPickerFor === row.index}
-                onOpenChange={(open) => setHostPickerFor(open ? row.index : null)}
-              >
-                <DialogTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-6 shrink-0"
-                    aria-label={`查看 ${entry.name} 的全部目标资源站（${targets.length} 个）`}
-                    title={`查看全部 ${targets.length} 个目标资源站`}
-                  >
-                    <ChevronDown />
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>目标资源站 · {entry.name}</DialogTitle>
-                  </DialogHeader>
-                  <div className="flex max-h-96 flex-col gap-1 overflow-y-auto">
-                    {targets.map((t) => (
-                      <Button
-                        key={t.host}
-                        variant="ghost"
-                        className={cn(
-                          "h-auto w-full justify-between gap-2 px-3 py-2 text-left text-sm",
-                          display === t.host && "bg-muted font-medium",
-                        )}
-                        onClick={() => {
-                          setHostOverrides((prev) => ({ ...prev, [row.index]: t.host }));
-                          setHostPickerFor(null);
-                        }}
-                      >
-                        <span className="truncate font-mono">{t.host}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {t.ok ? `可用 ${t.latencyMs}ms` : "失效"}
-                        </span>
-                      </Button>
-                    ))}
-                  </div>
-                </DialogContent>
-              </Dialog>
-            )}
-          </div>
-        );
-      },
-    },
-    {
       key: "flags",
       header: "标记",
       cell: (row) => {
@@ -606,11 +528,11 @@ export function ParsedBlocks({
   ];
 
   const liveColumns: PreviewColumn<IndexedRow<PreviewLive>>[] = [
-    ...(selectMode
+    ...(effectiveSelectMode
       ? [
           {
             key: "select",
-            header: "选择",
+            header: sectionSelectHeader(visibleLiveIndexes, selectedLives, setSelectedLives),
             headClassName: "w-10",
             cell: (row: IndexedRow<PreviewLive>) => (
               <Checkbox
@@ -662,11 +584,15 @@ export function ParsedBlocks({
   ];
 
   const builtinColumns: PreviewColumn<IndexedRow<PreviewLiveGroup>>[] = [
-    ...(selectMode
+    ...(effectiveSelectMode
       ? [
           {
             key: "select",
-            header: "选择",
+            header: sectionSelectHeader(
+              builtinLiveGroups.map((_, i) => i),
+              selectedBuiltin,
+              setSelectedBuiltin,
+            ),
             headClassName: "w-10",
             cell: (row: IndexedRow<PreviewLiveGroup>) => (
               <Checkbox
@@ -723,11 +649,11 @@ export function ParsedBlocks({
   ];
 
   const parseColumns: PreviewColumn<IndexedRow<PreviewParse>>[] = [
-    ...(selectMode
+    ...(effectiveSelectMode
       ? [
           {
             key: "select",
-            header: "选择",
+            header: sectionSelectHeader(visibleParseIndexes, selectedParses, setSelectedParses),
             headClassName: "w-10",
             cell: (row: IndexedRow<PreviewParse>) => (
               <Checkbox
@@ -769,11 +695,11 @@ export function ParsedBlocks({
   ];
 
   const spiderColumns: PreviewColumn<IndexedRow<PreviewSpider>>[] = [
-    ...(selectMode
+    ...(effectiveSelectMode
       ? [
           {
             key: "select",
-            header: "选择",
+            header: sectionSelectHeader(visibleSpiderIndexes, selectedSpiders, setSelectedSpiders),
             headClassName: "w-10",
             cell: (row: IndexedRow<PreviewSpider>) => (
               <Checkbox
@@ -837,7 +763,7 @@ export function ParsedBlocks({
             type: sites[i]!.type,
             api: sites[i]!.api,
             spiderType: sites[i]!.spiderType ?? null,
-            host: hostOverrides[i] ?? sites[i]!.host ?? null,
+            host: sites[i]!.host ?? null,
           })),
         }),
       });
@@ -873,7 +799,6 @@ export function ParsedBlocks({
       builtinLiveGroups: [...selectedBuiltin],
       parses: [...selectedParses],
       spiders: [...selectedSpiders],
-      hostOverrides,
     };
     if (totalSelected === 0) {
       notify.warning("请至少选择一个要导入的条目");
@@ -894,25 +819,31 @@ export function ParsedBlocks({
     columns: toColumnDefs(siteColumns),
     getRowId: (row) => String(row.index),
   });
+  // 直播/内置分组/解析器/Spider jar 数据量小，单页全量展示；仅站点表保留分页
+  const fullPage = { initialPageSize: Number.MAX_SAFE_INTEGER };
   const { table: liveTable } = useDataTable({
     data: liveRows,
     columns: toColumnDefs(liveColumns),
     getRowId: (row) => String(row.index),
+    ...fullPage,
   });
   const { table: builtinTable } = useDataTable({
     data: builtinRows,
     columns: toColumnDefs(builtinColumns),
     getRowId: (row) => String(row.index),
+    ...fullPage,
   });
   const { table: parseTable } = useDataTable({
     data: parseRows,
     columns: toColumnDefs(parseColumns),
     getRowId: (row) => String(row.index),
+    ...fullPage,
   });
   const { table: spiderTable } = useDataTable({
     data: spiderRows,
     columns: toColumnDefs(spiderColumns),
     getRowId: (row) => String(row.index),
+    ...fullPage,
   });
 
   return (
@@ -951,16 +882,9 @@ export function ParsedBlocks({
       )}
       {totalEntries > 0 && (
         <>
-          {/* 全局工具行：搜索 + 批量导入开关 + 已选统计；类型筛选与各区块操作按钮放进对应模块 */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              placeholder="按名称或地址过滤"
-              className="w-56"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {selectMode ? (
-              <>
+          {!isDetail &&
+            (selectMode ? (
+              <div className="flex flex-wrap items-center gap-2">
                 <Button variant="ghost" size="sm" onClick={() => setSelectMode(false)}>
                   取消勾选
                 </Button>
@@ -969,20 +893,24 @@ export function ParsedBlocks({
                 </span>
                 <Button
                   size="sm"
-                  className="ml-auto"
                   disabled={importing || totalSelected === 0}
                   onClick={() => void handleImport()}
                 >
                   导入所选（{totalSelected}）
                 </Button>
-              </>
+              </div>
             ) : (
               <Button size="sm" onClick={() => setSelectMode(true)}>
                 批量导入
               </Button>
+            ))}
+          <div
+            className={cn(
+              isDetail
+                ? "divide-y divide-border rounded-base border border-border"
+                : "flex flex-col gap-3",
             )}
-          </div>
-          <div className="flex flex-col gap-3">
+          >
             {/* 站点区块（只读 + 可折叠） */}
             {sites.length > 0 && (
               <CollapsibleSection
@@ -991,46 +919,42 @@ export function ParsedBlocks({
                 selectedCount={selected.size}
                 open={openSites}
                 onOpenChange={setOpenSites}
+                bare={isDetail}
+                detail={isDetail}
               >
-                <div className="border-t border-border">
-                    <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                      <TypeTreeFilter
-                        selectedTypes={selectedSiteTypes}
-                        selectedSpiderTypes={selectedSpiderTypes}
-                        onChange={(types, spiderTypes) => {
-                          setSelectedSiteTypes(types);
-                          setSelectedSpiderTypes(spiderTypes);
-                        }}
+                <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
+                    <div className="border-b border-border px-3 py-2">
+                      <DataTableToolbar
+                        table={siteTable}
+                        searchPlaceholder="按名称或地址搜索"
+                        searchValue={search}
+                        onSearchChange={setSearch}
+                        filters={[
+                          siteTypeFacetConfig({
+                            selectedTypes: selectedSiteTypes,
+                            selectedSpiderTypes: selectedSpiderTypes,
+                            onChange: (types, spiderTypes) => {
+                              setSelectedSiteTypes(types);
+                              setSelectedSpiderTypes(spiderTypes);
+                            },
+                          }),
+                        ]}
                       />
-                      {sectionSelectOps(visibleIndexes, setSelected, selectAllSitesWithJars)}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={checkingAll || visibleIndexes.length === 0}
-                        onClick={() => void runChecks(visibleIndexes)}
-                      >
-                        <Zap />
-                        站点检测
-                      </Button>
                     </div>
-                    <DataTableView table={siteTable} />
-                    <Dialog
-                      open={extFor !== null}
-                      onOpenChange={(open) => {
-                        if (!open) setExtFor(null);
-                      }}
-                    >
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>扩展参数 · {extFor !== null ? sites[extFor]?.name : ""}</DialogTitle>
-                        </DialogHeader>
-                        <CodeBlock>
-                          <CodeBlockContent wrap className="max-h-96">
-                            {extFor !== null ? (sites[extFor]?.ext ?? "") : ""}
-                          </CodeBlockContent>
-                        </CodeBlock>
-                      </DialogContent>
-                    </Dialog>
+                    {!isDetail && (
+                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={checkingAll || visibleIndexes.length === 0}
+                          onClick={() => void runChecks(visibleIndexes)}
+                        >
+                          <Zap />
+                          站点检测
+                        </Button>
+                      </div>
+                    )}
+                    <DataTableView table={siteTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} />
                     <Dialog
                       open={rawJsonFor !== null}
                       onOpenChange={(open) => {
@@ -1073,17 +997,11 @@ export function ParsedBlocks({
                 selectedCount={selectedLives.size}
                 open={openLives}
                 onOpenChange={setOpenLives}
+                bare={isDetail}
+                detail={isDetail}
               >
-                <div className="border-t border-border">
-                    {selectMode && (
-                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                        {sectionSelectOps(visibleLiveIndexes, setSelectedLives)}
-                      </div>
-                    )}
-                    <p className="px-3 pt-2 text-xs text-subtle">
-                      外部订阅条目：每条落为一个外部直播源，可到「外部直播源」页抓取并解析导入频道
-                    </p>
-                    <DataTableView table={liveTable} />
+                <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
+                    <DataTableView table={liveTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
                     <Dialog
                       open={rawLiveFor !== null}
                       onOpenChange={(open) => {
@@ -1126,17 +1044,11 @@ export function ParsedBlocks({
                 selectedCount={selectedBuiltin.size}
                 open={openBuiltin}
                 onOpenChange={setOpenBuiltin}
+                bare={isDetail}
+                detail={isDetail}
               >
-                <div className="border-t border-border">
-                    {selectMode && (
-                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                        {sectionSelectOps(
-                          builtinLiveGroups.map((_, i) => i),
-                          setSelectedBuiltin,
-                        )}
-                      </div>
-                    )}
-                    <DataTableView table={builtinTable} />
+                <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
+                    <DataTableView table={builtinTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
                     <Dialog
                       open={rawBuiltinFor !== null}
                       onOpenChange={(open) => {
@@ -1181,8 +1093,10 @@ export function ParsedBlocks({
                 selectedCount={selectedParses.size}
                 open={openParses}
                 onOpenChange={setOpenParses}
+                bare={isDetail}
+                detail={isDetail}
               >
-                <div className="border-t border-border">
+                <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
                     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                       <Select value={parseTypeFilter} onValueChange={setParseTypeFilter}>
                         <SelectTrigger className="w-40" aria-label="解析器类型筛选">
@@ -1197,9 +1111,8 @@ export function ParsedBlocks({
                           ))}
                         </SelectContent>
                       </Select>
-                      {sectionSelectOps(visibleParseIndexes, setSelectedParses)}
                     </div>
-                    <DataTableView table={parseTable} />
+                    <DataTableView table={parseTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
                 </div>
               </CollapsibleSection>
             )}
@@ -1211,18 +1124,49 @@ export function ParsedBlocks({
                 selectedCount={selectedSpiders.size}
                 open={openSpiders}
                 onOpenChange={setOpenSpiders}
+                bare={isDetail}
+                detail={isDetail}
               >
-                <div className="border-t border-border">
-                    {selectMode && (
-                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                        {sectionSelectOps(visibleSpiderIndexes, setSelectedSpiders)}
-                      </div>
-                    )}
-                    <DataTableView table={spiderTable} />
+                <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
+                    <DataTableView table={spiderTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
                 </div>
               </CollapsibleSection>
             )}
           </div>
+
+          {/* detail 模式：勾选后悬浮批量操作，与「外部直播源」详情一致 */}
+          {isDetail && totalSelected > 0 && (
+            <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 shadow-lg">
+              <span className="text-sm font-medium tabular-nums">已选 {totalSelected}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSelected(new Set());
+                  setSelectedLives(new Set());
+                  setSelectedBuiltin(new Set());
+                  setSelectedParses(new Set());
+                  setSelectedSpiders(new Set());
+                }}
+              >
+                清空
+              </Button>
+              {selected.size > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={checkingAll}
+                  onClick={() => void runChecks([...selected])}
+                >
+                  <Zap />
+                  站点检测
+                </Button>
+              )}
+              <Button size="sm" disabled={importing} onClick={() => void handleImport()}>
+                导入勾选
+              </Button>
+            </div>
+          )}
         </>
       )}
     </>

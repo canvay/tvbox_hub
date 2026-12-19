@@ -60,7 +60,7 @@ import {
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
 import { SiteIcon } from "@/components/site-icon";
 import { ExternalLink } from "@/components/external-link";
-import { TypeTreeFilter } from "@/components/type-tree-filter";
+import { siteTypeFacetConfig } from "@/components/type-tree-filter";
 import { Textarea } from "@/components/ui/textarea";
 
 const TYPE_OPTIONS = SITE_TYPES.map((t) => ({
@@ -502,16 +502,16 @@ function SitesPage() {
             searchPlaceholder="按名称搜索"
             searchValue={search}
             onSearchChange={setSearch}
-            toolbarExtra={
-              <TypeTreeFilter
-                selectedTypes={selectedTypes}
-                selectedSpiderTypes={selectedSpiderTypes}
-                onChange={(types, spiderTypes) => {
+            filters={[
+              siteTypeFacetConfig({
+                selectedTypes,
+                selectedSpiderTypes,
+                onChange: (types, spiderTypes) => {
                   setSelectedTypes(types);
                   setSelectedSpiderTypes(spiderTypes);
-                }}
-              />
-            }
+                },
+              }),
+            ]}
           />
         }
       >

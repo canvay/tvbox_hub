@@ -1,10 +1,10 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DetailField, DetailSection, notify, PageHeader, StateEmpty } from "@/components/common";
+import { CollapsibleSection, notify, PageHeader, StateEmpty } from "@/components/common";
 import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Activity, AlertTriangle, ArrowLeft, ChevronDown, FileText, Pencil, RefreshCw } from "lucide-react";
+import { Activity, AlertTriangle, ArrowLeft, ChevronDown, Pencil, RefreshCw } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
   type ExternalLiveSource,
@@ -12,7 +12,7 @@ import {
   type LiveLineCheckResult,
   type ParsedLiveGroup,
 } from "@tvbox-hub/shared";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,16 +26,9 @@ import {
   CodeBlockActions,
   CodeBlockContent,
   CodeBlockCopyButton,
-  CodeBlockHeader,
-  CodeBlockTitle,
 } from "@/components/ui/code-block";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { ExternalLink } from "@/components/external-link";
+import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -178,6 +171,7 @@ function ExternalLiveSourceDetailPage({
   /** 检测结果以线路 key 为粒度存储，频道行按子线路聚合显示 */
   const [checkResults, setCheckResults] = useState<Record<string, LiveLineCheckResult>>({});
   const [openRaw, setOpenRaw] = useState(false);
+  const [openWarnings, setOpenWarnings] = useState(false);
   const [busy, setBusy] = useState(false);
 
   /** 每次解析后重置草稿、勾选、展开与检测结果 */
@@ -188,6 +182,7 @@ function ExternalLiveSourceDetailPage({
     setExpandedGroups(new Set());
     setCheckResults({});
     setCheckingKey(null);
+    setOpenWarnings(false);
   }, []);
 
   const load = useCallback(async () => {
@@ -654,7 +649,7 @@ function ExternalLiveSourceDetailPage({
               <ArrowLeft />
               返回
             </Button>
-            <Button variant="secondary" onClick={() => void doRefresh()} disabled={busy}>
+            <Button onClick={() => void doRefresh()} disabled={busy}>
               <RefreshCw />
               更新
             </Button>
@@ -662,49 +657,65 @@ function ExternalLiveSourceDetailPage({
         }
       />
 
-      {/* 基本信息区 */}
-      <DetailSection title="基本信息">
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <DetailField label="订阅地址">
-            <div className="flex min-w-0 items-center gap-1">
-              {source ? <ExternalLink href={source.url} /> : "—"}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="查看原文"
-                title="查看原文"
-                onClick={() => setOpenRaw(true)}
-              >
-                <FileText />
-              </Button>
-            </div>
-          </DetailField>
-          <DetailField label="格式">
-            {source?.category ? EXTERNAL_LIVE_CATEGORY_LABELS[source.category] : "未识别"}
-          </DetailField>
-          <DetailField label="更新时间">{source?.fetchedAt ?? "—"}</DetailField>
-        </dl>
-      </DetailSection>
+      {/* 基本信息：一行流式展示，与「外部数据源详情」一致 */}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>订阅地址：</span>
+        {source ? <ExternalLink href={source.url} /> : "—"}
+        <Badge variant="outline">
+          {source?.category ? EXTERNAL_LIVE_CATEGORY_LABELS[source.category] : "未识别"}
+        </Badge>
+        <span>更新时间：{source?.fetchedAt ?? "—"}</span>
+      </div>
+
+      {/* 查看原文：默认收起的折叠区 */}
+      <CollapsibleSection
+        title="查看原文"
+        hint={snapshot === null ? "还没有拉取过快照" : undefined}
+        open={openRaw}
+        onOpenChange={setOpenRaw}
+      >
+        {snapshot === null ? (
+          <p className="px-3 py-4 text-sm text-subtle">点「更新」联网抓取订阅地址后查看</p>
+        ) : (
+          <CodeBlock className="rounded-none border-0">
+            <CodeBlockActions>
+              <CodeBlockCopyButton value={snapshot} />
+            </CodeBlockActions>
+            <CodeBlockContent className="max-h-[26rem]">{snapshot}</CodeBlockContent>
+          </CodeBlock>
+        )}
+      </CollapsibleSection>
 
       {busy && <Spinner />}
 
       {/* 解析结果区 */}
       {parsed && (
         <section className="flex flex-col gap-3">
-          <div className="text-sm font-semibold text-muted-foreground">
-            解析结果（{parsed.groups.length} 组 · {parsed.groups.reduce((n, g) => n + g.channels.length, 0)} 频道）
-          </div>
+          <Separator />
           {parsed.warnings.length > 0 && (
             <Alert variant="warning">
               <AlertTriangle />
-              <AlertTitle>跳过 {parsed.warnings.length} 条</AlertTitle>
-              <AlertDescription>
-                <ul className="flex flex-col gap-1">
-                  {parsed.warnings.map((w, i) => (
-                    <li key={i}>{w}</li>
-                  ))}
-                </ul>
-              </AlertDescription>
+              <div className="min-w-0 flex-1">
+                <Collapsible
+                  open={openWarnings}
+                  onOpenChange={setOpenWarnings}
+                  className="group/collapsible"
+                >
+                  <CollapsibleTrigger asChild>
+                    <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left">
+                      <span className="font-medium">跳过 {parsed.warnings.length} 条</span>
+                      <ChevronDown className="ml-auto size-4 shrink-0 -rotate-90 transition-transform group-data-[state=open]/collapsible:rotate-0" />
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <ul className="mt-1 max-h-60 list-disc overflow-auto pl-4">
+                      {parsed.warnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
+              </div>
             </Alert>
           )}
           {viewGroups.length === 0 ? (
@@ -801,27 +812,6 @@ function ExternalLiveSourceDetailPage({
         </div>
       )}
 
-      {/* 订阅原文弹窗 */}
-      <Dialog open={openRaw} onOpenChange={setOpenRaw}>
-        <DialogContent className="w-[min(92vw,64rem)]">
-          <DialogHeader>
-            <DialogTitle>订阅原文</DialogTitle>
-          </DialogHeader>
-          {snapshot === null ? (
-            <p className="py-4 text-sm text-subtle">还没有拉取过快照，点「更新」获取</p>
-          ) : (
-            <CodeBlock>
-              <CodeBlockHeader>
-                <CodeBlockTitle>{source?.url ?? "订阅原文"}</CodeBlockTitle>
-                <CodeBlockActions>
-                  <CodeBlockCopyButton value={snapshot} />
-                </CodeBlockActions>
-              </CodeBlockHeader>
-              <CodeBlockContent className="max-h-[60vh]">{snapshot}</CodeBlockContent>
-            </CodeBlock>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

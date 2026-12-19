@@ -1,5 +1,15 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { clickRowAction, rowActionButton } from "./row-actions";
+
+/** 分面筛选器：打开、选/取消一个选项、关闭 */
+async function openFacet(page: Page, title: string) {
+  const trigger = page.getByRole("button", { name: `筛选：${title}` });
+  if ((await trigger.getAttribute("data-state")) !== "open") await trigger.click();
+}
+async function closeFacet(page: Page, title: string) {
+  const trigger = page.getByRole("button", { name: `筛选：${title}` });
+  if ((await trigger.getAttribute("data-state")) === "open") await trigger.click();
+}
 
 /**
  * 配置管理旅程（票 20）：
@@ -55,14 +65,14 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(detail.getByText(/来源：/)).toBeVisible();
   await expect(detail.getByText(/最近拉取：/)).toBeVisible();
 
-  // 站点表格：扩展参数列原文展示，无值显示「-」，点击弹窗看全文；原始 JSON 按名称查回原文条目
+  // 折叠组默认收起：先展开各区块再断言内容
+  for (const name of [/切换站点/, /切换直播/, /切换内置直播分组/, /切换解析器/, /切换Spider jar/]) {
+    const toggle = detail.getByRole("button", { name });
+    if (await toggle.count()) await toggle.click();
+  }
+
+  // 站点表格：原始 JSON 按名称查回原文条目
   const detailRowA = detail.getByRole("row").filter({ hasText: "e2e导入站甲" });
-  const detailRowB = detail.getByRole("row").filter({ hasText: "e2e导入站乙" });
-  await expect(detail.getByRole("columnheader", { name: "扩展参数" })).toBeVisible();
-  await detailRowA.getByRole("button", { name: "查看 e2e导入站甲 的扩展参数" }).click();
-  await expect(page.getByRole("dialog")).toContainText("e2e-ext-value");
-  await page.keyboard.press("Escape");
-  await expect(detailRowB.getByText("-", { exact: true })).toBeVisible();
   await clickRowAction(page, detailRowA, "原始 JSON");
   await expect(page.getByRole("dialog")).toContainText("e2e-ext-value");
   await page.keyboard.press("Escape");
@@ -77,13 +87,16 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByRole("dialog")).toContainText("e2e内置频道");
   await page.keyboard.press("Escape");
 
-  // 解析块分块展示，且块操作已迁移过来
-  await expect(detail.getByRole("button", { name: /站点（2）/ })).toBeVisible();
+  // 解析块分块展示；勾选框常驻，批量操作走悬浮条（与「外部直播源」详情一致）
+  await expect(detail.getByRole("button", { name: /切换站点/ })).toBeVisible();
   await expect(detail.getByText("e2e导入站乙").first()).toBeVisible();
-  await expect(detail.getByRole("checkbox")).toHaveCount(0);
-  await detail.getByRole("button", { name: "批量导入" }).click();
-  await expect(detail.getByRole("button", { name: "导入所选（0）" })).toBeVisible();
-  await detail.getByRole("button", { name: "取消勾选" }).click();
+  const detailCheckA = detail.getByRole("checkbox", { name: "选择 e2e导入站甲" });
+  await expect(detailCheckA).not.toBeChecked();
+  await detailCheckA.click();
+  await expect(detailCheckA).toBeChecked();
+  await expect(detail.getByRole("button", { name: "导入勾选" })).toBeVisible();
+  await detail.getByRole("button", { name: "清空" }).click();
+  await expect(detailCheckA).not.toBeChecked();
 
   // 详情页顶部「重新拉取」：确认后刷新 JSON 与解析块
   await detail.getByRole("button", { name: "重新拉取" }).click();
@@ -92,7 +105,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await confirmDialog.getByRole("button", { name: "确认拉取" }).click();
   await expect(page.getByTestId("detail-config-json")).toBeVisible();
   await expect(detail.getByText("e2e导入站甲").first()).toBeVisible();
-  await detail.getByRole("button", { name: "返回列表" }).click();
+  await detail.getByRole("button", { name: "返回" }).click();
   await expect(page).toHaveURL(/\/#\/external$/);
 
   // 从地址解析（用完即走）：列表不再有「解析」按钮
@@ -112,6 +125,12 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await configSectionToggle.click();
   await expect(page.getByTestId("parse-config-json")).toHaveCount(0);
 
+  // 折叠组默认收起：先展开各区块再断言内容
+  for (const name of [/站点（/, /直播（/, /内置直播分组（/, /解析器（/, /Spider jar（/]) {
+    const toggle = page.getByRole("button", { name });
+    if (await toggle.count()) await toggle.click();
+  }
+
   // 预览两条合法条目（票 23：只读展示）；甲与库内重复（已存在徽章）
   await expect(page.getByText("e2e导入站甲")).toBeVisible();
   await expect(page.getByText("e2e导入站乙")).toBeVisible();
@@ -124,17 +143,13 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(checkA).not.toBeChecked();
   const checkB = page.getByRole("checkbox", { name: "选择 e2e导入站乙" });
   await expect(checkB).not.toBeChecked();
-  // 筛选与操作按钮在各区块内：站点区块含「全选/反选」与「站点检测」
+  // 筛选栏在站点表格上方：站点区块表头含「全选」勾选框，区块内保留「站点检测」
   const siteSection = page
     .locator("section")
     .filter({ has: page.getByRole("button", { name: /站点（2）/ }) });
-  await expect(siteSection.getByRole("button", { name: "全选" })).toBeVisible();
+  await expect(siteSection.getByRole("checkbox", { name: "全选本页" })).toBeVisible();
   await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeVisible();
-  // 资源站 Host 列：从站点配置里解析出的资源站域名
-  await expect(siteSection.getByRole("columnheader", { name: "资源站 Host" })).toBeVisible();
-  await expect(siteSection.getByRole("columnheader", { name: "扩展参数" })).toBeVisible();
   await expect(rowActionButton(siteSection.getByRole("row").filter({ hasText: "e2e导入站甲" }))).toBeVisible();
-  await expect(siteSection.getByText("localhost:3198").first()).toBeVisible();
 
   // 跳过条目默认折叠：只显示数量，展开后才渲染明细
   const skippedToggle = page.getByRole("button", { name: "已跳过 1 条" });
@@ -144,9 +159,8 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByText(/e2e非法条目：type 必须是/)).toBeVisible();
   await skippedToggle.click();
 
-  // 站点类型树形多选筛选：选 4 时无匹配行，站点检测也禁用；切到 1 后恢复
-  const typeFilter = siteSection.getByRole("button", { name: "类型筛选", exact: true });
-  await typeFilter.click();
+  // 站点表格筛选栏的类型树形多选：选 4 时无匹配行，站点检测也禁用；切到 1 后恢复
+  await openFacet(page, "类型");
   await page.getByRole("checkbox", { name: "全选类型：4 · JSON 扩展" }).click();
   await expect(page.getByText("e2e导入站甲")).toBeHidden();
   await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeDisabled();
@@ -154,7 +168,8 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await page.getByRole("checkbox", { name: "全选类型：1 · CMS JSON" }).click();
   await expect(page.getByText("e2e导入站甲")).toBeVisible();
   await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeEnabled();
-  await typeFilter.click();
+  await page.getByRole("button", { name: "清除筛选" }).click();
+  await closeFacet(page, "类型");
 
   // 票 23：区块可折叠——折叠站点后条目隐藏，再展开恢复
   await page.getByRole("button", { name: /站点（2）/ }).click();
@@ -180,26 +195,24 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   const checkSpider = page.getByRole("checkbox", { name: /选择 spider e2e导入爬虫\.jar/ });
   await expect(checkSpider).not.toBeChecked();
 
-  // 各区块操作按钮跟着模块走：用各自区块的全选勾选
-  await siteSection.getByRole("button", { name: "全选" }).click();
+  // 各区块表头全选勾选框跟着模块走：用各自区块的表头全选
+  await siteSection.getByRole("checkbox", { name: "全选本页" }).click();
   await expect(checkA).toBeChecked();
   await expect(checkB).toBeChecked();
   for (const name of [/直播（1）/, /解析器（1）/, /Spider jar（1）/]) {
     await page
       .locator("section")
       .filter({ has: page.getByRole("button", { name }) })
-      .getByRole("button", { name: "全选" })
+      .getByRole("checkbox", { name: "全选本页" })
       .click();
   }
   await expect(checkLive).toBeChecked();
   await expect(checkParse).toBeChecked();
   await expect(checkSpider).toBeChecked();
 
-  // 站点级批量检测：两条都是 stub maccms 上游 → 可用；单候选时 Host 列只显示一个 host、无更多图标
+  // 站点级批量检测：两条都是 stub maccms 上游 → 可用
   await siteSection.getByRole("button", { name: "站点检测" }).click();
   await expect(page.getByText(/可用 \d+ms/).first()).toBeVisible();
-  await expect(siteSection.getByRole("combobox")).toHaveCount(0);
-  await expect(siteSection.getByText("localhost:3198").first()).toBeVisible();
 
   // 甲（地址已存在）= 跳过，连同乙 + 直播 + 解析器 + spider 一起导入；成功后留在解析页并刷新结果
   await page.getByRole("button", { name: /导入所选/ }).click();

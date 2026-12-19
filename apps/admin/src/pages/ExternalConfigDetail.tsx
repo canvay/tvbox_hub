@@ -1,5 +1,4 @@
 import type { ComponentProps } from "react";
-import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import {
   CollapsibleSection,
@@ -10,13 +9,14 @@ import {
   ConfirmDialog,
   JsonViewThemed,
 } from "@/components/common";
-import { CircleAlert, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import type { ExternalConfig } from "@tvbox-hub/shared";
 import { parseLooseJson } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import { Separator } from "@/components/ui/separator";
 import { ExternalLink } from "@/components/external-link";
 import {
   ParsedBlocks,
@@ -171,8 +171,9 @@ function ExternalConfigDetailPage({
         <PageHeader
           title="外部数据源详情"
           actions={
-            <Button variant="secondary" onClick={onBack}>
-              返回列表
+            <Button variant="ghost" onClick={onBack}>
+              <ArrowLeft />
+              返回
             </Button>
           }
         />
@@ -187,12 +188,13 @@ function ExternalConfigDetailPage({
         title={`外部数据源详情 · ${record.name}`}
         actions={
           <>
-          <Button variant="secondary" onClick={onBack}>
-            返回列表
+          <Button variant="ghost" onClick={onBack}>
+            <ArrowLeft />
+            返回
           </Button>
           <Button disabled={refreshing} onClick={() => setRefreshOpen(true)}>
             <RefreshCw />
-            重新拉取
+            更新
           </Button>
           </>
         }
@@ -205,10 +207,10 @@ function ExternalConfigDetailPage({
           {jsonFetchedAt && <span>最近拉取：{new Date(jsonFetchedAt).toLocaleString("zh-CN")}</span>}
         </div>
 
-        {/* 已保存的配置原文：默认折叠，展开限高滚动 */}
+        {/* 查看原文：默认收起的折叠区，与「外部直播源」详情一致 */}
         <CollapsibleSection
           title="配置原文"
-          hint="已保存快照，可展开查看"
+          hint={jsonText === null ? "还没有拉取过快照" : undefined}
           open={openJson}
           onOpenChange={setOpenJson}
         >
@@ -221,7 +223,7 @@ function ExternalConfigDetailPage({
                   return (
                     <div
                       data-testid="detail-config-json"
-                      className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
+                      className="max-h-[26rem] overflow-auto rounded-none bg-muted p-4 text-xs"
                     >
                       <JsonViewThemed
                         value={value}
@@ -232,7 +234,7 @@ function ExternalConfigDetailPage({
                   );
                 } catch {
                   return (
-                    <CodeBlock data-testid="detail-config-json">
+                    <CodeBlock data-testid="detail-config-json" className="rounded-none border-0">
                       <CodeBlockContent className="max-h-[26rem]">
                         {jsonText.slice(0, 20_000)}
                       </CodeBlockContent>
@@ -248,18 +250,22 @@ function ExternalConfigDetailPage({
             <AlertDescription>该外部数据源还没有配置原文，点右上角「重新拉取」后即可查看解析内容。</AlertDescription>
           </Alert>
         ) : parsed ? (
-          <ParsedBlocks
-            key={epoch}
-            sites={parsed.sites as PreviewEntry[]}
-            lives={parsed.lives as PreviewLive[]}
-            builtinLiveGroups={parsed.builtinLiveGroups ?? []}
-            parses={parsed.parses as PreviewParse[]}
-            spiders={parsed.spiders as PreviewSpider[]}
-            warnings={parsed.warnings}
-            onImport={(selection) => void handleImport(selection)}
-            importing={importing}
-            rawText={jsonText}
-          />
+          <>
+            <Separator />
+            <ParsedBlocks
+              key={epoch}
+              variant="detail"
+              sites={parsed.sites as PreviewEntry[]}
+              lives={parsed.lives as PreviewLive[]}
+              builtinLiveGroups={parsed.builtinLiveGroups ?? []}
+              parses={parsed.parses as PreviewParse[]}
+              spiders={parsed.spiders as PreviewSpider[]}
+              warnings={parsed.warnings}
+              onImport={(selection) => void handleImport(selection)}
+              importing={importing}
+              rawText={jsonText}
+            />
+          </>
         ) : null}
 
       <ConfirmDialog
@@ -278,9 +284,5 @@ function ExternalConfigDetailPage({
 
 
 export default function ExternalConfigDetail(props: ComponentProps<typeof ExternalConfigDetailPage>) {
-  return (
-    <PageShell>
-      <ExternalConfigDetailPage {...props} />
-    </PageShell>
-  );
+  return <ExternalConfigDetailPage {...props} />;
 }

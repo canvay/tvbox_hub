@@ -22,6 +22,12 @@ export type FacetOption = {
   icon?: React.ComponentType<{ className?: string }>;
 };
 
+/** 自定义下拉内容（如树形结构），替代默认平铺选项列表 */
+export type FacetRenderContent = (args: {
+  selected: Set<string>;
+  applyValues: (next: string[]) => void;
+}) => React.ReactNode;
+
 type DataTableFacetedFilterProps<TData, TValue> = {
   column?: Column<TData, TValue>;
   title?: string;
@@ -32,6 +38,8 @@ type DataTableFacetedFilterProps<TData, TValue> = {
   selectedValues?: string[];
   /** 受控模式下的选中值变更回调 */
   onValuesChange?: (values: string[]) => void;
+  /** 自定义下拉内容（树形等），传入后替代默认平铺选项 */
+  renderContent?: FacetRenderContent;
 };
 
 /** 分面多选筛选器：Popover + Command，支持受控与非受控两种用法 */
@@ -42,6 +50,7 @@ export function DataTableFacetedFilter<TData, TValue>({
   counts,
   selectedValues,
   onValuesChange,
+  renderContent,
 }: DataTableFacetedFilterProps<TData, TValue>) {
   const columnValues = (column?.getFilterValue() as string[] | undefined) ?? [];
   const currentValues = selectedValues ?? columnValues;
@@ -95,7 +104,10 @@ export function DataTableFacetedFilter<TData, TValue>({
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-50 p-0" align="start">
+      <PopoverContent className={cn(renderContent ? "w-64 p-2" : "w-50 p-0")} align="start">
+        {renderContent ? (
+          renderContent({ selected, applyValues })
+        ) : (
         <Command>
           <CommandInput placeholder={title} />
           <CommandList>
@@ -151,6 +163,7 @@ export function DataTableFacetedFilter<TData, TValue>({
             )}
           </CommandList>
         </Command>
+        )}
       </PopoverContent>
     </Popover>
   );
