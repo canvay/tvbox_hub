@@ -5,6 +5,7 @@ import {
   parseLiveLine,
   parseLiveTxt,
   serializeLiveLine,
+  serializeLiveM3u,
   serializeLiveTxt,
   type LiveChannel,
   type LiveGroup,
@@ -144,6 +145,7 @@ export async function importParsedGroups(
 
 const LINE_CHECK_TIMEOUT_MS = 8000;
 const LINE_CHECK_MAX = 100;
+const BATCH_MAX = 100;
 const LINE_CHECK_UA = "Mozilla/5.0 (TVBox Hub line check)";
 
 /** 单条播放线路探测；纯探测、不落库 */
@@ -238,8 +240,41 @@ export function registerLiveRoutes(
     return c.json({ results });
   });
 
+  /** 批量 ids 解析：非法返回 null，重复去重 */
+  function parseBatchIds(body: unknown): number[] | null {
+    const raw = (body as { ids?: unknown } | null)?.ids;
+    if (!Array.isArray(raw) || raw.length > BATCH_MAX) return null;
+    const ids = raw.map(Number);
+    if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return null;
+    return [...new Set(ids)];
+  }
+
   router.get("/", async (c) => {
     return c.json({ items: await loadGroups(db) });
+  });
+
+  // 批量删除分组：只删归属关联，频道保留（注册在 /:id/* 动态路由之前）
+  router.post("/batch/delete", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    if (!ids.length) return c.json({ deleted: 0, missing: 0 });
+    const rows = await db
+      .delete(liveGroups)
+      .where(inArray(liveGroups.id, ids))
+      .returning({ id: liveGroups.id });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
+  });
+
+  // 批量删除频道：硬删，关联与方案成员随之级联移除
+  router.post("/channels/batch/delete", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    if (!ids.length) return c.json({ deleted: 0, missing: 0 });
+    const rows = await db
+      .delete(liveChannels)
+      .where(inArray(liveChannels.id, ids))
+      .returning({ id: liveChannels.id });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
   });
 
   // 全库频道（含未归属任何组的频道），供频道组详情页「频道库」检索
@@ -432,6 +467,30 @@ export function registerLiveRoutes(
 
     const stats = await importParsedGroups(db, groups);
     return c.json({ ...stats, warnings });
+  });
+
+  // 导出：按 format 选 txt/m3u；ids 省略时导出全部，否则只导出指定分组
+  router.get("/export", async (c) => {
+    const format = c.req.query("format") === "m3u" ? "m3u" : "txt";
+    const idsParam = c.req.query("ids");
+    const ids = idsParam
+      ? idsParam
+          .split(",")
+          .map((id) => Number(id.trim()))
+          .filter((id) => Number.isInteger(id) && id > 0)
+      : null;
+    let groups = await loadGroups(db);
+    if (ids) {
+      const wanted = new Set(ids);
+      groups = groups.filter((g) => wanted.has(g.id));
+    }
+    const parsed = groups.map((g) => ({
+      name: g.name,
+      ...(g.password ? { password: g.password } : {}),
+      channels: g.channels.map((ch) => ({ name: ch.name, urls: ch.urls })),
+    }));
+    const text = format === "m3u" ? serializeLiveM3u(parsed) : serializeLiveTxt(parsed);
+    return c.text(text);
   });
 
   // txt 导出（全部内容——备份/分享用，与方案成员无关）

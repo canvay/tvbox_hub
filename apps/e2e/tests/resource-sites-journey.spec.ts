@@ -13,7 +13,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
 
   // 新建真实站点
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
-  await page.getByRole("button", { name: "新建站点" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Host").fill(SITE_HOST);
   await dialog.getByLabel("站点名称").fill(SITE_NAME);
@@ -34,7 +34,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await expect(rowActionButton(siteRow)).toBeVisible();
 
   // 名称允许重复；host 重复被拒
-  await page.getByRole("button", { name: "新建站点" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const sameNameDialog = page.getByRole("dialog");
   await sameNameDialog.getByLabel("Host").fill("other.example.com");
   await sameNameDialog.getByLabel("站点名称").fill(SITE_NAME);
@@ -45,7 +45,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await clickRowAction(page, duplicateRow, "删除");
   await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
   // 同 host 重复被拒
-  await page.getByRole("button", { name: "新建站点" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const hostDialog = page.getByRole("dialog");
   await hostDialog.getByLabel("Host").fill(SITE_HOST);
   await hostDialog.getByLabel("站点名称").fill("另一个名字");
@@ -55,7 +55,7 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
 
   // 新增接口：接口 url 的 host 与站点一致 → 自动关联
   await page.getByRole("link", { name: "影视接口", exact: true }).click();
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const apiDialog = page.getByRole("dialog");
   await apiDialog.getByLabel("名称").fill("e2e归组接口");
   await apiDialog.getByLabel("接口地址").fill(`https://${SITE_HOST}/api.php/provide/vod`);
@@ -94,18 +94,54 @@ test("站点旅程：新建站点→接口按 host 自动关联→删除站点�
   await expect(apiRow.getByText("未关联")).toBeVisible();
 });
 
+test("站点旅程：勾选后批量检测与批量删除", async ({ page }) => {
+  await openApp(page);
+  await page.getByRole("link", { name: "影视站点", exact: true }).click();
+
+  // 「检测全部」按钮已移除，改为勾选后的批量操作
+  await expect(page.getByRole("button", { name: "检测全部" })).toHaveCount(0);
+
+  for (const [host, name] of [
+    ["batch-a.example.com", "e2e批量甲"],
+    ["batch-b.example.com", "e2e批量乙"],
+  ]) {
+    await page.getByRole("button", { name: "添加" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Host").fill(host);
+    await dialog.getByLabel("站点名称").fill(name);
+    await dialog.getByRole("button", { name: /确\s*定/ }).click();
+  }
+
+  const rowA = page.getByRole("row", { name: /e2e批量甲/ });
+  const rowB = page.getByRole("row", { name: /e2e批量乙/ });
+  await expect(rowA).toBeVisible();
+  await expect(rowB).toBeVisible();
+  await rowA.getByRole("checkbox").check();
+  await rowB.getByRole("checkbox").check();
+
+  const bulkBar = page.getByRole("toolbar", { name: /批量操作/ });
+  await expect(bulkBar).toBeVisible();
+  await expect(bulkBar.getByRole("button", { name: "批量检测" })).toBeVisible();
+
+  await bulkBar.getByRole("button", { name: "批量删除" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
+  await expect(rowA).toHaveCount(0);
+  await expect(rowB).toHaveCount(0);
+  await expect(bulkBar).toHaveCount(0);
+});
+
 test("配置输出旅程：关联站点的接口以站点名进入方案", async ({ page }) => {
   await openApp(page);
 
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
-  await page.getByRole("button", { name: "新建站点" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const siteDialog = page.getByRole("dialog");
   await siteDialog.getByLabel("Host").fill("display.example.com");
   await siteDialog.getByLabel("站点名称").fill("e2e展示站");
   await siteDialog.getByRole("button", { name: /确\s*定/ }).click();
 
   await page.getByRole("link", { name: "影视接口", exact: true }).click();
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const apiDialog = page.getByRole("dialog");
   await apiDialog.getByLabel("名称").fill("e2e展示接口");
   await apiDialog.getByLabel("接口地址").fill("https://display.example.com/api.php/provide/vod");
@@ -132,14 +168,14 @@ test("站点接口旅程：手动选择所属站点", async ({ page }) => {
   await openApp(page);
 
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
-  await page.getByRole("button", { name: "新建站点" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const siteDialog = page.getByRole("dialog");
   await siteDialog.getByLabel("Host").fill("manual.example.com");
   await siteDialog.getByLabel("站点名称").fill("e2e手动站点");
   await siteDialog.getByRole("button", { name: /确\s*定/ }).click();
 
   await page.getByRole("link", { name: "影视接口", exact: true }).click();
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const apiDialog = page.getByRole("dialog");
   await apiDialog.getByLabel("名称").fill("e2e手动关联接口");
   await apiDialog.getByLabel("接口地址").fill("https://unrelated.example.com/api.php/provide/vod");

@@ -22,11 +22,11 @@ test("方案旅程：新建方案、按名称勾选、输出一致、JSON 弹窗
 
   // 进入方案页，新建方案
   await page.getByRole("link", { name: "接口方案", exact: true }).click();
-  await page.getByRole("button", { name: "新建方案" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("方案名称").fill("e2e方案");
   await dialog.getByLabel(/slug/).fill("e2e-plan");
-  await dialog.getByRole("button", { name: "创建" }).click();
+  await dialog.getByRole("button", { name: "添加" }).click();
   // 新建后为只读态，点「编辑」进入勾选
   await expect(page.getByText("方案详情：e2e方案")).toBeVisible();
   await expect(page.getByTestId("profile-name-view")).toHaveText("e2e方案");
@@ -131,11 +131,11 @@ test("方案编辑站点区：扁平列表、筛选与分页", async ({ page }) 
   }
   try {
     await page.getByRole("link", { name: "接口方案", exact: true }).click();
-    await page.getByRole("button", { name: "新建方案" }).click();
+    await page.getByRole("button", { name: "添加" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("方案名称").fill("e2e分页方案");
     await dialog.getByLabel(/slug/).fill("e2e-page-plan");
-    await dialog.getByRole("button", { name: "创建" }).click();
+    await dialog.getByRole("button", { name: "添加" }).click();
     await expect(page.getByText("方案详情：e2e分页方案")).toBeVisible();
     await page.getByTestId("edit-profile").click();
 

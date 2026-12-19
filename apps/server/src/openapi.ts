@@ -1409,6 +1409,33 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/resource-sites/batch/delete": {
+      post: {
+        tags: ["站点"],
+        operationId: "batchDeleteResourceSites",
+        summary: "批量删除指定真实站点",
+        description: "按 ids 批量删除真实站点，其下接口只解除关联不会被删除，检测记录随站点清除，单次最多 100 条；不存在的 id 计入 missing。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "删除完成，返回 deleted 与 missing" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
     "/api/sites/batch/delete": {
       post: {
         tags: ["站点"],
@@ -1967,6 +1994,89 @@ export const openapiSpec: OpenApiDocument = {
           "400": { description: "TXT 内容为空", content: { "application/json": { schema: errorResponse } } },
           "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
           "422": { description: "未解析出任何分组", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/export": {
+      get: {
+        tags: ["直播源"],
+        operationId: "exportLiveGroups",
+        summary: "导出直播分组（可选格式与范围）",
+        description: "按 format 导出 TXT 或 M3U；ids 省略时导出全部分组，否则只导出指定分组。",
+        parameters: [
+          {
+            name: "format",
+            in: "query",
+            description: "导出格式，默认 txt",
+            schema: { type: "string", enum: ["txt", "m3u"], default: "txt" },
+          },
+          {
+            name: "ids",
+            in: "query",
+            description: "逗号分隔的分组 id，省略表示全部",
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "导出文本",
+            content: { "text/plain": { schema: { type: "string" } } },
+          },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/batch/delete": {
+      post: {
+        tags: ["直播源"],
+        operationId: "batchDeleteLiveGroups",
+        summary: "批量删除频道分组",
+        description: "按 ids 批量删除分组，只解除频道归属、频道本身保留，单次最多 100 条；不存在的 id 计入 missing。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "删除完成，返回 deleted 与 missing" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
+    "/api/lives/channels/batch/delete": {
+      post: {
+        tags: ["直播源"],
+        operationId: "batchDeleteLiveChannels",
+        summary: "批量删除直播频道",
+        description: "按 ids 批量硬删频道，归属关联与方案成员级联移除，单次最多 100 条；不存在的 id 计入 missing。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "删除完成，返回 deleted 与 missing" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
         },
       },
     },

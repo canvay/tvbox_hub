@@ -219,7 +219,7 @@ function LiveGroupDetailPage({
                   组内频道 <span className="font-normal tabular-nums text-muted-foreground">{group.channels.length} 个</span>
                 </h2>
                 {isEdit && (
-                  <Button size="sm" onClick={openAdd}><UserPlus />从频道库添加</Button>
+                  <Button size="sm" onClick={openAdd}><UserPlus />添加</Button>
                 )}
               </div>
               {isEdit && (
@@ -313,7 +313,7 @@ function LiveGroupDetailPage({
           <DialogFooter>
             <Button variant="secondary" onClick={() => setAddOpen(false)}>取消</Button>
             <Button onClick={() => void handleAdd()} disabled={adding || addSelected.length === 0}>
-              <Plus />添加 {addSelected.length} 个
+              <Plus />添加
             </Button>
           </DialogFooter>
         </DialogContent>

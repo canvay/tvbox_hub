@@ -1446,7 +1446,7 @@ function ProfilesPage() {
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus />
-            新建方案
+            添加
           </Button>
         }
       />
@@ -2127,7 +2127,7 @@ function ProfilesPage() {
                     }}
                   />
                   <Button type="button" variant="secondary" onClick={addOverrideCategory}>
-                    添加分类
+                    添加
                   </Button>
                 </div>
                 {overrideDraft.categories.length > 0 && (
@@ -2285,7 +2285,7 @@ function ProfilesPage() {
               <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
                 取消
               </Button>
-              <Button type="submit">创建</Button>
+              <Button type="submit">添加</Button>
             </DialogFooter>
           </form>
         </DialogContent>

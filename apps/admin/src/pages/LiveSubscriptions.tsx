@@ -205,7 +205,7 @@ function LiveSubscriptionsPage() {
         actions={
           <Button onClick={() => { setCreateForm(EMPTY_FORM); setFormError(null); setCreateOpen(true); }}>
             <Plus />
-            新建订阅
+            添加
           </Button>
         }
       />

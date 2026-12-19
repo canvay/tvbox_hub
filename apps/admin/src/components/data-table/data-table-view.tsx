@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { DataTablePagination } from "./pagination";
 
 type DataTableViewProps<TData> = {
@@ -72,13 +72,11 @@ export function DataTableView<TData>({
           </TableHeader>
           <TableBody>
             {loading ? (
-              Array.from({ length: 5 }, (_, index) => (
-                <TableRow key={index}>
-                  <TableCell colSpan={colSpan}>
-                    <Skeleton className="h-8 w-full" />
-                  </TableCell>
-                </TableRow>
-              ))
+              <TableRow>
+                <TableCell colSpan={colSpan}>
+                  <Spinner text="加载中..." />
+                </TableCell>
+              </TableRow>
             ) : rows.length > 0 ? (
               rows.map((row) => (
                 <TableRow

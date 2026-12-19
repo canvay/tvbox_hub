@@ -488,14 +488,14 @@ function SitesPage() {
         actions={
           <Button onClick={openCreate}>
             <Plus />
-            添加接口
+            添加
           </Button>
         }
       />
       <DataTableView
         table={table}
         loading={loading}
-        empty={<StateEmpty description="还没有站点接口——点右上角「添加接口」" />}
+        empty={<StateEmpty description="还没有站点接口——点右上角「添加」" />}
         toolbar={
           <DataTableToolbar
             table={table}

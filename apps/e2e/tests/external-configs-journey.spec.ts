@@ -24,7 +24,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByRole("button", { name: /导\s*入/ })).toHaveCount(0);
 
   // 建接口「旧名甲」：与 stub 配置第一条同 api（预置为"已存在"），带手动备注
-  await page.getByRole("button", { name: /添加接口/ }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const siteModal = page.getByRole("dialog");
   await siteModal.getByPlaceholder("如：示例采集站").fill("旧名甲");
   await siteModal.getByPlaceholder("https://example.com/api.php/provide/vod").fill(
@@ -38,7 +38,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await page.getByRole("link", { name: "外部数据源" }).click();
 
   // 新增外部数据源
-  await page.getByRole("button", { name: /新增外部数据源/ }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const srcModal = page.getByRole("dialog");
   await srcModal.getByPlaceholder("如：儿童模式源").fill("e2e外部数据源");
   await srcModal.getByPlaceholder("https://example.com/config.json").fill(

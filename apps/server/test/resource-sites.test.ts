@@ -143,6 +143,35 @@ describe("接口与真实站点的关联", () => {
     expect(still!.siteName).toBeNull();
   });
 
+  it("批量删除站点：接口只解除关联，不存在的 id 计入 missing", async () => {
+    const a = await createSite("batch-del-a.example.com", "批量甲");
+    const b = await createSite("batch-del-b.example.com", "批量乙");
+    const api = await createInterface({
+      name: "批量保留接口",
+      type: 1,
+      url: "https://batch-del-a.example.com/api.php",
+    });
+    expect(api.siteId).toBe(a.id);
+
+    const invalid = await req("/api/resource-sites/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [0] }),
+    });
+    expect(invalid.status).toBe(400);
+
+    const res = await req("/api/resource-sites/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [a.id, b.id, 999999] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: 2, missing: 1 });
+
+    const list = (await (await req("/api/resource-sites")).json()) as { items: ResourceSite[] };
+    expect(list.items.some((s) => s.id === a.id || s.id === b.id)).toBe(false);
+    const interfaces = (await (await req("/api/sites")).json()) as { items: Site[] };
+    expect(interfaces.items.find((s) => s.id === api.id)?.siteId).toBeNull();
+  });
+
   it("默认接口：未设置取最早接口，删除默认接口后自动回退", async () => {
     const site = await createSite("default.example.com", "默认接口站");
     const first = await createInterface({

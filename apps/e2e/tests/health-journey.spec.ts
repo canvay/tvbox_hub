@@ -5,7 +5,7 @@ import { clickRowAction } from "./row-actions";
 async function gotoResourceSitesPage(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByRole("link", { name: "影视站点", exact: true }).click();
-  await expect(page.getByRole("button", { name: "新建站点" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "添加" })).toBeVisible();
 }
 
 async function addResourceSite(
@@ -13,7 +13,7 @@ async function addResourceSite(
   host: string,
   name: string,
 ) {
-  await page.getByRole("button", { name: "新建站点" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Host").fill(host);
   await dialog.getByLabel("站点名称").fill(name);

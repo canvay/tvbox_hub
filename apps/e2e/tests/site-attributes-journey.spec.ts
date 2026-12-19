@@ -19,7 +19,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
 
   // 新增站点：Jar 包选项只对 Java 站点接口显示，故建一条 type=3 / spiderType=java 的接口
   await page.getByRole("link", { name: "影视接口", exact: true }).click();
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const add = page.getByRole("dialog");
   await add.getByLabel("名称", { exact: true }).fill(NAME);
   await add.locator("#site-type").click();
@@ -67,7 +67,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await override.getByLabel("多站点列表中隐藏").click();
   await page.getByRole("option", { name: "是", exact: true }).click();
   await override.getByLabel("分类白名单 / 重排序").fill("电影");
-  await override.getByRole("button", { name: "添加分类" }).click();
+  await override.getByRole("button", { name: "添加" }).click();
   await override.getByLabel("展示风格（style）").click();
   await page.getByRole("option", { name: /rect/ }).click();
   await override.getByLabel("宽高比（ratio）").fill("1.5");

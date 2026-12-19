@@ -24,11 +24,11 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   const notInProfile = await mkJava("e2e组合接口乙");
 
   await page.getByRole("link", { name: "接口方案", exact: true }).click();
-  await page.getByRole("button", { name: "新建方案" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("方案名称").fill("e2e组合方案");
   await dialog.getByLabel(/slug/).fill("e2e-combo-plan");
-  await dialog.getByRole("button", { name: "创建" }).click();
+  await dialog.getByRole("button", { name: "添加" }).click();
   // 记下方案 id，结束时清理，避免影响后续旅程的通用「删除」选择器
   const profiles = (await (
     await page.request.get("/api/profiles")

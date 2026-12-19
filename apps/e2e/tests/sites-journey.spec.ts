@@ -16,7 +16,7 @@ async function gotoSitesPage(page: import("@playwright/test").Page) {
   await page.goto("/");
 
   await page.getByRole("link", { name: "影视接口", exact: true }).click();
-  await expect(page.getByRole("button", { name: "添加接口" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "添加" })).toBeVisible();
 }
 
 const SITE_NAME = "e2e测试采集站";
@@ -25,7 +25,7 @@ test("站点旅程：添加站点→入默认方案→配置可见→删除→�
   await gotoSitesPage(page);
 
   // 添加站点（表单默认类型即 CMS JSON，无需点选；入池但不入任何方案）
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("名称").fill(SITE_NAME);
   await page.getByLabel("接口地址").fill("https://e2e.example.com/api.php/provide/vod");
   await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -70,7 +70,7 @@ test("站点旅程：添加站点→入默认方案→配置可见→删除→�
 test("爬虫源类型：表单自动识别、列表展示与按类型筛选", async ({ page }) => {
   await gotoSitesPage(page);
 
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名称").fill("e2e-JS爬虫");
   // 类型选 3 爬虫源 → 出现爬虫类型字段
@@ -93,7 +93,7 @@ test("爬虫源类型：表单自动识别、列表展示与按类型筛选", as
   await page.getByRole("button", { name: /取\s*消/ }).click();
 
   // 再建一个 CMS JSON 站点，用于验证类型多选
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const cmsDialog = page.getByRole("dialog");
   await cmsDialog.getByLabel("名称").fill("e2e-CMS筛选站");
   await cmsDialog.getByLabel("接口地址").fill("https://e2e-filter.example.com/api.php/provide/vod");
@@ -123,7 +123,7 @@ test("爬虫源类型：表单自动识别、列表展示与按类型筛选", as
 test("表单校验：URL 不合法时无法提交", async ({ page }) => {
   await gotoSitesPage(page);
 
-  await page.getByRole("button", { name: "添加接口" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("名称").fill("坏地址站");
   await page.getByLabel("接口地址").fill("不是URL");
   await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -138,7 +138,7 @@ test("批量操作：全选/反选与批量删除", async ({ page }) => {
 
   // 建两条站点用于批量操作
   for (const name of ["e2e批量甲", "e2e批量乙"]) {
-    await page.getByRole("button", { name: "添加接口" }).click();
+    await page.getByRole("button", { name: "添加" }).click();
     await page.getByLabel("名称").fill(name);
     await page.getByLabel("接口地址").fill(`https://e2e.example.com/${name}.php`);
     await page.getByRole("button", { name: /确\s*定/ }).click();

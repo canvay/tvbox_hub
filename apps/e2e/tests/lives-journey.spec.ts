@@ -14,7 +14,7 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
 
   // 频道分组页：添加分组
   await page.getByRole("link", { name: "频道分组" }).click();
-  await page.getByRole("button", { name: "添加分组" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("分组名称").fill("e2e自建直播组");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const groupItem = page.getByRole("row", { name: /e2e自建直播组/ });
@@ -22,7 +22,7 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
 
   // 直播频道页：添加频道（默认未分组，不再弹窗选组）
   await page.getByRole("link", { name: "直播频道" }).click();
-  await page.getByRole("button", { name: "添加频道" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("频道名称").fill("e2e频道甲");
   await page
     .getByLabel("线路 1 地址")
@@ -35,10 +35,10 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   // 频道组详情页：从频道库把该频道加入分组（分组归属的唯一维护入口）
   await page.getByRole("link", { name: "频道分组" }).click();
   await groupItem.getByRole("button", { name: /编\s*辑/ }).click();
-  await page.getByRole("button", { name: /从频道库添加/ }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("搜索频道库").fill("e2e频道甲");
   await page.getByLabel("添加 e2e频道甲").check();
-  await page.getByRole("button", { name: /添加 1 个/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "添加" }).click();
   await expect(page.getByText(/已加入 1 个频道/)).toBeVisible();
 
   // 清理先前旅程残留的方案订阅成员，保证本旅程从空输出开始
@@ -91,16 +91,13 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   const txt2 = await page.request.get("/api/config/live.txt");
   expect(await txt2.text()).not.toContain("e2e频道甲");
 
-  // 恢复成员，然后回频道分组页 txt 导入一个新分组
+  // 恢复成员，再通过 API 导入一个新分组（页头导入入口已移除）
   await page.request.put("/api/profiles/default/members", { data: withMembers });
-  await page.getByRole("button", { name: "返回" }).click();
-  await page.getByRole("button", { name: "导入 TXT" }).click();
-  const txtModal = page.getByRole("dialog");
-  await txtModal
-    .getByPlaceholder(/央视频道/)
-    .fill("e2e导入直播组,#genre#\ne2e导入频道,http://localhost:3198/live-b.m3u8");
-  await txtModal.getByRole("button", { name: /导\s*入/ }).click();
-  await expect(page.getByText(/导入完成：新建 1 个分组/)).toBeVisible();
+  const importRes = await page.request.post("/api/lives/import-txt", {
+    data: { text: "e2e导入直播组,#genre#\ne2e导入频道,http://localhost:3198/live-b.m3u8" },
+  });
+  expect(importRes.ok()).toBe(true);
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "频道分组" }).click();
 
   // 新分组在频道分组页可见，新频道在直播频道页按名称搜索可见（无分组筛选）
   const importedGroupItem = page.getByRole("row", { name: /e2e导入直播组/ });
@@ -117,7 +114,57 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
 
   // 导出 TXT 包含全部内容（与方案成员无关，备份用途）
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "频道分组" }).click();
-  await page.getByRole("button", { name: "导出 TXT" }).click();
+  await page.getByRole("button", { name: "导出" }).click();
   const exportPre = page.locator("pre");
   await expect(exportPre).toContainText("e2e导入直播组");
+});
+
+test("频道分组/直播频道：勾选批量操作与导出格式选择", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "频道分组" }).click();
+
+  // 建两个分组，供勾选与批量导出/删除
+  for (const name of ["e2e批量组甲", "e2e批量组乙"]) {
+    await page.getByRole("button", { name: "添加" }).click();
+    await page.getByLabel("分组名称").fill(name);
+    await page.getByRole("button", { name: /确\s*定/ }).click();
+  }
+  const rowA = page.getByRole("row", { name: /e2e批量组甲/ });
+  const rowB = page.getByRole("row", { name: /e2e批量组乙/ });
+  await expect(rowA).toBeVisible();
+  await expect(rowB).toBeVisible();
+  await rowA.getByRole("checkbox").check();
+  await rowB.getByRole("checkbox").check();
+
+  const bulkBar = page.getByRole("toolbar", { name: /批量操作/ });
+  await expect(bulkBar).toBeVisible();
+
+  // 批量导出可切换格式，M3U 以 #EXTM3U 开头
+  await bulkBar.getByRole("button", { name: "导出所选" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("pre")).toContainText("#genre#");
+  await dialog.getByLabel("导出格式").click();
+  await page.getByRole("option", { name: "M3U" }).click();
+  await expect(dialog.locator("pre")).toContainText("#EXTM3U");
+  await page.keyboard.press("Escape");
+
+  // 批量删除分组
+  await bulkBar.getByRole("button", { name: "批量删除" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
+  await expect(rowA).toHaveCount(0);
+  await expect(rowB).toHaveCount(0);
+  await expect(bulkBar).toHaveCount(0);
+
+  // 直播频道页：建频道并批量删除
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "直播频道" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
+  await page.getByLabel("频道名称").fill("e2e批量频道");
+  await page.getByLabel("线路 1 地址").fill("http://localhost:3198/batch.m3u8");
+  await page.getByRole("button", { name: /确\s*定/ }).click();
+  const channelRow = page.getByRole("row", { name: /e2e批量频道/ });
+  await expect(channelRow).toBeVisible();
+  await channelRow.getByRole("checkbox").check();
+  await page.getByRole("toolbar", { name: /批量操作/ }).getByRole("button", { name: "批量删除" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
+  await expect(channelRow).toHaveCount(0);
 });

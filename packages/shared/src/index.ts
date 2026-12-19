@@ -1257,6 +1257,21 @@ export function serializeLiveTxt(groups: ParsedLiveGroup[]): string {
   );
 }
 
+/** 序列化为 M3U 格式（group-title 保留分组与密码，多线路各占一条 EXTINF） */
+export function serializeLiveM3u(groups: ParsedLiveGroup[]): string {
+  const lines = ["#EXTM3U"];
+  for (const group of groups) {
+    const groupTitle = joinGroupName(group.name, group.password);
+    for (const channel of group.channels) {
+      for (const line of channel.urls) {
+        lines.push(`#EXTINF:-1 group-title="${groupTitle}",${channel.name}`);
+        lines.push(line.url);
+      }
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
 /* ------------------------------------------------------------------ */
 /* 直播订阅                                                            */
 /* ------------------------------------------------------------------ */
