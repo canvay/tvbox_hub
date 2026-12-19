@@ -11,11 +11,11 @@ apps/e2e/playwright-report/
 apps/e2e/blob-report/
 apps/e2e/test-results/
 
-# 数据库与本地数据
+# 数据库与本地数据（仅仓库根的运行时数据目录；不忽略代码里的 data/ 目录）
 *.db
 *.db-journal
 *.sqlite
-data/
+/data/
 
 # 日志
 *.log

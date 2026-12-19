@@ -1,7 +1,7 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
-import { Braces, Copy, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
+import { ArrowLeft, Braces, Copy, ListVideo, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { SortableRows, reorder } from "@/components/sortable-list";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,9 @@ function LiveSubscriptionsPage() {
   const [deleteTarget, setDeleteTarget] = useState<LiveSubscription | null>(null);
   const [txtTarget, setTxtTarget] = useState<LiveSubscription | null>(null);
   const [txtContent, setTxtContent] = useState("");
+
+  /* 移动端：详情面板是否覆盖到屏幕上（桌面端常显） */
+  const [mobilePaneOpen, setMobilePaneOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -199,33 +203,41 @@ function LiveSubscriptionsPage() {
   if (loading) return <Spinner text="加载直播方案…" />;
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6">
-      <PageHeader
-        title="直播方案"
-        actions={
-          <Button onClick={() => { setCreateForm(EMPTY_FORM); setFormError(null); setCreateOpen(true); }}>
-            <Plus />
-            新建订阅
+    <div className="flex min-h-0 flex-1 flex-col">
+      <section className="relative flex h-full min-h-0 gap-6">
+      {/* 左：订阅列表（chats 布局的侧栏列） */}
+      <div className="flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80">
+        <div className="flex items-center justify-between py-2">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold">直播方案</h1>
+            <ListVideo size={20} className="text-muted-foreground" />
+          </div>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="新建订阅"
+            className="rounded-lg"
+            onClick={() => { setCreateForm(EMPTY_FORM); setFormError(null); setCreateOpen(true); }}
+          >
+            <Plus className="stroke-muted-foreground" />
           </Button>
-        }
-      />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
-      {/* 左：订阅列表 */}
-      <div className="self-start">
-        <div className="mb-2 text-sm font-semibold">订阅列表</div>
-        <div>
+        </div>
+        <ScrollArea className="-mx-3 h-full overflow-scroll p-3">
           {items.length === 0 ? (
             <StateEmpty description="还没有直播订阅" />
           ) : (
-            <ul className="flex flex-col gap-1">
+            <ul className="divide-y divide-border">
               {items.map((sub) => (
                 <li
                   key={sub.id}
                   className={cn(
-                    "group flex cursor-pointer items-center justify-between gap-2 rounded-base px-3 py-2 hover:bg-muted",
-                    sub.id === selectedId && "bg-accent",
+                    "group flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2 text-start text-sm hover:bg-accent hover:text-accent-foreground",
+                    sub.id === selectedId && "sm:bg-muted",
                   )}
-                  onClick={() => setSelectedId(sub.id)}
+                  onClick={() => {
+                    setSelectedId(sub.id);
+                    setMobilePaneOpen(true);
+                  }}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 font-medium">
@@ -259,25 +271,56 @@ function LiveSubscriptionsPage() {
               ))}
             </ul>
           )}
-        </div>
+        </ScrollArea>
       </div>
 
-      {/* 右：详情 / 编辑 */}
+      {/* 右：详情 / 编辑（chats 布局的详情面板，移动端覆盖全屏） */}
       {current ? (
-        <div>
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-base font-semibold">
-              {editing ? "编辑订阅" : "订阅详情"}：{current.name}
-              {isDefault(current) && <Badge variant="outline">默认方案 · 地址固定</Badge>}
-            </div>
-            {!editing && (
-              <Button size="sm" aria-label="编辑订阅" data-testid="edit-subscription" onClick={startEdit}>
-                <Pencil />
-                编辑
+        <div
+          className={cn(
+            "absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:flex sm:rounded-md",
+            mobilePaneOpen && "inset-s-0 flex",
+          )}
+        >
+          {/* 面板顶栏：标题 + 操作（保存/取消常驻可见） */}
+          <div className="flex flex-none items-center justify-between gap-2 bg-card p-4 shadow-sm sm:rounded-t-md">
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="-ms-2 sm:hidden"
+                aria-label="返回订阅列表"
+                onClick={() => setMobilePaneOpen(false)}
+              >
+                <ArrowLeft />
               </Button>
-            )}
+              <div className="flex min-w-0 items-center gap-2 text-base font-semibold">
+                <span className="truncate">
+                  {editing ? "编辑订阅" : "订阅详情"}：{current.name}
+                </span>
+                {isDefault(current) && <Badge variant="outline">默认方案 · 地址固定</Badge>}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {!editing && (
+                <Button size="sm" aria-label="编辑订阅" data-testid="edit-subscription" onClick={startEdit}>
+                  <Pencil />
+                  编辑
+                </Button>
+              )}
+              {editing && (
+                <>
+                  <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>取消</Button>
+                  <Button data-testid="save-subscription" onClick={() => void handleSave()}>保存</Button>
+                </>
+              )}
+            </div>
           </div>
+
+          {/* 面板内容：滚动 */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="flex flex-col gap-5">
+            {formError && <p className="text-xs text-danger">{formError}</p>}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="sub-name">订阅名称</Label>
@@ -404,18 +447,23 @@ function LiveSubscriptionsPage() {
               )}
             </section>
 
-            {editing && (
-              <div className="flex justify-end gap-2">
-                <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>取消</Button>
-                <Button data-testid="save-subscription" onClick={() => void handleSave()}>保存</Button>
-              </div>
-            )}
-            {formError && <p className="text-xs text-danger">{formError}</p>}
+          </div>
           </div>
         </div>
       ) : (
-        <div className="py-10 text-center text-sm text-muted-foreground">请选择一个订阅</div>
+        <div className="absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col justify-center rounded-md border bg-card shadow-xs sm:static sm:z-auto sm:flex">
+          <div className="flex flex-col items-center space-y-6">
+            <div className="flex size-16 items-center justify-center rounded-full border-2 border-border">
+              <ListVideo className="size-8 text-muted-foreground" />
+            </div>
+            <div className="space-y-2 text-center">
+              <h2 className="text-xl font-semibold">直播方案</h2>
+              <p className="text-sm text-muted-foreground">请选择一个订阅，或新建一个订阅开始组合</p>
+            </div>
+          </div>
+        </div>
       )}
+      </section>
 
       {/* 新建订阅 */}
       <Dialog open={createOpen} onOpenChange={(open) => { setCreateOpen(open); if (!open) setFormError(null); }}>
@@ -468,7 +516,6 @@ function LiveSubscriptionsPage() {
         confirmLabel="确定删除"
         onConfirm={() => void handleDelete()}
       />
-      </div>
     </div>
   );
 }
@@ -476,7 +523,7 @@ function LiveSubscriptionsPage() {
 
 export default function LiveSubscriptions() {
   return (
-    <PageShell>
+    <PageShell fixed>
       <LiveSubscriptionsPage />
     </PageShell>
   );
