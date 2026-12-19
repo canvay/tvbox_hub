@@ -54,6 +54,7 @@
 
 ### 交互与样式规则（遵循 shadcn skill 的 critical rules）
 
+- **实现 UI 时尽量复用组件并使用 shadcn UI 组件库**：先查 `components/ui/` 与 `components/common/` 有无现成组件，再用 shadcn CLI 补齐缺失项，不手写等价 markup。
 - `className` 只管布局，不改颜色/字号；用 `cn()` 合并条件类；无 `space-x-*` / `space-y-*`，用 `flex gap-*`；等宽高用 `size-*`；用 `truncate`；不手写 `dark:` 覆盖与 overlay 的 `z-index`。
 - 表单用 `FieldGroup` + `Field`；2–7 个选项用 `ToggleGroup`；输入内按钮用 `InputGroup`；校验用 `data-invalid` + `aria-invalid`。
 - `Dialog` / `Sheet` 必须有 `Title`（可 `sr-only`）；`Card` 用完整组合；按钮无 `isPending`/`isLoading`，用 `Spinner` + `disabled` 组合。

@@ -1,28 +1,34 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-} from "react";
-import { notify, PageHeader, StateEmpty } from "@/components/common";
+import { useCallback, useEffect, useState } from "react";
+import { DetailField, DetailSection, notify, PageHeader, StateEmpty } from "@/components/common";
 import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Activity, ArrowLeft, ChevronDown, RefreshCw } from "lucide-react";
+import { Activity, AlertTriangle, ArrowLeft, ChevronDown, FileText, RefreshCw } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
   type ExternalLiveSource,
-  type ExternalLiveSourceCheckResult,
   type LiveLine,
   type LiveLineCheckResult,
   type ParsedLiveGroup,
 } from "@tvbox-hub/shared";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block";
 import {
   Dialog,
   DialogContent,
@@ -31,7 +37,6 @@ import {
 } from "@/components/ui/dialog";
 import { ExternalLink } from "@/components/external-link";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 interface ParsedResult {
@@ -49,7 +54,18 @@ type ChannelCellRow = {
   gi: number;
 };
 
-/** 频道组内的频道表格：统一走新表格引擎，行数据由调用方按筛选结果传入 */
+/** 解析结果视为不可变快照，编辑只作用于本地草稿 */
+const cloneGroups = (groups: ParsedLiveGroup[]): ParsedLiveGroup[] =>
+  groups.map((g) => ({
+    name: g.name,
+    ...(g.password ? { password: g.password } : {}),
+    channels: g.channels.map((ch) => ({
+      name: ch.name,
+      urls: ch.urls.map((u) => ({ ...u })),
+    })),
+  }));
+
+/** 频道组内的频道表格：统一走新表格引擎，行数据由调用方按勾选结果传入 */
 function ChannelTable({
   rows,
   columns,
@@ -65,58 +81,7 @@ function ChannelTable({
   return <DataTableView table={table} tableClassName="table-fixed" />;
 }
 
-/** 可折叠分块标题：与「外部数据源详情」一致——chevron 折叠指示 + 标签（数量）+ 已选数 */
-function BlockHeader({
-  label,
-  count,
-  selectedCount,
-  hint,
-  open,
-  onToggle,
-  toggleLabel,
-  accessory,
-}: {
-  label: string;
-  count?: number;
-  selectedCount?: number;
-  hint?: string;
-  open: boolean;
-  onToggle: () => void;
-  toggleLabel?: string;
-  accessory?: ReactNode;
-}) {
-  return (
-    <div className="flex w-full items-center gap-2 rounded-base px-2 py-1.5 hover:bg-muted">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={toggleLabel ?? label}
-        onClick={onToggle}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-base text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        <ChevronDown
-          className={cn(
-            "size-4 shrink-0 text-muted-foreground transition-transform",
-            !open && "-rotate-90",
-          )}
-        />
-        <span className="truncate text-sm font-semibold text-muted-foreground">
-          {label}
-          {count !== undefined ? `（${count}）` : ""}
-        </span>
-      </button>
-      {accessory}
-      {hint && <span className="shrink-0 text-xs text-subtle">{hint}</span>}
-      {selectedCount !== undefined && (
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          已选 {selectedCount}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** 外部直播源详情：进入即只读解析快照 + 编辑态改名并勾选导入 */
+/** 外部直播源详情：基础信息 + 解析结果；组名/频道名可直接改，勾选后气泡批量操作 */
 function ExternalLiveSourceDetailPage({
   id,
   onTitleChange,
@@ -127,7 +92,6 @@ function ExternalLiveSourceDetailPage({
   const [source, setSource] = useState<ExternalLiveSource | null>(null);
   const [snapshot, setSnapshot] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedResult | null>(null);
-  const [editMode, setEditMode] = useState(false);
   const [draft, setDraft] = useState<ParsedLiveGroup[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(new Set());
@@ -137,31 +101,24 @@ function ExternalLiveSourceDetailPage({
     urls: LiveLine[];
   } | null>(null);
   const [checkingKey, setCheckingKey] = useState<string | null>(null);
+  const [checkingSelected, setCheckingSelected] = useState(false);
   const [checkResults, setCheckResults] = useState<Record<string, LiveLineCheckResult[]>>({});
-  const [openSnapshot, setOpenSnapshot] = useState(false);
-  const [openWarnings, setOpenWarnings] = useState(false);
+  const [openRaw, setOpenRaw] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [checkResult, setCheckResult] = useState<ExternalLiveSourceCheckResult | null>(null);
 
-  /** 解析结果视为不可变快照；每次解析后把编辑态/勾选/展开全部复位 */
+  /** 每次解析后重置草稿、勾选、展开与检测结果 */
   const applyParsed = useCallback((body: ParsedResult) => {
     setParsed(body);
-    setEditMode(false);
-    setDraft(null);
+    setDraft(cloneGroups(body.groups));
     setSelected(new Set());
-    // 所有分块默认收起
     setExpandedGroups(new Set());
     setLinesFor(null);
     setCheckResults({});
     setCheckingKey(null);
-    setOpenSnapshot(false);
-    setOpenWarnings(false);
   }, []);
 
   const load = useCallback(async () => {
     try {
-      // 只读本地快照：原文与解析结果并行读取，均不联网
       const [sourceRes, rawRes, parsedRes] = await Promise.all([
         fetch("/api/external-live-sources"),
         fetch(`/api/external-live-sources/${id}/raw`),
@@ -197,22 +154,6 @@ function ExternalLiveSourceDetailPage({
     }
   };
 
-  const doCheck = async () => {
-    setChecking(true);
-    try {
-      const res = await fetch(`/api/external-live-sources/${id}/check`, { method: "POST" });
-      const body = (await res.json().catch(() => ({}))) as ExternalLiveSourceCheckResult & {
-        error?: string;
-      };
-      if (!res.ok) return notify.error(body.error ?? "检测失败");
-      setCheckResult(body);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : "检测失败");
-    } finally {
-      setChecking(false);
-    }
-  };
-
   /** 检测某频道的全部播放线路；纯探测，不改动频道数据 */
   const doCheckLines = async (key: string, urls: LiveLine[]) => {
     setCheckingKey(key);
@@ -235,31 +176,41 @@ function ExternalLiveSourceDetailPage({
     }
   };
 
-  /** 进入编辑态：从不可变解析结果克隆一份草稿，所有改名只改草稿 */
-  const enterEdit = () => {
-    if (!parsed) return;
-    setDraft(
-      parsed.groups.map((g) => ({
-        name: g.name,
-        ...(g.password ? { password: g.password } : {}),
-        channels: g.channels.map((ch) => ({
-          name: ch.name,
-          urls: ch.urls.map((u) => ({ ...u })),
-        })),
-      })),
-    );
-    setEditMode(true);
-    setSelected(new Set());
-  };
+  const viewGroups = draft ?? [];
 
-  /** 退出导入：丢弃草稿与勾选，回到只读快照（不改后端） */
-  const exitEdit = () => {
-    setEditMode(false);
-    setDraft(null);
-    setSelected(new Set());
+  /** 一次性检测所有勾选频道的线路，按各频道线路数切分结果 */
+  const doCheckSelected = async () => {
+    const entries = viewGroups.flatMap((g, gi) =>
+      g.channels.map((ch, ci) => ({ key: keyOf(gi, ci), urls: ch.urls })),
+    ).filter((e) => selected.has(e.key));
+    if (entries.length === 0) return;
+    setCheckingSelected(true);
+    try {
+      const res = await fetch("/api/lives/check-lines", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ urls: entries.flatMap((e) => e.urls) }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        results?: LiveLineCheckResult[];
+        error?: string;
+      };
+      if (!res.ok) return notify.error(body.error ?? "线路检测失败");
+      const results = body.results ?? [];
+      const next = { ...checkResults };
+      let offset = 0;
+      for (const e of entries) {
+        next[e.key] = results.slice(offset, offset + e.urls.length);
+        offset += e.urls.length;
+      }
+      setCheckResults(next);
+      notify.success(`已检测 ${entries.length} 个频道的线路`);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "线路检测失败");
+    } finally {
+      setCheckingSelected(false);
+    }
   };
-
-  const viewGroups = editMode && draft ? draft : (parsed?.groups ?? []);
 
   const toggle = (key: string, checked: boolean) => {
     setSelected((prev) => {
@@ -291,15 +242,6 @@ function ExternalLiveSourceDetailPage({
     return count === keys.length ? true : "indeterminate";
   };
 
-  const toggleIn = <T,>(setter: Dispatch<SetStateAction<Set<T>>>, key: T) => {
-    setter((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
   const renameGroup = (gi: number, name: string) => {
     setDraft((prev) =>
       prev?.map((g, i) => (i === gi ? { ...g, name } : g)) ?? null,
@@ -322,7 +264,7 @@ function ExternalLiveSourceDetailPage({
   };
 
   const doImport = async () => {
-    if (!editMode || !draft) return;
+    if (!draft) return;
     const chosen = draft.flatMap((g, gi) => {
       const channels = g.channels.filter((_, ci) => selected.has(keyOf(gi, ci)));
       return channels.length ? [{ ...g, channels }] : [];
@@ -345,7 +287,7 @@ function ExternalLiveSourceDetailPage({
       notify.success(
         `导入完成：新建 ${body.groupsCreated} 组、${body.channelsCreated} 频道，合并 ${body.urlsMerged} 路`,
       );
-      exitEdit();
+      setSelected(new Set());
       await load();
     } finally {
       setBusy(false);
@@ -353,41 +295,34 @@ function ExternalLiveSourceDetailPage({
   };
 
   const channelColumns = (gi: number): ColumnDef<ChannelCellRow>[] => [
-    ...(editMode
-      ? [
-          {
-            id: "select",
-            header: "选择",
-            cell: ({ row }: { row: { original: ChannelCellRow } }) => {
-              const key = keyOf(gi, row.original.ci);
-              return (
-                <Checkbox
-                  checked={selected.has(key)}
-                  onCheckedChange={(v) => toggle(key, v === true)}
-                  aria-label={`选择频道 ${row.original.ch.name}`}
-                />
-              );
-            },
-            enableSorting: false,
-            enableHiding: false,
-            meta: { thClassName: "w-[6%]" },
-          } as ColumnDef<ChannelCellRow>,
-        ]
-      : []),
+    {
+      id: "select",
+      header: "选择",
+      cell: ({ row }: { row: { original: ChannelCellRow } }) => {
+        const key = keyOf(gi, row.original.ci);
+        return (
+          <Checkbox
+            checked={selected.has(key)}
+            onCheckedChange={(v) => toggle(key, v === true)}
+            aria-label={`选择频道 ${row.original.ch.name}`}
+          />
+        );
+      },
+      enableSorting: false,
+      enableHiding: false,
+      meta: { thClassName: "w-[6%]" },
+    } as ColumnDef<ChannelCellRow>,
     {
       id: "name",
       header: "频道名",
-      cell: ({ row }) =>
-        editMode ? (
-          <input
-            className="w-full min-w-0 rounded-base border border-border bg-surface px-2 py-1 text-sm"
-            value={row.original.ch.name}
-            aria-label={`频道名 ${gi + 1}-${row.original.ci + 1}`}
-            onChange={(e) => renameChannel(gi, row.original.ci, e.target.value)}
-          />
-        ) : (
-          <span className="font-medium">{row.original.ch.name}</span>
-        ),
+      cell: ({ row }) => (
+        <input
+          className="w-full min-w-0 rounded-base border border-transparent bg-transparent px-2 py-1 text-sm hover:border-border focus:border-border focus:bg-surface focus:outline-none"
+          value={row.original.ch.name}
+          aria-label={`频道名 ${gi + 1}-${row.original.ci + 1}`}
+          onChange={(e) => renameChannel(gi, row.original.ci, e.target.value)}
+        />
+      ),
       meta: { thClassName: "w-[24%]" },
     },
     {
@@ -480,216 +415,222 @@ function ExternalLiveSourceDetailPage({
   ];
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6">
+    <div className="flex flex-col gap-4 pb-24 sm:gap-6">
       <PageHeader
         title={`外部直播源：${source?.name ?? "加载中"}`}
-        description="查看与解析只读最近快照；点「重新拉取」才会联网抓取订阅地址。"
+        description="查看最近快照解析结果；组名与频道名可直接修改，勾选后可导入。点「更新」才会联网抓取订阅地址。"
         actions={
           <>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              window.location.hash = "#/externalLiveSources";
-            }}
-          >
-            <ArrowLeft />
-            返回
-          </Button>
-          <Button variant="secondary" onClick={() => void doRefresh()} disabled={busy}>
-            <RefreshCw />
-            重新拉取
-          </Button>
-          <Button variant="secondary" onClick={() => void doCheck()} disabled={checking}>
-            测试连通性
-          </Button>
-          <Button
-            variant={editMode ? "secondary" : "default"}
-            onClick={editMode ? exitEdit : enterEdit}
-            disabled={busy || (!editMode && !parsed)}
-          >
-            {editMode ? "退出导入" : "开始导入"}
-          </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                window.location.hash = "#/externalLiveSources";
+              }}
+            >
+              <ArrowLeft />
+              返回
+            </Button>
+            <Button variant="secondary" onClick={() => void doRefresh()} disabled={busy}>
+              <RefreshCw />
+              更新
+            </Button>
           </>
         }
       />
-      <div className="flex flex-col gap-4">
-        {source && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            <span>
-              订阅地址：<ExternalLink href={source.url} />
-            </span>
-            <span>
-              格式：
-              {source.category ? EXTERNAL_LIVE_CATEGORY_LABELS[source.category] : "未识别"}
-            </span>
-            {source.fetchedAt && <span>最近抓取：{source.fetchedAt}</span>}
-          </div>
-        )}
-        {checkResult && (
-          <div
-            className={`flex items-center gap-2 rounded-base border px-3 py-2 text-sm ${
-              checkResult.ok
-                ? "border-ok bg-ok-soft text-ok"
-                : "border-danger bg-danger-soft text-danger"
-            }`}
-          >
-            {checkResult.ok
-              ? `连通 · ${checkResult.latencyMs}ms`
-              : `不通${checkResult.reason ? ` · ${checkResult.reason}` : ""}`}
-          </div>
-        )}
-        <section className="rounded-base border border-border">
-          <BlockHeader
-            label="快照原文"
-            open={openSnapshot}
-            onToggle={() => setOpenSnapshot((o) => !o)}
-            hint="已保存快照，可展开查看"
-          />
-          {openSnapshot &&
-            (snapshot === null ? (
-              <p className="px-3 py-4 text-sm text-subtle">还没有拉取过快照，点「重新拉取」获取</p>
-            ) : (
-              <Textarea readOnly value={snapshot} rows={12} className="font-mono text-xs" />
-            ))}
-        </section>
 
-        {busy && <Spinner />}
-
-        {parsed && (
-          <div className="flex flex-col gap-3">
-            {parsed.warnings.length > 0 && (
-              <section className="rounded-base border border-border">
-                <BlockHeader
-                  label="跳过条目"
-                  count={parsed.warnings.length}
-                  open={openWarnings}
-                  onToggle={() => setOpenWarnings((o) => !o)}
-                />
-                {openWarnings && (
-                  <ul className="flex flex-col gap-1 px-3 py-2 text-xs text-muted-foreground">
-                    {parsed.warnings.map((w, i) => (
-                      <li key={i}>{w}</li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
-            {parsed.groups.length === 0 ? (
-              <StateEmpty description="未解析出任何频道" />
-            ) : (
-              <>
-                {editMode ? (
-                  <div className="flex flex-wrap items-center gap-3 rounded-base border border-border px-3 py-2">
-                    <span className="text-xs text-muted-foreground">
-                      改名后勾选要导入的频道，频道组名决定导入归属
-                    </span>
-                    <Button
-                      className="ml-auto"
-                      onClick={() => void doImport()}
-                      disabled={busy || selected.size === 0}
-                    >
-                      导入勾选频道（{selected.size}）
-                    </Button>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    点「开始导入」可改名并勾选导入频道。
-                  </p>
-                )}
-
-                {viewGroups.map((g, gi) => {
-                  const groupExpanded = expandedGroups.has(gi);
-                  return (
-                    <section key={gi} className="rounded-base border border-border">
-                      <BlockHeader
-                        label={editMode ? "频道组" : g.name}
-                        count={g.channels.length}
-                        selectedCount={
-                          editMode
-                            ? groupKeys(gi).filter((k) => selected.has(k)).length
-                            : undefined
-                        }
-                        hint={g.password ? `密码：${g.password}` : undefined}
-                        open={groupExpanded}
-                        onToggle={() => toggleIn(setExpandedGroups, gi)}
-                        toggleLabel={`切换频道组 ${g.name}`}
-                        accessory={
-                          editMode ? (
-                            <div className="flex shrink-0 items-center gap-2">
-                              <Checkbox
-                                checked={groupCheckState(gi)}
-                                onCheckedChange={(v) => toggleGroup(gi, v === true)}
-                                aria-label={`选择分组 ${g.name} 全部频道`}
-                              />
-                              <input
-                                className="w-40 rounded-base border border-border bg-surface px-2 py-1 text-sm"
-                                value={g.name}
-                                aria-label={`频道组名 ${gi + 1}`}
-                                onChange={(e) => renameGroup(gi, e.target.value)}
-                              />
-                            </div>
-                          ) : undefined
-                        }
-                      />
-
-                      {groupExpanded && (
-                        <ChannelTable
-                          rows={g.channels.map((ch, ci) => ({ ch, ci, gi }))}
-                          columns={channelColumns(gi)}
-                        />
-                      )}
-                    </section>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        )}
-
-        {/* 线路明细：只读弹窗，点击表格中的线路数量打开 */}
-        <Dialog
-          open={linesFor !== null}
-          onOpenChange={(open) => {
-            if (!open) setLinesFor(null);
-          }}
-        >
-          <DialogContent className="w-[min(92vw,44rem)]">
-            <DialogHeader>
-              <DialogTitle>
-                {linesFor?.name} 的线路
-                <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
-                  {linesFor?.urls.length ?? 0} 路
-                </span>
-              </DialogTitle>
-            </DialogHeader>
-            <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
-              {linesFor?.urls.map((u, ui) => {
-                const result = linesFor ? checkResults[linesFor.key]?.[ui] : undefined;
-                return (
-                  <div
-                    key={ui}
-                    className="flex items-center gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs">{u.url}</span>
-                    {u.name && (
-                      <span className="shrink-0 text-xs text-muted-foreground">{u.name}</span>
-                    )}
-                    {result && (
-                      <Badge variant={result.ok ? "ok" : "danger"} className="shrink-0">
-                        {result.ok ? "连通" : `不通${result.reason ? ` · ${result.reason}` : ""}`}
-                      </Badge>
-                    )}
-                  </div>
-                );
-              })}
+      {/* 基本信息区 */}
+      <DetailSection title="基本信息">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <DetailField label="订阅地址">
+            <div className="flex min-w-0 items-center gap-1">
+              {source ? <ExternalLink href={source.url} /> : "—"}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="查看原文"
+                title="查看原文"
+                onClick={() => setOpenRaw(true)}
+              >
+                <FileText />
+              </Button>
             </div>
-          </DialogContent>
-        </Dialog>
-      </div>
+          </DetailField>
+          <DetailField label="格式">
+            {source?.category ? EXTERNAL_LIVE_CATEGORY_LABELS[source.category] : "未识别"}
+          </DetailField>
+          <DetailField label="更新时间">{source?.fetchedAt ?? "—"}</DetailField>
+        </dl>
+      </DetailSection>
+
+      {busy && <Spinner />}
+
+      {/* 解析结果区 */}
+      {parsed && (
+        <section className="flex flex-col gap-3">
+          <div className="text-sm font-semibold text-muted-foreground">
+            解析结果（{parsed.groups.length} 组 · {parsed.groups.reduce((n, g) => n + g.channels.length, 0)} 频道）
+          </div>
+          {parsed.warnings.length > 0 && (
+            <Alert variant="warning">
+              <AlertTriangle />
+              <AlertTitle>跳过 {parsed.warnings.length} 条</AlertTitle>
+              <AlertDescription>
+                <ul className="flex flex-col gap-1">
+                  {parsed.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+          {viewGroups.length === 0 ? (
+            <StateEmpty description="未解析出任何频道" />
+          ) : (
+            viewGroups.map((g, gi) => {
+              const groupExpanded = expandedGroups.has(gi);
+              return (
+                <Collapsible
+                  key={gi}
+                  open={groupExpanded}
+                  onOpenChange={(open) =>
+                    setExpandedGroups((prev) => {
+                      const next = new Set(prev);
+                      if (open) next.add(gi);
+                      else next.delete(gi);
+                      return next;
+                    })
+                  }
+                  className="group/collapsible rounded-base border border-border"
+                >
+                  <div className="flex items-center gap-2 px-2 py-1.5">
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`切换频道组 ${g.name}`}
+                        className="flex size-6 shrink-0 items-center justify-center rounded-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        <ChevronDown className="size-4 -rotate-90 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-0" />
+                      </button>
+                    </CollapsibleTrigger>
+                    <input
+                      value={g.name}
+                      aria-label={`频道组名 ${gi + 1}`}
+                      onChange={(e) => renameGroup(gi, e.target.value)}
+                      className="min-w-0 flex-1 rounded-base border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-muted-foreground hover:border-border focus:border-border focus:bg-surface focus:outline-none"
+                    />
+                    <Checkbox
+                      checked={groupCheckState(gi)}
+                      onCheckedChange={(v) => toggleGroup(gi, v === true)}
+                      aria-label={`选择分组 ${g.name} 全部频道`}
+                    />
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                      {g.channels.length} 频道
+                    </span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                      已选 {groupKeys(gi).filter((k) => selected.has(k)).length}
+                    </span>
+                    {g.password && (
+                      <span className="shrink-0 text-xs text-subtle">密码：{g.password}</span>
+                    )}
+                  </div>
+                  <CollapsibleContent>
+                    <ChannelTable
+                      rows={g.channels.map((ch, ci) => ({ ch, ci, gi }))}
+                      columns={channelColumns(gi)}
+                    />
+                  </CollapsibleContent>
+                </Collapsible>
+              );
+            })
+          )}
+        </section>
+      )}
+
+      {/* 勾选后的悬浮批量操作气泡 */}
+      {selected.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2 shadow-lg">
+          <span className="text-sm font-medium tabular-nums">已选 {selected.size}</span>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+            清空
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void doCheckSelected()}
+            disabled={checkingSelected}
+          >
+            {checkingSelected ? "检测中…" : "批量检测线路"}
+          </Button>
+          <Button size="sm" onClick={() => void doImport()} disabled={busy}>
+            导入勾选
+          </Button>
+        </div>
+      )}
+
+      {/* 订阅原文弹窗 */}
+      <Dialog open={openRaw} onOpenChange={setOpenRaw}>
+        <DialogContent className="w-[min(92vw,64rem)]">
+          <DialogHeader>
+            <DialogTitle>订阅原文</DialogTitle>
+          </DialogHeader>
+          {snapshot === null ? (
+            <p className="py-4 text-sm text-subtle">还没有拉取过快照，点「更新」获取</p>
+          ) : (
+            <CodeBlock>
+              <CodeBlockHeader>
+                <CodeBlockTitle>{source?.url ?? "订阅原文"}</CodeBlockTitle>
+                <CodeBlockActions>
+                  <CodeBlockCopyButton value={snapshot} />
+                </CodeBlockActions>
+              </CodeBlockHeader>
+              <CodeBlockContent className="max-h-[60vh]">{snapshot}</CodeBlockContent>
+            </CodeBlock>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 线路明细：只读弹窗，点击表格中的线路数量打开 */}
+      <Dialog
+        open={linesFor !== null}
+        onOpenChange={(open) => {
+          if (!open) setLinesFor(null);
+        }}
+      >
+        <DialogContent className="w-[min(92vw,44rem)]">
+          <DialogHeader>
+            <DialogTitle>
+              {linesFor?.name} 的线路
+              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
+                {linesFor?.urls.length ?? 0} 路
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
+            {linesFor?.urls.map((u, ui) => {
+              const result = linesFor ? checkResults[linesFor.key]?.[ui] : undefined;
+              return (
+                <div
+                  key={ui}
+                  className="flex items-center gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm"
+                >
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{u.url}</span>
+                  {u.name && (
+                    <span className="shrink-0 text-xs text-muted-foreground">{u.name}</span>
+                  )}
+                  {result && (
+                    <Badge variant={result.ok ? "ok" : "danger"} className="shrink-0">
+                      {result.ok ? "连通" : `不通${result.reason ? ` · ${result.reason}` : ""}`}
+                    </Badge>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
-
 
 export default function ExternalLiveSourceDetail(props: ComponentProps<typeof ExternalLiveSourceDetailPage>) {
   return (

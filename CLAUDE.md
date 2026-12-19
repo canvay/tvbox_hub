@@ -20,6 +20,10 @@ Issues 以 GitHub Issues 为准（`canvay/tvbox_hub`），用 `gh` CLI 读写。
 
 Single-context 布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents/domain.md`。
 
+## UI 实现约束
+
+- 实现 UI 时，**尽量复用现有组件，并使用 shadcn UI 组件库**；优先从 `components/ui/`、`components/common/` 中选取，没有对应组件时再用 `pnpm dlx shadcn@latest add <name>` 补齐，不手写等价 markup。
+
 ## 工具链约定
 
 - 依赖一律用 **pnpm** 管理（`pnpm run` / `pnpm exec`，不用 npx），`package.json` 中 `packageManager` 锁版本
