@@ -4,7 +4,8 @@ import { clickRowAction } from "./row-actions";
 /** 分面筛选器：打开 Popover 并选中一个选项（多选面板保持打开，结束后点触发器关闭） */
 async function pickFacet(page: Page, title: string, option: string) {
   await openFacet(page, title);
-  await page.getByRole("option", { name: option, exact: true }).click();
+  // 选项名可能带分面计数（如「可用 1」），按前缀匹配而非全等
+  await page.getByRole("option", { name: new RegExp(`^${option}`) }).click();
   await closeFacet(page, title);
 }
 
@@ -30,9 +31,12 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await page.goto("/");
 
   await page.getByRole("link", { name: "外部直播源" }).click();
-  await page.getByRole("button", { name: "添加外部直播源" }).click();
-  await page.getByLabel("名称").fill("e2e外部直播");
+  await page.getByRole("button", { name: "添加" }).click();
+  // 先填地址，失焦后自动取文件名作为名称；再手动改成目标名称
   await page.getByLabel("订阅地址").fill("http://localhost:3198/e2e-source.txt");
+  await page.getByLabel("名称").click();
+  await expect(page.getByLabel("名称")).toHaveValue("e2e-source.txt");
+  await page.getByLabel("名称").fill("e2e外部直播");
   // type 固定为 0：添加表单不再出现 type 输入框
   await expect(page.getByLabel("type", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -58,7 +62,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   // 首次添加已自动抓取并识别为 TXT；进入详情即自动解析该快照、不联网
   await expect(page.getByRole("button", { name: "切换频道组 e2e直播组" })).toBeVisible();
   await expect(page.getByRole("button", { name: "开始导入" })).toBeEnabled();
-  await expect(page.getByText(/分类：TXT/)).toBeVisible();
+  await expect(page.getByText(/格式：TXT/)).toBeVisible();
   // 所有分块默认收起，展开「快照原文」查看已存内容
   await page.getByRole("button", { name: "快照原文" }).click();
   await expect(page.locator("textarea[readonly]")).toContainText("e2e直播组");
@@ -71,7 +75,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await expect(page.getByRole("button", { name: "切换频道组 e2e直播组" })).toBeVisible();
   await page.getByRole("button", { name: "快照原文" }).click();
   await expect(page.locator("textarea[readonly]")).toContainText("e2e直播组");
-  await expect(page.getByText(/分类：TXT/)).toBeVisible();
+  await expect(page.getByText(/格式：TXT/)).toBeVisible();
 
   // 分块默认收起；展开频道组后频道以表格展示
   await page.getByRole("button", { name: "切换频道组 e2e直播组" }).click();
@@ -124,7 +128,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await page.reload();
   await expect(page.locator("tbody tr", { hasText: "e2e外部直播" }).locator("td").nth(4).getByText("可用")).toBeVisible();
 
-  // 健康筛选：按状态过滤（分面多选），与分类筛选叠加
+  // 健康筛选：按状态过滤（分面多选），与格式筛选叠加
   await pickFacet(page, "状态", "失效");
   await expect(page.locator("tbody tr", { hasText: "e2e外部直播" })).toHaveCount(0);
   await clearFacet(page, "状态");
@@ -133,7 +137,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await clearFacet(page, "状态");
 
   // 失败路径：订阅地址返回 503，检测后显示「失效」且悬浮提示带失败原因
-  await page.getByRole("button", { name: "添加外部直播源" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("名称").fill("e2e失效源");
   await page.getByLabel("订阅地址").fill("http://localhost:3198/fail.txt");
   await page.getByRole("button", { name: /确\s*定/ }).click();
@@ -149,14 +153,14 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await expect(page.locator("tbody tr", { hasText: "e2e外部直播" })).toHaveCount(0);
   await clearFacet(page, "状态");
 
-  // 回到列表：分类列展示 TXT，按分类筛选可隐藏该源
+  // 回到列表：格式列展示 TXT，按格式筛选可隐藏该源
   await expect(listedRow.getByRole("cell", { name: "TXT", exact: true })).toBeVisible();
-  await pickFacet(page, "类型", "M3U");
+  await pickFacet(page, "格式", "M3U");
   await expect(listedRow).toHaveCount(0);
-  await clearFacet(page, "类型");
+  await clearFacet(page, "格式");
   await expect(listedRow).toBeVisible();
 
-  // 顶部筛选栏：名称搜索与分类/健康筛选叠加
+  // 顶部筛选栏：名称搜索与格式/健康筛选叠加
   const search = page.getByPlaceholder("按名称搜索");
   await search.fill("e2e失效源");
   await expect(listedRow).toHaveCount(0);

@@ -47,6 +47,13 @@ import {
 import { ExternalLink } from "@/components/external-link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface FormState {
   name: string;
@@ -55,7 +62,38 @@ interface FormState {
   playerType: string;
 }
 
-const EMPTY: FormState = { name: "", url: "", epg: "", playerType: "" };
+const PLAYER_TYPE_NONE = "__none__";
+const PLAYER_TYPE_OPTIONS = [
+  { value: "-1", label: "跟随全局默认 (-1)" },
+  { value: "0", label: "系统播放器 (0)" },
+  { value: "1", label: "IJK (1)" },
+  { value: "2", label: "Exo (2)" },
+  { value: "10", label: "MXPlayer (10)" },
+];
+
+const EMPTY: FormState = {
+  name: "",
+  url: "",
+  epg: "",
+  playerType: PLAYER_TYPE_NONE,
+};
+
+/** 从订阅地址提取文件名作为默认名称：去 query/hash 与尾部斜杠，保留扩展名并解码 */
+function deriveNameFromUrl(url: string): string {
+  try {
+    const pathname = new URL(url).pathname;
+    let decoded = pathname;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      // 非法百分号编码时保留原始路径
+    }
+    const segments = decoded.split("/").filter(Boolean);
+    return segments[segments.length - 1] ?? "";
+  } catch {
+    return "";
+  }
+}
 
 /** 外部直播源列表：外部订阅条目落成的一等实体，详情里显式抓取并解析导入 */
 function ExternalLiveSourcesPage() {
@@ -64,6 +102,7 @@ function ExternalLiveSourcesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ExternalLiveSource | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
+  const [nameTouched, setNameTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ExternalLiveSource | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -100,26 +139,27 @@ function ExternalLiveSourcesPage() {
       name: item?.name ?? "",
       url: item?.url ?? "",
       epg: item?.epg ?? "",
-      playerType: item?.playerType != null ? String(item.playerType) : "",
+      playerType: item?.playerType != null ? String(item.playerType) : PLAYER_TYPE_NONE,
     });
+    setNameTouched(false);
     setError(null);
     setFormOpen(true);
   }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    const playerType = form.playerType.trim();
-    if (playerType && !/^-?\d+$/.test(playerType)) return setError("playerType 必须是整数");
+    // 地址填完直接回车提交时 blur 可能尚未触发，这里兜底再取一次文件名
+    const name = form.name.trim() || (!nameTouched ? deriveNameFromUrl(form.url) : "");
     const res = await fetch(
       editing ? `/api/external-live-sources/${editing.id}` : "/api/external-live-sources",
       {
         method: editing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: form.name.trim(),
+          name,
           ...(!editing ? { url: form.url.trim() } : {}),
           epg: form.epg.trim(),
-          playerType: playerType ? Number(playerType) : null,
+          playerType: form.playerType === PLAYER_TYPE_NONE ? null : Number(form.playerType),
         }),
       },
     );
@@ -271,7 +311,7 @@ function ExternalLiveSourcesPage() {
     },
     {
       accessorKey: "category",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="类型" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="格式" />,
       cell: ({ row }) =>
         row.original.category ? (
           <Badge variant="outline">{EXTERNAL_LIVE_CATEGORY_LABELS[row.original.category]}</Badge>
@@ -279,7 +319,7 @@ function ExternalLiveSourcesPage() {
           <span className="text-xs text-subtle">未识别</span>
         ),
       filterFn: arrayFilter,
-      meta: { label: "类型" },
+      meta: { label: "格式" },
     },
     {
       accessorKey: "url",
@@ -290,10 +330,10 @@ function ExternalLiveSourcesPage() {
     {
       id: "health",
       accessorFn: (item) => item.healthStatus,
-      header: ({ column }) => <DataTableColumnHeader column={column} title="状态（延迟）" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
       cell: ({ row }) => renderHealth(row.original),
       filterFn: arrayFilter,
-      meta: { label: "状态（延迟）" },
+      meta: { label: "状态" },
     },
     {
       id: "actions",
@@ -366,7 +406,7 @@ function ExternalLiveSourcesPage() {
         actions={
           <Button onClick={() => openForm(null)}>
             <Plus />
-            添加外部直播源
+            添加
           </Button>
         }
       />
@@ -388,7 +428,7 @@ function ExternalLiveSourcesPage() {
             filters={[
               {
                 columnId: "category",
-                title: "类型",
+                title: "格式",
                 options: EXTERNAL_LIVE_CATEGORIES.map((cat) => ({
                   label: EXTERNAL_LIVE_CATEGORY_LABELS[cat],
                   value: cat,
@@ -442,10 +482,6 @@ function ExternalLiveSourcesPage() {
           </DialogHeader>
           <form onSubmit={handleSave} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="els-name">名称</Label>
-              <Input id="els-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
-            <div className="flex flex-col gap-1.5">
               <Label htmlFor="els-url">订阅地址</Label>
               <Input
                 id="els-url"
@@ -453,21 +489,46 @@ function ExternalLiveSourcesPage() {
                 disabled={!!editing}
                 placeholder="https://example.com/live.txt"
                 onChange={(e) => setForm({ ...form, url: e.target.value })}
+                onBlur={() => {
+                  if (nameTouched) return;
+                  const derived = deriveNameFromUrl(form.url);
+                  if (derived) setForm((prev) => ({ ...prev, name: derived }));
+                }}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="els-epg">epg</Label>
-                <Input id="els-epg" value={form.epg} onChange={(e) => setForm({ ...form, epg: e.target.value })} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="els-player">playerType</Label>
-                <Input
-                  id="els-player"
-                  value={form.playerType}
-                  onChange={(e) => setForm({ ...form, playerType: e.target.value })}
-                />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="els-name">名称</Label>
+              <Input
+                id="els-name"
+                value={form.name}
+                onChange={(e) => {
+                  setNameTouched(true);
+                  setForm({ ...form, name: e.target.value });
+                }}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="els-epg">epg</Label>
+              <Input id="els-epg" value={form.epg} onChange={(e) => setForm({ ...form, epg: e.target.value })} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="els-player">播放类型</Label>
+              <Select
+                value={form.playerType}
+                onValueChange={(value) => setForm({ ...form, playerType: value })}
+              >
+                <SelectTrigger id="els-player" className="w-full" aria-label="播放类型">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={PLAYER_TYPE_NONE}>不设置</SelectItem>
+                  {PLAYER_TYPE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             {error && <p className="text-xs text-danger">{error}</p>}
             <DialogFooter>

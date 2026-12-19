@@ -519,7 +519,7 @@ function ExternalLiveSourceDetailPage({
               订阅地址：<ExternalLink href={source.url} />
             </span>
             <span>
-              分类：
+              格式：
               {source.category ? EXTERNAL_LIVE_CATEGORY_LABELS[source.category] : "未识别"}
             </span>
             {source.fetchedAt && <span>最近抓取：{source.fetchedAt}</span>}
