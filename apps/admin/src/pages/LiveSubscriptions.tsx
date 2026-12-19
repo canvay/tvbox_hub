@@ -33,7 +33,7 @@ const EMPTY_FORM: BasicForm = { name: "", slug: "", epg: "", playerType: "" };
 const isDefault = (sub: LiveSubscription) => sub.slug === "default";
 
 /** 直播方案页：直播订阅的主从两栏管理（左列表 + 右详情/编辑） */
-function LiveSubscriptionsPage() {
+function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
   const [items, setItems] = useState<LiveSubscription[]>([]);
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [loading, setLoading] = useState(false);
@@ -69,6 +69,10 @@ function LiveSubscriptionsPage() {
       }
       setSelectedId((prev) => {
         if (prev && subBody.items.some((s) => s.id === prev)) return prev;
+        if (initialId) {
+          const initial = subBody.items.find((s) => String(s.id) === initialId);
+          if (initial) return initial.id;
+        }
         return (subBody.items.find(isDefault) ?? subBody.items[0])?.id ?? null;
       });
     } catch (err) {
@@ -76,7 +80,7 @@ function LiveSubscriptionsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initialId]);
 
   useEffect(() => {
     void load();
@@ -528,10 +532,10 @@ function LiveSubscriptionsPage() {
 }
 
 
-export default function LiveSubscriptions() {
+export default function LiveSubscriptions({ initialId }: { initialId?: string }) {
   return (
     <PageShell fixed>
-      <LiveSubscriptionsPage />
+      <LiveSubscriptionsPage initialId={initialId} />
     </PageShell>
   );
 }

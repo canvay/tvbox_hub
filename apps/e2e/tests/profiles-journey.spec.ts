@@ -43,7 +43,8 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   await row甲.getByText(/e2e方案站甲\.example\.com/).click();
   await expect(page.getByRole("checkbox", { name: "选择 e2e方案站甲" })).toBeChecked();
 
-  // flags 搭配：勾选 youku（池预置）
+  // flags 搭配：切到「视频解析」标签页后勾选 youku（池预置）
+  await page.getByRole("tab", { name: "视频解析" }).click();
   await page.locator("#flag-youku").click();
 
   // 保存 → 输出地址内容与勾选一致
@@ -60,6 +61,7 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   // 站点排序：在原站点列表中把第 2 项拖到第 1 项，输出顺序随之对调
   const before = cfg1.sites.map((s) => s.name);
   await page.getByTestId("edit-profile").click();
+  await page.getByRole("tab", { name: "影视站点" }).click();
   const handle = page.getByLabel(`拖动排序 ${before[1]}`);
   const targetRow = page.getByRole("checkbox", { name: `选择 ${before[0]}` }).locator("xpath=../..");
   await handle.scrollIntoViewIfNeeded();
@@ -83,6 +85,7 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
 
   // 移出一个站点成员 → 输出立即排除（保存后回到只读，需再次进入编辑）
   await page.getByTestId("edit-profile").click();
+  await page.getByRole("tab", { name: "影视站点" }).click();
   await page.getByRole("checkbox", { name: "选择 e2e方案站甲" }).click();
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案详情：e2e方案")).toBeVisible();

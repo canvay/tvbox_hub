@@ -152,7 +152,9 @@ export default function App() {
                     <ChannelGroups />
                   ))}
                 {route.page === "liveChannels" && <LiveChannels />}
-                {route.page === "liveSubscriptions" && <LiveSubscriptions />}
+                {route.page === "liveSubscriptions" && (
+                  <LiveSubscriptions initialId={route.param} />
+                )}
                 {route.page === "parses" && (
                   <Parses initialTab={route.param === "flags" ? "flags" : "parsers"} />
                 )}

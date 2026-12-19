@@ -34,7 +34,7 @@ import type {
   SpiderType,
   TvboxRepoConfig,
 } from "@tvbox-hub/shared";
-import { validateProfileSlug } from "@tvbox-hub/shared";
+import { JAR_LINK_SYMBOL, validateProfileSlug } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -60,6 +60,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 interface ProfileListItem {
   id: number;
@@ -194,12 +203,6 @@ function serializeStyle(draft: { type: StyleType; ratio: string }): string {
   return JSON.stringify({ type: draft.type, ratio });
 }
 
-function formatStyle(raw: string): string {
-  const parsed = parseStyle(raw);
-  if (!parsed) return raw;
-  return `${parsed.type} ${parsed.ratio}`;
-}
-
 /** 进入编辑时的基线快照，用于「取消」回滚草稿 */
 interface SettingsDraft {
   name: string;
@@ -248,6 +251,29 @@ function Section({
   );
 }
 
+/** 详情面板的四个分区标签页：编辑态与只读态共用 */
+function ZoneTabs({
+  value,
+  onValueChange,
+  children,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tabs value={value} onValueChange={onValueChange} className="flex-1">
+      <TabsList>
+        <TabsTrigger value="sites">影视站点</TabsTrigger>
+        <TabsTrigger value="live">直播频道</TabsTrigger>
+        <TabsTrigger value="parse">视频解析</TabsTrigger>
+        <TabsTrigger value="system">外观与系统</TabsTrigger>
+      </TabsList>
+      {children}
+    </Tabs>
+  );
+}
+
 /** 站点设置（覆盖）弹窗内的功能分组：用 fieldset/legend 表达语义分组 */
 function OverrideGroup({
   title,
@@ -280,6 +306,115 @@ function ReadOnlyList({ items, empty }: { items: ViewItem[]; empty: string }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+type SiteReadonlyRow = {
+  key: string;
+  name: string;
+  siteName?: string;
+  url: string;
+  /** Java 接口的所属 Jar 包展示文本 */
+  jarLabel?: string;
+  searchable: string;
+  quickSearch: string;
+  hide: string;
+};
+
+/** 开关覆盖项的只读展示：空串按默认值解析，1 = 是，0 = 否 */
+function switchLabel(value: string | undefined, fallback: "0" | "1"): string {
+  return (value || fallback) === "1" ? "是" : "否";
+}
+
+/** 只读态影视站点表格：名称 + 接口 + 全局搜索 + 快捷搜索 + 菜单隐藏 */
+function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
+  if (rows.length === 0) return <p className="text-xs text-subtle">未添加站点</p>;
+
+  return (
+    <div className="rounded-base border border-border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>名称</TableHead>
+            <TableHead>接口</TableHead>
+            <TableHead className="w-24">全局搜索</TableHead>
+            <TableHead className="w-24">快捷搜索</TableHead>
+            <TableHead className="w-24">菜单隐藏</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.key}>
+              <TableCell>
+                <div className="font-medium">{row.name}</div>
+                {row.siteName && (
+                  <div className="text-xs text-muted-foreground">{row.siteName}</div>
+                )}
+              </TableCell>
+              <TableCell className="max-w-96 font-mono text-xs text-muted-foreground">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate">{row.url || "—"}</span>
+                  {row.jarLabel && (
+                    <span className="shrink-0 text-subtle">{row.jarLabel}</span>
+                  )}
+                </div>
+              </TableCell>
+              <TableCell className="text-xs text-muted-foreground">{row.searchable}</TableCell>
+              <TableCell className="text-xs text-muted-foreground">{row.quickSearch}</TableCell>
+              <TableCell className="text-xs text-muted-foreground">{row.hide}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+type LiveReadonlyRow = {
+  key: string;
+  name: string;
+  kindLabel: string;
+  address: string;
+  href: string;
+};
+
+/** 只读态直播频道表格：名称 / 类型 / 地址，名称点击跳转对应详情 */
+function LiveReadonlyTable({ rows }: { rows: LiveReadonlyRow[] }) {
+  if (rows.length === 0) return <p className="text-xs text-subtle">未添加直播成员</p>;
+
+  return (
+    <div className="rounded-base border border-border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>名称</TableHead>
+            <TableHead className="w-24">类型</TableHead>
+            <TableHead>地址</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.key}>
+              <TableCell className="max-w-64 truncate">
+                <Button
+                  variant="link"
+                  className="h-auto p-0 font-medium"
+                  onClick={() => {
+                    window.location.hash = row.href;
+                  }}
+                >
+                  {row.name}
+                </Button>
+              </TableCell>
+              <TableCell className="text-xs text-muted-foreground">{row.kindLabel}</TableCell>
+              <TableCell className="max-w-96 truncate font-mono text-xs text-muted-foreground">
+                {row.address}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 
@@ -576,6 +711,9 @@ function ProfilesPage() {
 
   /* 移动端：详情面板是否覆盖到屏幕上（桌面端常显） */
   const [mobilePaneOpen, setMobilePaneOpen] = useState(false);
+
+  /* 详情面板当前分区标签 */
+  const [zoneTab, setZoneTab] = useState("sites");
 
   /* 原文（配置 JSON）视图 */
   const [jsonConfig, setJsonConfig] = useState<TvboxRepoConfig | null>(null);
@@ -995,24 +1133,6 @@ function ProfilesPage() {
     setOverrideTarget(null);
   }
 
-  /** 只读态的覆盖摘要，直接挂在站点行上，不再单独成区 */
-  function overrideSummary(o: SiteOverrideDraft | undefined): string {
-    if (!o) return "";
-    return [
-      o.searchable !== "" ? `搜索 ${o.searchable}` : null,
-      o.quickSearch !== "" ? `快搜 ${o.quickSearch}` : null,
-      o.filterable !== "" ? `筛选 ${o.filterable}` : null,
-      o.hide !== "" ? `隐藏 ${o.hide}` : null,
-      o.categories.length > 0 ? `分类 ${o.categories.join("/")}` : null,
-      o.style !== "" ? `风格 ${formatStyle(o.style)}` : null,
-      o.playerType !== "" ? `内核 ${o.playerType}` : null,
-      o.playerUrl ? `解析 ${o.playerUrl}` : null,
-      o.clickSelector ? `嗅探 ${o.clickSelector}` : null,
-    ]
-      .filter(Boolean)
-      .join(" / ");
-  }
-
   /** 指针拖动：克隆整行做绝对定位浮层跟随鼠标，松开时按 elementFromPoint 找目标行重排。
    * 用指针事件而非原生 DnD，浮层完全可控（不透明、整块跟随）。
    */
@@ -1145,12 +1265,7 @@ function ProfilesPage() {
     () => new Map(pool.wallpapers.map((w) => [w.id, w] as const)),
     [pool.wallpapers],
   );
-  const spiderById = useMemo(
-    () => new Map(pool.spiderJars.map((j) => [j.id, j] as const)),
-    [pool.spiderJars],
-  );
 
-  const flagViewItems: ViewItem[] = flagValues.map((v) => ({ key: v, label: v }));
   const wallpaperViewItem: ViewItem | null =
     wallpaperId === "none"
       ? null
@@ -1159,20 +1274,26 @@ function ProfilesPage() {
           label: wallpaperById.get(Number(wallpaperId))?.name ?? "（已失效）",
           sub: wallpaperById.get(Number(wallpaperId))?.url,
         };
-  const spiderViewItem: ViewItem | null =
-    spiderId === "none"
-      ? null
-      : {
-          key: spiderId,
-          label: spiderById.get(Number(spiderId))?.name ?? "（已失效）",
-        };
-  const siteViewItems: ViewItem[] = [...members.siteIds].map((id) => {
+  /** 只读态站点表格行：名称 + 接口 + 三个开关覆盖项 */
+  const siteReadonlyRows: SiteReadonlyRow[] = [...members.siteIds].map((id) => {
     const s = siteById.get(id);
-    const override = overrideSummary(siteOverrides[id]);
+    const override = siteOverrides[id];
     return {
       key: String(id),
-      label: s?.siteName ?? s?.name ?? `站点 #${id}（已删除）`,
-      sub: override ? `${s?.url ?? ""} · ${override}` : s?.url,
+      name: s?.name ?? `站点 #${id}（已删除）`,
+      siteName: s?.siteName ?? undefined,
+      url: s?.url ?? "",
+      jarLabel:
+        s?.spiderType === "java"
+          ? `${JAR_LINK_SYMBOL} JAR: ${
+              s.jarId
+                ? (pool.spiderJars.find((j) => j.id === s.jarId)?.name ?? "已失效")
+                : "未绑定"
+            }`
+          : undefined,
+      searchable: switchLabel(override?.searchable, "1"),
+      quickSearch: switchLabel(override?.quickSearch, "1"),
+      hide: switchLabel(override?.hide, "0"),
     };
   });
   const liveMemberLabel = (m: ProfileLiveMember): string => {
@@ -1186,10 +1307,37 @@ function ProfilesPage() {
       ? `${sub.name} · ${m.form === "builtin" ? "内置" : "外链"}`
       : `直播方案 #${m.id}（已删除）`;
   };
-  const liveMemberViewItems: ViewItem[] = members.liveMembers.map((m) => ({
-    key: `${m.kind}-${m.id}`,
-    label: `[${LIVE_MEMBER_KIND_LABELS[m.kind]}] ${liveMemberLabel(m)}`,
-  }));
+  /** 只读态直播频道表格行：按成员顺序映射频道组 / 外部订阅 / 内部订阅 */
+  const liveReadonlyRows: LiveReadonlyRow[] = members.liveMembers.map((m) => {
+    if (m.kind === "group") {
+      const g = liveGroupById.get(m.id);
+      return {
+        key: `group-${m.id}`,
+        name: g?.name ?? `频道组 #${m.id}（已删除）`,
+        kindLabel: "频道组",
+        address: g ? `${g.channels.length} 个频道` : "—",
+        href: `#/liveGroups/${m.id}`,
+      };
+    }
+    if (m.kind === "external") {
+      const s = externalLiveSourceById.get(m.id);
+      return {
+        key: `external-${m.id}`,
+        name: s?.name ?? `外部直播源 #${m.id}（已删除）`,
+        kindLabel: "外部订阅",
+        address: s?.url ?? "—",
+        href: `#/external-live/${m.id}`,
+      };
+    }
+    const sub = subscriptionById.get(m.id);
+    return {
+      key: `subscription-${m.id}`,
+      name: sub?.name ?? `直播方案 #${m.id}（已删除）`,
+      kindLabel: "内部订阅",
+      address: sub ? `/api/live/s/${sub.slug}.txt` : "—",
+      href: `#/liveSubscriptions/${m.id}`,
+    };
+  });
   const parseViewItems: ViewItem[] = [...members.parseIds].map((id) => {
     const p = parseById.get(id);
     return { key: String(id), label: p?.name ?? `解析器 #${id}（已删除）`, sub: p?.url };
@@ -1458,6 +1606,56 @@ function ProfilesPage() {
     }
   }
 
+  /** 方案名称 + 输出地址：编辑态与只读态共用，避免重复 JSX */
+  const basicInfoBlock = (
+    <div className="grid gap-4 md:grid-cols-2">
+      <div className="flex flex-col gap-1.5">
+        {editing ? (
+          <>
+            <Label htmlFor="profile-name">方案名称</Label>
+            <Input
+              id="profile-name"
+              aria-label="方案名称"
+              value={name}
+              maxLength={50}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </>
+        ) : (
+          <>
+            <Label>方案名称</Label>
+            <div
+              data-testid="profile-name-view"
+              className="rounded-base bg-muted px-2.5 py-1.5 text-sm"
+            >
+              {name}
+            </div>
+          </>
+        )}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label>输出地址（复制填入 TVBox）</Label>
+        <div className="flex items-center gap-2">
+          <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
+            {outputUrls && <ExternalLink href={outputUrls.json} />}
+          </code>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="shrink-0"
+            onClick={() => {
+              void navigator.clipboard.writeText(outputUrls?.json ?? "");
+              notify.success("配置地址已复制");
+            }}
+          >
+            <Copy />
+            复制
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <section className="relative flex h-full min-h-0 gap-6">
@@ -1604,74 +1802,46 @@ function ProfilesPage() {
             </div>
           ) : (
           <div className="flex flex-col gap-5">
-            {/* 基本信息 + 输出地址 */}
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                {editing ? (
-                  <>
-                    <Label htmlFor="profile-name">方案名称</Label>
-                    <Input
-                      id="profile-name"
-                      aria-label="方案名称"
-                      value={name}
-                      maxLength={50}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <Label>方案名称</Label>
-                    <div
-                      data-testid="profile-name-view"
-                      className="rounded-base bg-muted px-2.5 py-1.5 text-sm"
-                    >
-                      {name}
-                    </div>
-                  </>
-                )}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>输出地址（复制填入 TVBox）</Label>
-                <div className="flex items-center gap-2">
-                  <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
-                    {outputUrls && <ExternalLink href={outputUrls.json} />}
-                  </code>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(outputUrls?.json ?? "");
-                      notify.success("配置地址已复制");
-                    }}
-                  >
-                    <Copy />
-                    复制
-                  </Button>
-                </div>
-              </div>
-            </div>
+            {basicInfoBlock}
 
             {!editing ? (
               /* ---------------- 只读视图：只展示当前配置 ---------------- */
-              <>
-                <Section title="设置项搭配">
-                  <div className="flex flex-col gap-2.5 rounded-base border border-border p-3">
-                    <div className="flex items-start gap-2">
-                      <Label className="w-24 shrink-0 text-xs text-muted-foreground">flags</Label>
-                      <div className="flex flex-1 flex-wrap gap-1.5">
-                        {flagValues.length === 0 ? (
-                          <span className="text-xs text-subtle">未设置 flags</span>
-                        ) : (
-                          flagValues.map((v) => (
-                            <Badge key={v} variant="outline" className="font-mono">
-                              {v}
-                            </Badge>
-                          ))
-                        )}
+              <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
+                <TabsContent value="sites" className="flex flex-col gap-5">
+                  <SiteReadonlyTable rows={siteReadonlyRows} />
+                </TabsContent>
+
+                <TabsContent value="live" className="flex flex-col gap-5">
+                  <LiveReadonlyTable rows={liveReadonlyRows} />
+                </TabsContent>
+
+                <TabsContent value="parse" className="flex flex-col gap-5">
+                  <Section title="flags">
+                    <div className="rounded-base border border-border p-3">
+                      <div className="flex items-start gap-2">
+                        <Label className="w-24 shrink-0 text-xs text-muted-foreground">flags</Label>
+                        <div className="flex flex-1 flex-wrap gap-1.5">
+                          {flagValues.length === 0 ? (
+                            <span className="text-xs text-subtle">未设置 flags</span>
+                          ) : (
+                            flagValues.map((v) => (
+                              <Badge key={v} variant="outline" className="font-mono">
+                                {v}
+                              </Badge>
+                            ))
+                          )}
+                        </div>
                       </div>
                     </div>
-                    <div className="flex items-start gap-2">
+                  </Section>
+                  <Section title={`解析器成员（${parseViewItems.length}）`}>
+                    <ReadOnlyList items={parseViewItems} empty="未添加解析器" />
+                  </Section>
+                </TabsContent>
+
+                <TabsContent value="system" className="flex flex-col gap-5">
+                  <Section title="壁纸">
+                    <div className="flex items-start gap-2 rounded-base border border-border p-3">
                       <Label className="w-24 shrink-0 text-xs text-muted-foreground">壁纸</Label>
                       <div className="min-w-0 flex-1 text-sm">
                         {wallpaperViewItem ? (
@@ -1688,71 +1858,13 @@ function ProfilesPage() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-start gap-2">
-                      <Label className="w-24 shrink-0 text-xs text-muted-foreground">Spider jar</Label>
-                      <div className="min-w-0 flex-1 text-sm">
-                        {spiderViewItem ? (
-                          <span className="font-medium">{spiderViewItem.label}</span>
-                        ) : (
-                          <span className="text-xs text-subtle">不设置</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </Section>
-
-                <Section title={`站点成员（${siteViewItems.length}）`}>
-                  <ReadOnlyList items={siteViewItems} empty="未添加站点" />
-                </Section>
-                <Section title={`直播成员（${liveMemberViewItems.length}）`}>
-                  <ReadOnlyList items={liveMemberViewItems} empty="未添加直播成员" />
-                </Section>
-                <Section title={`解析器成员（${parseViewItems.length}）`}>
-                  <ReadOnlyList items={parseViewItems} empty="未添加解析器" />
-                </Section>
-              </>
+                  </Section>
+                </TabsContent>
+              </ZoneTabs>
             ) : (
               /* ---------------- 编辑视图：仅展示已配置项 + 添加按钮 ---------------- */
-              <>
-                <Section title="flags（可多选）">
-                  {pool.flagValues.length === 0 ? (
-                    <p className="text-xs text-subtle">flags 池为空——先到「Flags」页维护</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-base border border-border p-3">
-                      {pool.flagValues.map((v) => (
-                        <span key={v} className="flex items-center gap-2">
-                          <Checkbox
-                            id={`flag-${v}`}
-                            checked={flagValues.includes(v)}
-                            onCheckedChange={(checked) =>
-                              setFlagValues((prev) =>
-                                checked === true ? [...prev, v] : prev.filter((f) => f !== v),
-                              )
-                            }
-                          />
-                          <Label htmlFor={`flag-${v}`} className="cursor-pointer font-mono text-sm">
-                            {v}
-                          </Label>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </Section>
-                <Section title="壁纸（单选，可不设）">
-                  <Select value={wallpaperId} onValueChange={setWallpaperId}>
-                    <SelectTrigger className="w-full" aria-label="壁纸（单选，可不设）">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">不设置</SelectItem>
-                      {pool.wallpapers.map((w) => (
-                        <SelectItem key={w.id} value={String(w.id)}>
-                          {w.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Section>
+              <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
+                <TabsContent value="sites" className="flex flex-col gap-5">
                 <Section title="Spider jar（单选，可不设）">
                   <Select value={spiderId} onValueChange={setSpiderId}>
                     <SelectTrigger className="w-full" aria-label="Spider jar（单选，可不设）">
@@ -1951,6 +2063,9 @@ function ProfilesPage() {
                     </>
                   )}
                 </Section>
+                </TabsContent>
+
+                <TabsContent value="live" className="flex flex-col gap-5">
                 <Section
                   title={`直播成员（已选 ${members.liveMembers.length}）`}
                   action={
@@ -2039,6 +2154,33 @@ function ProfilesPage() {
                   />
                   </div>
                 </Section>
+                </TabsContent>
+
+                <TabsContent value="parse" className="flex flex-col gap-5">
+                <Section title="flags（可多选）">
+                  {pool.flagValues.length === 0 ? (
+                    <p className="text-xs text-subtle">flags 池为空——先到「Flags」页维护</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-base border border-border p-3">
+                      {pool.flagValues.map((v) => (
+                        <span key={v} className="flex items-center gap-2">
+                          <Checkbox
+                            id={`flag-${v}`}
+                            checked={flagValues.includes(v)}
+                            onCheckedChange={(checked) =>
+                              setFlagValues((prev) =>
+                                checked === true ? [...prev, v] : prev.filter((f) => f !== v),
+                              )
+                            }
+                          />
+                          <Label htmlFor={`flag-${v}`} className="cursor-pointer font-mono text-sm">
+                            {v}
+                          </Label>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </Section>
                 <Section title={`解析器成员（已选 ${members.parseIds.size}）`}>
                   {parseGroupView.items.length === 0 ? (
                     <p className="text-xs text-subtle">还没有解析器——先到「视频解析」添加</p>
@@ -2061,8 +2203,26 @@ function ProfilesPage() {
                     />
                   )}
                 </Section>
+                </TabsContent>
 
-              </>
+                <TabsContent value="system" className="flex flex-col gap-5">
+                <Section title="壁纸（单选，可不设）">
+                  <Select value={wallpaperId} onValueChange={setWallpaperId}>
+                    <SelectTrigger className="w-full" aria-label="壁纸（单选，可不设）">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">不设置</SelectItem>
+                      {pool.wallpapers.map((w) => (
+                        <SelectItem key={w.id} value={String(w.id)}>
+                          {w.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Section>
+                </TabsContent>
+              </ZoneTabs>
             )}
           </div>
           )}
