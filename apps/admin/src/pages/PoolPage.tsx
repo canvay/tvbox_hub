@@ -180,15 +180,15 @@ function makeJarColumns({
       accessorFn: (item) => item.interfaceCount,
       header: ({ column }) => <DataTableColumnHeader column={column} title="接口" />,
       cell: ({ row }) => (
-        <button
-          type="button"
-          className="cursor-pointer underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        <Button
+          variant="ghost"
+          className="h-auto p-0 underline-offset-4 hover:underline"
           aria-label={`查看 ${row.original.name} 包含的接口`}
           title="查看包含的接口"
           onClick={() => onViewInterfaces(row.original)}
         >
           {row.original.interfaceCount}
-        </button>
+        </Button>
       ),
       meta: { label: "接口", tdClassName: "tabular-nums" },
     },

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { notify } from "@/components/common";
+import { CollapsibleSection, notify } from "@/components/common";
 import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import JSONView from "@uiw/react-json-view";
@@ -27,6 +27,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -150,38 +156,6 @@ const PARSE_TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
   value: String(t),
   label: `${t} · ${PARSE_TYPE_LABELS[t]}`,
 }));
-
-/** 可折叠区块标题：chevron 指示 + 条目数 + 已选数 */
-function SectionHeader({
-  label,
-  count,
-  selectedCount,
-  open,
-  onToggle,
-}: {
-  label: string;
-  count: number;
-  selectedCount: number;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      className="flex w-full cursor-pointer items-center gap-2 rounded-base px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-    >
-      <ChevronDown
-        className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")}
-      />
-      <span className="text-sm font-semibold text-muted-foreground">
-        {label}（{count}）
-      </span>
-      <span className="ml-auto text-xs tabular-nums text-muted-foreground">已选 {selectedCount}</span>
-    </button>
-  );
-}
 
 function toggleIn(setter: React.Dispatch<React.SetStateAction<Set<number>>>, index: number, checked: boolean) {
   setter((prev) => {
@@ -500,15 +474,15 @@ export function ParsedBlocks({
       cellClassName: "max-w-52",
       cell: (row) =>
         row.entry.ext ? (
-          <button
-            type="button"
-            className="block w-full truncate text-left font-mono text-xs hover:underline"
+          <Button
+            variant="link"
+            className="block h-auto w-full justify-start p-0 text-left font-mono text-xs"
             title={row.entry.ext}
             aria-label={`查看 ${row.entry.name} 的扩展参数`}
             onClick={() => setExtFor(row.index)}
           >
             {row.entry.ext}
-          </button>
+          </Button>
         ) : (
           <span className="text-xs text-subtle">-</span>
         ),
@@ -558,23 +532,23 @@ export function ParsedBlocks({
                   </DialogHeader>
                   <div className="flex max-h-96 flex-col gap-1 overflow-y-auto">
                     {targets.map((t) => (
-                      <button
+                      <Button
                         key={t.host}
-                        type="button"
+                        variant="ghost"
+                        className={cn(
+                          "h-auto w-full justify-between gap-2 px-3 py-2 text-left text-sm",
+                          display === t.host && "bg-muted font-medium",
+                        )}
                         onClick={() => {
                           setHostOverrides((prev) => ({ ...prev, [row.index]: t.host }));
                           setHostPickerFor(null);
                         }}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-2 rounded-base px-3 py-2 text-left text-sm hover:bg-muted",
-                          display === t.host && "bg-muted font-medium",
-                        )}
                       >
                         <span className="truncate font-mono">{t.host}</span>
                         <span className="shrink-0 text-xs text-muted-foreground">
                           {t.ok ? `可用 ${t.latencyMs}ms` : "失效"}
                         </span>
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </DialogContent>
@@ -949,27 +923,25 @@ export function ParsedBlocks({
         <Alert variant="warning">
           <TriangleAlert />
           <div className="min-w-0 flex-1">
-            <button
-              type="button"
-              aria-expanded={openWarnings}
-              onClick={() => setOpenWarnings((o) => !o)}
-              className="flex w-full cursor-pointer items-center gap-2 text-left"
+            <Collapsible
+              open={openWarnings}
+              onOpenChange={setOpenWarnings}
+              className="group/collapsible"
             >
-              <span className="font-medium">已跳过 {warnings.length} 条</span>
-              <ChevronDown
-                className={cn(
-                  "ml-auto size-4 shrink-0 transition-transform",
-                  !openWarnings && "-rotate-90",
-                )}
-              />
-            </button>
-            {openWarnings && (
-              <ul className="mt-1 max-h-60 list-disc overflow-auto pl-4">
-                {warnings.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            )}
+              <CollapsibleTrigger asChild>
+                <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left">
+                  <span className="font-medium">已跳过 {warnings.length} 条</span>
+                  <ChevronDown className="ml-auto size-4 shrink-0 -rotate-90 transition-transform group-data-[state=open]/collapsible:rotate-0" />
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <ul className="mt-1 max-h-60 list-disc overflow-auto pl-4">
+                  {warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </CollapsibleContent>
+            </Collapsible>
           </div>
         </Alert>
       )}
@@ -1015,16 +987,14 @@ export function ParsedBlocks({
           <div className="flex flex-col gap-3">
             {/* 站点区块（只读 + 可折叠） */}
             {sites.length > 0 && (
-              <section className="rounded-base border border-border">
-                <SectionHeader
-                  label="站点"
-                  count={sites.length}
-                  selectedCount={selected.size}
-                  open={openSites}
-                  onToggle={() => setOpenSites((o) => !o)}
-                />
-                {openSites && (
-                  <div className="border-t border-border">
+              <CollapsibleSection
+                title="站点"
+                count={sites.length}
+                selectedCount={selected.size}
+                open={openSites}
+                onOpenChange={setOpenSites}
+              >
+                <div className="border-t border-border">
                     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                       <TypeTreeFilter
                         selectedTypes={selectedSiteTypes}
@@ -1056,9 +1026,11 @@ export function ParsedBlocks({
                         <DialogHeader>
                           <DialogTitle>扩展参数 · {extFor !== null ? sites[extFor]?.name : ""}</DialogTitle>
                         </DialogHeader>
-                        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-base bg-muted p-4 font-mono text-xs leading-relaxed">
-                          {extFor !== null ? (sites[extFor]?.ext ?? "") : ""}
-                        </pre>
+                        <CodeBlock>
+                          <CodeBlockContent wrap className="max-h-96">
+                            {extFor !== null ? (sites[extFor]?.ext ?? "") : ""}
+                          </CodeBlockContent>
+                        </CodeBlock>
                       </DialogContent>
                     </Dialog>
                     <Dialog
@@ -1093,22 +1065,19 @@ export function ParsedBlocks({
                         })()}
                       </DialogContent>
                     </Dialog>
-                  </div>
-                )}
-              </section>
+                </div>
+              </CollapsibleSection>
             )}
             {/* 直播区块（只读 + 可折叠）：一条 = 一个分组 + 一条频道（TXT 源地址） */}
             {lives.length > 0 && (
-              <section className="rounded-base border border-border">
-                <SectionHeader
-                  label="直播"
-                  count={lives.length}
-                  selectedCount={selectedLives.size}
-                  open={openLives}
-                  onToggle={() => setOpenLives((o) => !o)}
-                />
-                {openLives && (
-                  <div className="border-t border-border">
+              <CollapsibleSection
+                title="直播"
+                count={lives.length}
+                selectedCount={selectedLives.size}
+                open={openLives}
+                onOpenChange={setOpenLives}
+              >
+                <div className="border-t border-border">
                     {selectMode && (
                       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                         {sectionSelectOps(visibleLiveIndexes, setSelectedLives)}
@@ -1150,22 +1119,19 @@ export function ParsedBlocks({
                         })()}
                       </DialogContent>
                     </Dialog>
-                  </div>
-                )}
-              </section>
+                </div>
+              </CollapsibleSection>
             )}
             {/* 内置 JSON 直播区块：直接导入为频道组与频道 */}
             {builtinLiveGroups.length > 0 && (
-              <section className="rounded-base border border-border">
-                <SectionHeader
-                  label="内置直播分组"
-                  count={builtinLiveGroups.length}
-                  selectedCount={selectedBuiltin.size}
-                  open={openBuiltin}
-                  onToggle={() => setOpenBuiltin((o) => !o)}
-                />
-                {openBuiltin && (
-                  <div className="border-t border-border">
+              <CollapsibleSection
+                title="内置直播分组"
+                count={builtinLiveGroups.length}
+                selectedCount={selectedBuiltin.size}
+                open={openBuiltin}
+                onOpenChange={setOpenBuiltin}
+              >
+                <div className="border-t border-border">
                     {selectMode && (
                       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                         {sectionSelectOps(
@@ -1209,22 +1175,19 @@ export function ParsedBlocks({
                         })()}
                       </DialogContent>
                     </Dialog>
-                  </div>
-                )}
-              </section>
+                </div>
+              </CollapsibleSection>
             )}
             {/* 解析器区块（只读 + 可折叠） */}
             {parses.length > 0 && (
-              <section className="rounded-base border border-border">
-                <SectionHeader
-                  label="解析器"
-                  count={parses.length}
-                  selectedCount={selectedParses.size}
-                  open={openParses}
-                  onToggle={() => setOpenParses((o) => !o)}
-                />
-                {openParses && (
-                  <div className="border-t border-border">
+              <CollapsibleSection
+                title="解析器"
+                count={parses.length}
+                selectedCount={selectedParses.size}
+                open={openParses}
+                onOpenChange={setOpenParses}
+              >
+                <div className="border-t border-border">
                     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                       <Select value={parseTypeFilter} onValueChange={setParseTypeFilter}>
                         <SelectTrigger className="w-40" aria-label="解析器类型筛选">
@@ -1242,31 +1205,27 @@ export function ParsedBlocks({
                       {sectionSelectOps(visibleParseIndexes, setSelectedParses)}
                     </div>
                     <DataTableView table={parseTable} />
-                  </div>
-                )}
-              </section>
+                </div>
+              </CollapsibleSection>
             )}
             {/* spider jar 区块（只读 + 可折叠） */}
             {spiders.length > 0 && (
-              <section className="rounded-base border border-border">
-                <SectionHeader
-                  label="Spider jar"
-                  count={spiders.length}
-                  selectedCount={selectedSpiders.size}
-                  open={openSpiders}
-                  onToggle={() => setOpenSpiders((o) => !o)}
-                />
-                {openSpiders && (
-                  <div className="border-t border-border">
+              <CollapsibleSection
+                title="Spider jar"
+                count={spiders.length}
+                selectedCount={selectedSpiders.size}
+                open={openSpiders}
+                onOpenChange={setOpenSpiders}
+              >
+                <div className="border-t border-border">
                     {selectMode && (
                       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                         {sectionSelectOps(visibleSpiderIndexes, setSelectedSpiders)}
                       </div>
                     )}
                     <DataTableView table={spiderTable} />
-                  </div>
-                )}
-              </section>
+                </div>
+              </CollapsibleSection>
             )}
           </div>
         </>

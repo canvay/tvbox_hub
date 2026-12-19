@@ -19,6 +19,7 @@ import type { LiveGroup } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
   Dialog,
   DialogContent,
@@ -286,7 +287,9 @@ function ChannelGroupsPage() {
                 <span>含全部频道/分组，备份用途</span>
                 <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard.writeText(exportText); notify.success("已复制全部内容"); }}><Copy />复制</Button>
               </div>
-              <pre className="max-h-96 overflow-auto rounded-base bg-muted p-4 text-xs leading-relaxed break-all whitespace-pre-wrap">{exportText}</pre>
+              <CodeBlock>
+                <CodeBlockContent wrap className="max-h-96">{exportText}</CodeBlockContent>
+              </CodeBlock>
             </div>
           )}
         </DialogContent>

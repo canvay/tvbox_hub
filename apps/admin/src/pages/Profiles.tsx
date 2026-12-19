@@ -2139,9 +2139,10 @@ function ProfilesPage() {
                     {overrideDraft.categories.map((category) => (
                       <Badge key={category} variant="outline">
                         {category}
-                        <button
-                          type="button"
-                          className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-4 rounded-full p-0"
                           aria-label={`移除分类 ${category}`}
                           onClick={() =>
                             setOverrideDraft({
@@ -2151,7 +2152,7 @@ function ProfilesPage() {
                           }
                         >
                           ×
-                        </button>
+                        </Button>
                       </Badge>
                     ))}
                   </div>

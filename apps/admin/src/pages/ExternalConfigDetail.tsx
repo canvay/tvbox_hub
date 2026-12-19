@@ -1,8 +1,15 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { notify, PageHeader, StateLoading, StateError, ConfirmDialog } from "@/components/common";
-import { ChevronDown, CircleAlert, RefreshCw } from "lucide-react";
+import {
+  CollapsibleSection,
+  notify,
+  PageHeader,
+  StateLoading,
+  StateError,
+  ConfirmDialog,
+} from "@/components/common";
+import { CircleAlert, RefreshCw } from "lucide-react";
 import JSONView from "@uiw/react-json-view";
 import { lightTheme } from "@uiw/react-json-view/light";
 import type { ExternalConfig } from "@tvbox-hub/shared";
@@ -10,6 +17,7 @@ import { parseLooseJson } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/external-link";
 import {
   ParsedBlocks,
@@ -21,7 +29,6 @@ import {
   type PreviewParse,
   type PreviewSpider,
 } from "@/components/parsed-blocks";
-import { cn } from "@/lib/utils";
 
 interface ParsedResponse extends ParsedSets {
   warnings: string[];
@@ -200,24 +207,13 @@ function ExternalConfigDetailPage({
         </div>
 
         {/* 已保存的配置原文：默认折叠，展开限高滚动 */}
-        <section className="rounded-base border border-border">
-          <button
-            type="button"
-            aria-expanded={openJson}
-            onClick={() => setOpenJson((o) => !o)}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-base px-3 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <ChevronDown
-              className={cn(
-                "size-4 shrink-0 text-muted-foreground transition-transform",
-                !openJson && "-rotate-90",
-              )}
-            />
-            <span className="text-sm font-semibold text-muted-foreground">配置原文</span>
-            <span className="ml-auto text-xs text-subtle">已保存快照，可展开查看</span>
-          </button>
-          {openJson &&
-            (jsonText === null ? (
+        <CollapsibleSection
+          title="配置原文"
+          hint="已保存快照，可展开查看"
+          open={openJson}
+          onOpenChange={setOpenJson}
+        >
+          {jsonText === null ? (
               <p className="px-3 py-4 text-sm text-subtle">还没有拉取过配置原文，点「重新拉取」获取</p>
             ) : (
               (() => {
@@ -238,17 +234,16 @@ function ExternalConfigDetailPage({
                   );
                 } catch {
                   return (
-                    <pre
-                      data-testid="detail-config-json"
-                      className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 font-mono text-xs leading-relaxed"
-                    >
-                      {jsonText.slice(0, 20_000)}
-                    </pre>
+                    <CodeBlock data-testid="detail-config-json">
+                      <CodeBlockContent className="max-h-[26rem]">
+                        {jsonText.slice(0, 20_000)}
+                      </CodeBlockContent>
+                    </CodeBlock>
                   );
                 }
-              })()
-            ))}
-        </section>
+            })()
+          )}
+        </CollapsibleSection>
 
         {jsonText === null ? (
           <Alert variant="info">

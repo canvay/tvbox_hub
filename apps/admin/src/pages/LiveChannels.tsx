@@ -131,14 +131,16 @@ function LiveChannelsPage() {
           ) : (
             <div className="flex flex-wrap gap-1">
               {row.original.groupIds.map((gid) => (
-                <button
+                <Button
                   key={gid}
-                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto p-0"
                   aria-label={`查看频道组 ${groupNameById.get(gid) ?? gid}`}
                   onClick={() => { window.location.hash = `#/liveGroups/${gid}`; }}
                 >
-                  <Badge className="cursor-pointer">{groupNameById.get(gid) ?? gid}</Badge>
-                </button>
+                  <Badge>{groupNameById.get(gid) ?? gid}</Badge>
+                </Button>
               ))}
             </div>
           ),

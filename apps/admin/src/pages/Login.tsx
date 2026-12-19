@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,15 +62,17 @@ export default function Login({
           <div className="mb-1 text-center text-xl font-bold tracking-tight">TVBox Hub</div>
           <p className="mb-6 text-center text-sm text-muted-foreground">请登录管理后台</p>
           {notice && (
-            <p className="mb-4 rounded-base border border-ok bg-ok-soft px-3 py-2 text-xs text-ok" role="status">
-              {notice}
-            </p>
+            <Alert variant="success" className="mb-4" role="status">
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
           )}
           {usingDefaultPassword && (
-            <p className="mb-4 rounded-base border border-warning bg-warning-soft px-3 py-2 text-xs text-warning">
-              首次使用默认账号 <span className="font-semibold">admin</span> / 密码{" "}
-              <span className="font-semibold">admin123</span>，登录后请到「设置」修改。
-            </p>
+            <Alert variant="warning" className="mb-4">
+              <AlertDescription>
+                首次使用默认账号 <span className="font-semibold">admin</span> / 密码{" "}
+                <span className="font-semibold">admin123</span>，登录后请到「设置」修改。
+              </AlertDescription>
+            </Alert>
           )}
           <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">

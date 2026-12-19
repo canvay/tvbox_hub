@@ -6,6 +6,7 @@ import type { LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -452,7 +453,9 @@ function LiveSubscriptionsPage() {
       <Dialog open={txtTarget !== null} onOpenChange={(open) => !open && setTxtTarget(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>TXT 订阅内容：{txtTarget?.name ?? ""}</DialogTitle></DialogHeader>
-          <pre className="max-h-96 overflow-auto rounded-base bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{txtContent}</pre>
+          <CodeBlock>
+            <CodeBlockContent wrap className="max-h-96">{txtContent}</CodeBlockContent>
+          </CodeBlock>
         </DialogContent>
       </Dialog>
 

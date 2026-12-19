@@ -364,9 +364,9 @@ function SitesPage() {
       cell: ({ row }) => {
         const site = row.original;
         return site.siteId ? (
-          <button
-            type="button"
-            className="cursor-pointer text-left font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          <Button
+            variant="link"
+            className="h-auto justify-start p-0 font-medium"
             onClick={() => setDetailSiteId(site.siteId!)}
             title="查看站点详情"
           >
@@ -377,7 +377,7 @@ function SitesPage() {
               />
               {site.siteName ?? `站点 #${site.siteId}`}
             </span>
-          </button>
+          </Button>
         ) : (
           <span className="text-subtle">未关联</span>
         );

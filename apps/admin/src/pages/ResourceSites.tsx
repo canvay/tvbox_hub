@@ -276,14 +276,14 @@ function ResourceSitesPage() {
       accessorFn: (site) => site.interfaceCount,
       header: ({ column }) => <DataTableColumnHeader column={column} title="接口" />,
       cell: ({ row }) => (
-        <button
-          type="button"
-          className="cursor-pointer tabular-nums underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        <Button
+          variant="ghost"
+          className="h-auto p-0 tabular-nums underline-offset-4 hover:underline"
           onClick={() => setDetailSiteId(row.original.id)}
           title="查看接口详情"
         >
           {row.original.interfaceCount}
-        </button>
+        </Button>
       ),
       meta: { label: "接口" },
     },
@@ -295,10 +295,10 @@ function ResourceSitesPage() {
         const site = row.original;
         const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
         return (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            className="h-auto gap-1.5 p-0"
             aria-label="查看检测记录"
-            className="flex cursor-pointer items-center gap-1.5 rounded-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={() => void openRecords(site)}
             title="查看检测记录"
           >
@@ -308,7 +308,7 @@ function ResourceSitesPage() {
                 {site.lastCheck.latencyMs}ms
               </span>
             )}
-          </button>
+          </Button>
         );
       },
       filterFn: healthFilterFn,

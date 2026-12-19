@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useEffect, useState, type FormEvent } from "react";
 import { notify, PageHeader } from "@/components/common";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -74,9 +75,9 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
       <PageHeader title="设置" description="维护后台管理员账号密码" />
       <div className="flex max-w-xl flex-col gap-5">
         {account?.usingDefaultPassword && (
-          <p className="rounded-base border border-warning bg-warning-soft px-3 py-2 text-xs text-warning">
-            当前仍是默认密码，建议尽快修改。
-          </p>
+          <Alert variant="warning">
+            <AlertDescription>当前仍是默认密码，建议尽快修改。</AlertDescription>
+          </Alert>
         )}
         <form onSubmit={handleSubmit} autoComplete="off">
           <FieldGroup>

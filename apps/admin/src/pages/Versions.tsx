@@ -4,6 +4,7 @@ import { Eye, History, RotateCcw } from "lucide-react";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
   Dialog,
   DialogContent,
@@ -180,12 +181,11 @@ function VersionsPage() {
               <p className="text-sm text-muted-foreground">
                 {new Date(detail.createdAt).toLocaleString("zh-CN")} · {detail.siteCount} 个站点
               </p>
-              <pre
-                data-testid="version-json"
-                className="max-h-96 overflow-auto rounded-base bg-muted p-4 font-mono text-xs leading-relaxed"
-              >
-                {JSON.stringify(detail.config, null, 2)}
-              </pre>
+              <CodeBlock data-testid="version-json">
+                <CodeBlockContent className="max-h-96">
+                  {JSON.stringify(detail.config, null, 2)}
+                </CodeBlockContent>
+              </CodeBlock>
             </>
           )}
         </DialogContent>

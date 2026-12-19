@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import {
+  CollapsibleSection,
   ConfirmDialog,
   notify,
   PageHeader,
@@ -18,7 +19,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import {
   Activity,
   Braces,
-  ChevronDown,
   CircleAlert,
   Download,
   Eye,
@@ -52,6 +52,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -70,7 +71,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
 import { ExternalLink } from "@/components/external-link";
 import { TypeTreeFilter } from "@/components/type-tree-filter";
 import { ParsedBlocks, submitParsedImport, type ParsedSelection } from "@/components/parsed-blocks";
@@ -303,24 +303,13 @@ function ImportView({
         {parsing && <Spinner text="正在抓取并解析配置…" />}
         {/* 配置原文：可展开收起查看（JSON 树，非 JSON 回退原文） */}
         {configText !== null && (
-          <section className="rounded-base border border-border">
-            <button
-              type="button"
-              aria-expanded={openConfigJson}
-              onClick={() => setOpenConfigJson((o) => !o)}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-base px-3 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <ChevronDown
-                className={cn(
-                  "size-4 shrink-0 text-muted-foreground transition-transform",
-                  !openConfigJson && "-rotate-90",
-                )}
-              />
-              <span className="text-sm font-semibold text-muted-foreground">配置原文</span>
-              <span className="ml-auto text-xs text-subtle">本次解析抓取，可展开查看</span>
-            </button>
-            {openConfigJson &&
-              (() => {
+          <CollapsibleSection
+            title="配置原文"
+            hint="本次解析抓取，可展开查看"
+            open={openConfigJson}
+            onOpenChange={setOpenConfigJson}
+          >
+            {(() => {
                 try {
                   const parsed = parseLooseJson(configText) as object;
                   return (
@@ -338,16 +327,15 @@ function ImportView({
                   );
                 } catch {
                   return (
-                    <pre
-                      data-testid="parse-config-json"
-                      className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 font-mono text-xs leading-relaxed"
-                    >
-                      {configText.slice(0, 20_000)}
-                    </pre>
+                    <CodeBlock data-testid="parse-config-json">
+                      <CodeBlockContent className="max-h-[26rem]">
+                        {configText.slice(0, 20_000)}
+                      </CodeBlockContent>
+                    </CodeBlock>
                   );
                 }
               })()}
-          </section>
+          </CollapsibleSection>
         )}
         <ParsedBlocks
           key={parseEpoch}
