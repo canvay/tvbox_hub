@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { CollapsibleSection, notify } from "@/components/common";
+import { CollapsibleSection, JsonViewThemed, notify } from "@/components/common";
 import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import JSONView from "@uiw/react-json-view";
-import { lightTheme } from "@uiw/react-json-view/light";
 import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
 import type {
   BatchSiteCheckResultItem,
@@ -1052,11 +1050,10 @@ export function ParsedBlocks({
                               : undefined;
                           return raw ? (
                             <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
-                              <JSONView
+                              <JsonViewThemed
                                 value={raw}
                                 displayDataTypes={false}
                                 shortenTextAfterLength={80}
-                                style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
                               />
                             </div>
                           ) : (
@@ -1106,11 +1103,10 @@ export function ParsedBlocks({
                               : undefined;
                           return raw ? (
                             <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
-                              <JSONView
+                              <JsonViewThemed
                                 value={raw}
                                 displayDataTypes={false}
                                 shortenTextAfterLength={80}
-                                style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
                               />
                             </div>
                           ) : (
@@ -1162,11 +1158,10 @@ export function ParsedBlocks({
                             : undefined;
                           return raw ? (
                             <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
-                              <JSONView
+                              <JsonViewThemed
                                 value={raw}
                                 displayDataTypes={false}
                                 shortenTextAfterLength={80}
-                                style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
                               />
                             </div>
                           ) : (

@@ -3,13 +3,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 /**
  * 设计 token 可视化：数值全部从 theme.css 的 CSS 变量在运行时读取，
- * 不复制定义、不硬编码色值/间距/圆角。详见 docs/adr/0009。
+ * 不复制定义、不硬编码色值/间距/圆角。详见 docs/adr/0009 与 0010。
  */
 const readVar = (name: string): string =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 const semanticColors = [
-  'background', 'surface', 'muted', 'muted-foreground', 'foreground',
+  'background', 'card', 'popover', 'muted', 'muted-foreground', 'foreground',
   'subtle-foreground', 'border', 'border-strong', 'primary', 'primary-foreground',
   'accent', 'accent-foreground',
 ] as const;
@@ -100,7 +100,7 @@ const meta = {
         <div className="flex flex-wrap gap-4">
           {['shadow-sm', 'shadow-md', 'shadow-lg'].map((cls) => (
             <div key={cls} className="flex flex-col items-center gap-1">
-              <div className={`h-16 w-24 rounded-base bg-surface ${cls}`} />
+              <div className={`h-16 w-24 rounded-base bg-card ${cls}`} />
               <span className="text-xs text-muted-foreground">{cls}</span>
             </div>
           ))}

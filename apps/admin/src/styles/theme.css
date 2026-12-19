@@ -1,46 +1,47 @@
 /*
- * 主题 token：候选 A「锌灰极简」—— 纯中性灰阶、零彩度，主按钮近黑。
- * 浅色为既有主题；深色 token 已在 .dark 块中定义（见本文件下方）。
+ * 主题 token：色值取自 satnaing/shadcn-admin v2.2.1（slate 系 OKLCH），见 ADR-0010。
+ * 背景层级：background（页面底）→ card（容器）→ popover（浮层），深色靠亮度递进分层。
+ * sidebar 令牌是基础令牌的别名，无独立色板。
  *
  * 所有颜色/间距/字号/圆角/层级都从这里取，组件与页面不硬编码数值。
- * 详见 docs/adr/0009 的 token 表。
+ * 详见 ADR-0009（视觉治理）与 ADR-0010（背景规范对齐、配色对齐）。
  *
- * 注意：shadcn CLI 的 init/preset 会重写本文件的 :root 与 @theme inline。
- * 每次 CLI 操作后需把「锌灰极简」色值与 --radius: 0.25rem 恢复回来。
+ * 注意：shadcn CLI 的 init/preset 会重写本文件的 :root 与 .dark 色值及 --radius。
+ * 每次 CLI 操作后需把本文件的色值与 --radius: 0.25rem 恢复回来。
  */
 :root {
-  /* 基础色（票 18 既有，勿改色值） */
-  --background: #fafafa;
-  --surface: #ffffff;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --foreground: #18181b;
-  --subtle-foreground: #a1a1aa;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --primary: #18181b;
-  --primary-foreground: #fafafa;
-  --accent: #f0f0f2;
-  --accent-foreground: #18181b;
-  --ok: #15803d;
-  --ok-soft: #e7f6ec;
-  --danger: #b91c1c;
-  --danger-soft: #fdecec;
-  --warning-soft: #fdf3e0;
-  --warning: #92700c;
-  --ring: #a1a1aa;
-  --radius: 0.25rem;
+  /* shadcn-admin 精确色值（OKLCH） */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.129 0.042 264.695);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.129 0.042 264.695);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.129 0.042 264.695);
+  --primary: oklch(0.208 0.042 265.755);
+  --primary-foreground: oklch(0.984 0.003 247.858);
+  --secondary: oklch(0.968 0.007 247.896);
+  --secondary-foreground: oklch(0.208 0.042 265.755);
+  --muted: oklch(0.968 0.007 247.896);
+  --muted-foreground: oklch(0.554 0.046 257.417);
+  --accent: oklch(0.968 0.007 247.896);
+  --accent-foreground: oklch(0.208 0.042 265.755);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.929 0.013 255.508);
+  --input: oklch(0.929 0.013 255.508);
+  --ring: oklch(0.704 0.04 256.788);
 
-  /* shadcn 标准别名（映射到既有色值，不引入新色） */
-  --card: var(--surface);
-  --card-foreground: var(--foreground);
-  --popover: var(--surface);
-  --popover-foreground: var(--foreground);
-  --destructive: var(--danger);
-  --destructive-foreground: var(--primary-foreground);
-  --input: var(--border-strong);
-  --secondary: var(--accent);
-  --secondary-foreground: var(--accent-foreground);
+  /* tvbox 业务扩展：目标项目无对应令牌，语义保留、值映射进目标色板 */
+  --subtle-foreground: var(--muted-foreground);
+  --border-strong: var(--input);
+  --danger: var(--destructive);
+  --danger-soft: color-mix(in oklch, var(--destructive) 12%, var(--background));
+  --ok: oklch(0.527 0.137 150.1);
+  --ok-soft: color-mix(in oklch, var(--ok) 12%, var(--background));
+  --warning: oklch(0.564 0.112 86.7);
+  --warning-soft: color-mix(in oklch, var(--warning) 12%, var(--background));
+
+  /* 圆角沿用 tvbox 现有 4px 观感（配色对齐不改尺寸） */
+  --radius: 0.25rem;
 
   /* 排版：字体栈集中定义，body 与 font-sans 工具类共用 */
   --font-sans: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -48,7 +49,7 @@
   /* 间距：Tailwind v4 的 4px 基准；p-1/gap-2/h-8 等即 1/2/8 × 基准 */
   --spacing: 0.25rem;
 
-  /* 圆角：--radius 4px；rounded-sm/rounded-base 4px、rounded-lg 8px、rounded-full 胶囊（Tailwind 默认） */
+  /* 圆角派生：rounded-sm/rounded-base 4px、rounded-lg 8px、rounded-full 胶囊（Tailwind 默认） */
 
   /* 阴影：shadow-sm / shadow-md / shadow-lg 沿用 Tailwind 语义层级 */
 
@@ -57,75 +58,70 @@
   --z-popover: 50;
   --z-toast: 100;
 
-  /* 图表 / 侧栏（CLI 生成，锌灰中性；当前未使用，留作后续组件） */
-  --chart-1: #d4d4d8;
-  --chart-2: #a1a1aa;
-  --chart-3: #71717a;
-  --chart-4: #52525b;
-  --chart-5: #3f3f46;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #18181b;
-  --sidebar-primary: #18181b;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #f0f0f2;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: #a1a1aa;
+  /* 图表色：shadcn-admin 精确色值 */
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+
+  /* sidebar：基础令牌别名，浅/深两模式自动跟随 */
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 /*
- * 深色：同一套锌灰阶反转派生，浅色变量零改动。
+ * 深色：shadcn-admin 精确色值。
+ * 背景三层递进：background(0.129) → card(0.14) → popover(0.208)。
  * 由 ThemeProvider 在 <html> 上挂 .dark 触发；@custom-variant dark 见 index.css。
  */
 .dark {
-  /* 基础色 */
-  --background: #18181b;
-  --surface: #27272a;
-  --muted: #27272a;
-  --muted-foreground: #a1a1aa;
-  --foreground: #fafafa;
-  --subtle-foreground: #71717a;
-  --border: #3f3f46;
-  --border-strong: #52525b;
-  --primary: #fafafa;
-  --primary-foreground: #18181b;
-  --accent: #3f3f46;
-  --accent-foreground: #fafafa;
-  --ok: #4ade80;
-  --ok-soft: #14532d;
-  --danger: #f87171;
-  --danger-soft: #450a0a;
-  --warning: #fbbf24;
-  --warning-soft: #422006;
-  --ring: #71717a;
+  --background: oklch(0.129 0.042 264.695);
+  --foreground: oklch(0.984 0.003 247.858);
+  --card: oklch(0.14 0.04 259.21);
+  --card-foreground: oklch(0.984 0.003 247.858);
+  --popover: oklch(0.208 0.042 265.755);
+  --popover-foreground: oklch(0.984 0.003 247.858);
+  --primary: oklch(0.929 0.013 255.508);
+  --primary-foreground: oklch(0.208 0.042 265.755);
+  --secondary: oklch(0.279 0.041 260.031);
+  --secondary-foreground: oklch(0.984 0.003 247.858);
+  --muted: oklch(0.279 0.041 260.031);
+  --muted-foreground: oklch(0.704 0.04 256.788);
+  --accent: oklch(0.279 0.041 260.031);
+  --accent-foreground: oklch(0.984 0.003 247.858);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.551 0.027 264.364);
 
-  /* shadcn 标准别名（沿用 :root 的映射关系，随基础色自动反转） */
-  --destructive: var(--danger);
-  --destructive-foreground: var(--primary-foreground);
-  --input: var(--border-strong);
-  --secondary: var(--accent);
-  --secondary-foreground: var(--accent-foreground);
+  /* tvbox 业务扩展：映射进目标色板 */
+  --subtle-foreground: var(--muted-foreground);
+  --border-strong: var(--input);
+  --danger: var(--destructive);
+  --danger-soft: color-mix(in oklch, var(--destructive) 18%, var(--background));
+  --ok: oklch(0.800 0.182 151.7);
+  --ok-soft: color-mix(in oklch, var(--ok) 18%, var(--background));
+  --warning: oklch(0.837 0.164 84.4);
+  --warning-soft: color-mix(in oklch, var(--warning) 18%, var(--background));
 
-  /* 图表 / 侧栏 */
-  --chart-1: #52525b;
-  --chart-2: #71717a;
-  --chart-3: #a1a1aa;
-  --chart-4: #d4d4d8;
-  --chart-5: #fafafa;
-  --sidebar: #18181b;
-  --sidebar-foreground: #fafafa;
-  --sidebar-primary: #fafafa;
-  --sidebar-primary-foreground: #18181b;
-  --sidebar-accent: #3f3f46;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: #3f3f46;
-  --sidebar-ring: #71717a;
+  /* 图表色：shadcn-admin 精确色值 */
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
 }
 
 /* 把变量映射进 Tailwind v4 的工具色板 */
 @theme inline {
   --color-background: var(--background);
-  --color-surface: var(--surface);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-foreground: var(--foreground);

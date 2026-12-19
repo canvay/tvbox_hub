@@ -7,6 +7,7 @@ import {
   notify,
   PageHeader,
   StateEmpty,
+  JsonViewThemed,
 } from "@/components/common";
 import {
   DataTableColumnHeader,
@@ -30,8 +31,6 @@ import {
   TriangleAlert,
   Zap,
 } from "lucide-react";
-import JSONView from "@uiw/react-json-view";
-import { lightTheme } from "@uiw/react-json-view/light";
 import type {
   BatchSiteCheckResultItem,
   ExternalConfig,
@@ -317,11 +316,10 @@ function ImportView({
                       data-testid="parse-config-json"
                       className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
                     >
-                      <JSONView
+                      <JsonViewThemed
                         value={parsed}
                         displayDataTypes={false}
                         shortenTextAfterLength={80}
-                        style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
                       />
                     </div>
                   );

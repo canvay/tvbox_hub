@@ -8,10 +8,9 @@ import {
   StateLoading,
   StateError,
   ConfirmDialog,
+  JsonViewThemed,
 } from "@/components/common";
 import { CircleAlert, RefreshCw } from "lucide-react";
-import JSONView from "@uiw/react-json-view";
-import { lightTheme } from "@uiw/react-json-view/light";
 import type { ExternalConfig } from "@tvbox-hub/shared";
 import { parseLooseJson } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -224,11 +223,10 @@ function ExternalConfigDetailPage({
                       data-testid="detail-config-json"
                       className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
                     >
-                      <JSONView
+                      <JsonViewThemed
                         value={value}
                         displayDataTypes={false}
                         shortenTextAfterLength={80}
-                        style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
                       />
                     </div>
                   );

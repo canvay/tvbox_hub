@@ -8,10 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
+import { ConfirmDialog, JsonViewThemed, notify, PageHeader, StateEmpty } from "@/components/common";
 import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
-import JSONView from "@uiw/react-json-view";
-import { lightTheme } from "@uiw/react-json-view/light";
 import type {
   LiveLine,
   LiveSubscription,
@@ -1014,8 +1012,7 @@ function ProfilesPage() {
     ghost.style.width = `${rect.width}px`;
     ghost.style.zIndex = "9999";
     ghost.style.pointerEvents = "none";
-    ghost.style.boxShadow = "0 8px 24px rgb(0 0 0 / 18%)";
-    ghost.style.background = "var(--background)";
+    ghost.classList.add("drag-ghost");
     ghost.style.opacity = "1";
     document.body.appendChild(ghost);
 
@@ -2065,11 +2062,10 @@ function ProfilesPage() {
                   data-testid="config-json"
                   className="max-h-[24rem] overflow-auto rounded-base bg-muted p-4 text-xs"
                 >
-                  <JSONView
+                  <JsonViewThemed
                     value={jsonConfig}
                     displayDataTypes={false}
                     shortenTextAfterLength={80}
-                    style={{ ...lightTheme, backgroundColor: "transparent", fontSize: 12 }}
                   />
                 </div>
               </>

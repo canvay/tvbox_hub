@@ -65,3 +65,22 @@
 - 四张子票为线性链：CSS 拆分 → base/utilities/动画 → 深色与主题运行时 → 文档与验收收口。前一批不绿，后一批不开工。
 - 远期「多套配色」可用 `[data-theme='xxx']` 覆盖同名 CSS 变量实现，组件无需改动；本次只落结构，不预设具体配色。
 - 规格确认后出子票；收到明确的「开工」指令才开始实现。
+
+---
+
+## 后续：背景规范对齐 shadcn-admin（ADR-0010）
+
+本规格描述的是票 120–122 的底座建设（保留 hex 色值、建立 `--surface` 双轨）。后续 ADR-0010 对背景体系做了修订，当前权威约定如下：
+
+| 项 | 本规格原约定 | 当前约定（ADR-0010） |
+| --- | --- | --- |
+| 色值格式 | hex | 全量 OKLCH，色值照搬 shadcn-admin（slate 系），不再保留锌灰色值 |
+| 背景令牌 | `--background` / `--surface`，`--card`/`--popover` 为别名 | 无 `--surface`；`--card`/`--popover` 为真令牌 |
+| 深色背景层级 | `background` / `surface` 两级 | `background` → `card` → `popover` 三级亮度递进 |
+| sidebar 令牌 | 两套硬编码 hex | 基础令牌别名，仅 `:root` 定义 |
+| 业务扩展 token | 保留 | 保留语义，值映射到目标色板（目标无对应令牌的 ok/warning 沿用通用色） |
+| 页面级背景 | 未明文约定 | 页面根不设背景，内容区继承 `bg-background`，用 Card/语义令牌承载 |
+| 硬编码白名单 | 无 | `bg-black/50`、`text-white`、shadcn 默认 `dark:` 变体、预览色板 `bg-white` |
+| JSON 语法主题 | 固定 `lightTheme` | `components/common/json-view.tsx` 按 `resolvedTheme` 切换 light/dark |
+
+验收按 ADR-0010：`pnpm build` + grep 无硬编码颜色（白名单除外）+ 背景令牌结构核对；不跑 E2E、不更新视觉基线截图。

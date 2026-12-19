@@ -45,6 +45,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 拖拽浮层：背景/阴影走 token，避免内联硬编码 */
+  .drag-ghost {
+    background: var(--popover);
+    box-shadow: var(--shadow-lg);
+  }
+
   /* 表格视图的直接父容器撑满剩余高度，数据不足时分页条也能贴到页面底部 */
   :has(> [data-slot='data-table-view']) {
     flex: 1 1 auto;

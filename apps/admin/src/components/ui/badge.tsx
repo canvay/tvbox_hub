@@ -10,7 +10,7 @@ const badgeVariants = cva(
       variant: {
         default: "border-transparent bg-muted text-muted-foreground",
         outline:
-          "border-border bg-surface text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
+          "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ok: "border-transparent bg-ok-soft text-ok",
         danger: "border-transparent bg-danger-soft text-danger",
         warning: "border-transparent bg-warning-soft text-warning",

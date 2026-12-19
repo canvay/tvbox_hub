@@ -317,7 +317,7 @@ function ExternalLiveSourceDetailPage({
       header: "频道名",
       cell: ({ row }) => (
         <input
-          className="w-full min-w-0 rounded-base border border-transparent bg-transparent px-2 py-1 text-sm hover:border-border focus:border-border focus:bg-surface focus:outline-none"
+          className="w-full min-w-0 rounded-base border border-transparent bg-transparent px-2 py-1 text-sm hover:border-border focus:border-border focus:bg-muted focus:outline-none"
           value={row.original.ch.name}
           aria-label={`频道名 ${gi + 1}-${row.original.ci + 1}`}
           onChange={(e) => renameChannel(gi, row.original.ci, e.target.value)}
@@ -516,7 +516,7 @@ function ExternalLiveSourceDetailPage({
                       value={g.name}
                       aria-label={`频道组名 ${gi + 1}`}
                       onChange={(e) => renameGroup(gi, e.target.value)}
-                      className="min-w-0 flex-1 rounded-base border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-muted-foreground hover:border-border focus:border-border focus:bg-surface focus:outline-none"
+                      className="min-w-0 flex-1 rounded-base border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-muted-foreground hover:border-border focus:border-border focus:bg-muted focus:outline-none"
                     />
                     <Checkbox
                       checked={groupCheckState(gi)}
@@ -548,7 +548,7 @@ function ExternalLiveSourceDetailPage({
 
       {/* 勾选后的悬浮批量操作气泡 */}
       {selected.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2 shadow-lg">
+        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 shadow-lg">
           <span className="text-sm font-medium tabular-nums">已选 {selected.size}</span>
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
             清空
@@ -611,7 +611,7 @@ function ExternalLiveSourceDetailPage({
               return (
                 <div
                   key={ui}
-                  className="flex items-center gap-2 rounded-base border border-border bg-surface px-3 py-2 text-sm"
+                  className="flex items-center gap-2 rounded-base border border-border bg-muted px-3 py-2 text-sm"
                 >
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{u.url}</span>
                   {u.name && (
