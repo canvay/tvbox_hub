@@ -19,8 +19,8 @@ export function PageShell({ children, className, fixed, fluid }: PageShellProps)
   return (
     <>
       <Header>
-        <Search />
-        <ThemeSwitch className="ml-auto" />
+        <Search className="ml-auto" />
+        <ThemeSwitch />
       </Header>
       <Main className={className} fixed={fixed} fluid={fluid}>
         {children}

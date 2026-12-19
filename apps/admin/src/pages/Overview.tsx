@@ -1,54 +1,63 @@
-import { PageShell } from "@/components/layout/page-shell";
-import { PageHeader, StateLoading } from "@/components/common";
 import { useCallback, useEffect, useState } from "react";
-import { Copy, RefreshCw } from "lucide-react";
-import { notify } from "@/components/common";
-import type {
-  ExternalConfig,
-  LiveGroup,
-  Parse,
-  PingResponse,
-  ResourceSite,
+import {
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { Database, Film, Radio, RefreshCw, Tv, type LucideIcon } from "lucide-react";
+import {
+  SITE_TYPES,
+  SITE_TYPE_LABELS,
+  type ExternalConfig,
+  type ExternalLiveSource,
+  type LiveGroup,
+  type PingResponse,
+  type ResourceSite,
+  type Site,
 } from "@tvbox-hub/shared";
+import { PageHeader, StateLoading } from "@/components/common";
+import { PageShell } from "@/components/layout/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ExternalLink } from "@/components/external-link";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
-interface SiteHealth {
-  total: number;
-  ok: number;
-  failed: number;
-  unknown: number;
-  /** 最近一次检测时间（各站点 lastCheck.checkedAt 的最大值） */
-  lastCheckedAt: string | null;
-}
-
-interface ContentScale {
-  liveGroups: number;
-  liveChannels: number;
-  parses: number;
-  externalConfigs: number;
-}
-
-interface ProfileStats {
-  count: number;
-  defaultUrl: string;
-}
-
-interface VersionStats {
-  count: number;
-  latestAt: string | null;
-  latestSites: number | null;
+interface ChartDatum {
+  name: string;
+  value: number;
 }
 
 interface Stats {
-  sites: SiteHealth | null;
-  content: ContentScale | null;
-  profiles: ProfileStats | null;
-  versions: VersionStats | null;
+  /** 影视站点数（真实资源站实体） */
+  sites: number | null;
+  /** 直播频道数（各分组频道之和） */
+  channels: number | null;
+  /** 外部数据源数（外部影视配置源） */
+  externalConfigs: number | null;
+  /** 外部直播源数（外部直播订阅） */
+  externalLiveSources: number | null;
+  /** 影视接口各类型数 */
+  siteTypes: ChartDatum[];
+  /** 各频道分组频道数 */
+  liveGroups: ChartDatum[];
 }
 
-const EMPTY_STATS: Stats = { sites: null, content: null, profiles: null, versions: null };
+const EMPTY_STATS: Stats = {
+  sites: null,
+  channels: null,
+  externalConfigs: null,
+  externalLiveSources: null,
+  siteTypes: [],
+  liveGroups: [],
+};
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -56,7 +65,7 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** 概览：服务端状态 + 四组统计（票 22） */
+/** 概览：服务端状态 + 四项数量统计 + 两张分布图 */
 function OverviewPage() {
   const [ping, setPing] = useState<{ loading: boolean; data?: PingResponse; error?: string }>({
     loading: true,
@@ -70,7 +79,6 @@ function OverviewPage() {
     setLoading(true);
     setErrors([]);
 
-    // 服务端状态与各组统计并发拉取；单个模块失败只影响自己
     setPing({ loading: true });
     const pingPromise = getJson<PingResponse>("/api/ping").then(
       (data) => setPing({ loading: false, data }),
@@ -78,16 +86,14 @@ function OverviewPage() {
         setPing({ loading: false, error: err instanceof Error ? err.message : String(err) }),
     );
 
-    const [resourceSitesR, livesR, parsesR, profilesR, versionsR, externalR] =
+    // 各统计并发拉取，单个模块失败只影响自己
+    const [resourceSitesR, livesR, sitesR, externalConfigsR, externalLivesR] =
       await Promise.allSettled([
         getJson<{ items: ResourceSite[] }>("/api/resource-sites"),
         getJson<{ items: LiveGroup[] }>("/api/lives"),
-        getJson<{ items: Parse[] }>("/api/parses"),
-        getJson<{ items: Array<{ id: number; name: string; slug: string }> }>("/api/profiles"),
-        getJson<{ items: Array<{ id: number; createdAt: string; siteCount: number }> }>(
-          "/api/config-versions",
-        ),
+        getJson<{ items: Site[] }>("/api/sites"),
         getJson<{ items: ExternalConfig[] }>("/api/external-configs"),
+        getJson<{ items: ExternalLiveSource[] }>("/api/external-live-sources"),
       ]);
 
     const failed: string[] = [];
@@ -97,62 +103,31 @@ function OverviewPage() {
       return null;
     }
 
-    const resourceSites = pick(resourceSitesR, "站点");
-    const lives = pick(livesR, "直播源");
-    const parses = pick(parsesR, "解析器");
-    const profiles = pick(profilesR, "配置方案");
-    const versions = pick(versionsR, "配置版本");
-    const externalConfigs = pick(externalR, "外部配置源");
+    const resourceSites = pick(resourceSitesR, "影视站点");
+    const lives = pick(livesR, "直播频道");
+    const interfaces = pick(sitesR, "影视接口");
+    const externalConfigs = pick(externalConfigsR, "外部数据源");
+    const externalLives = pick(externalLivesR, "外部直播源");
 
-    const siteHealth: SiteHealth | null = resourceSites
-      ? (() => {
-          let ok = 0;
-          let failedCount = 0;
-          let unknown = 0;
-          let latest = 0;
-          for (const s of resourceSites.items) {
-            if (s.healthStatus === "ok") ok++;
-            else if (s.healthStatus === "failed") failedCount++;
-            else unknown++;
-            const checked = s.lastCheck?.checkedAt;
-            if (checked) latest = Math.max(latest, Date.parse(checked));
-          }
-          return {
-            total: resourceSites.items.length,
-            ok,
-            failed: failedCount,
-            unknown,
-            lastCheckedAt: latest ? new Date(latest).toISOString() : null,
-          };
-        })()
-      : null;
+    const siteTypeCounts = new Map(interfaces?.items.map((s) => [s.type, 0]));
+    for (const item of interfaces?.items ?? []) {
+      siteTypeCounts.set(item.type, (siteTypeCounts.get(item.type) ?? 0) + 1);
+    }
 
-    const content: ContentScale | null =
-      lives && parses && externalConfigs
-        ? {
-            liveGroups: lives.items.length,
-            liveChannels: lives.items.reduce((sum, g) => sum + g.channels.length, 0),
-            parses: parses.items.length,
-            externalConfigs: externalConfigs.items.length,
-          }
-        : null;
-
-    const profileStats: ProfileStats | null = profiles
-      ? {
-          count: profiles.items.length,
-          defaultUrl: `${window.location.origin}/api/config/repo.json`,
-        }
-      : null;
-
-    const versionStats: VersionStats | null = versions
-      ? {
-          count: versions.items.length,
-          latestAt: versions.items[0]?.createdAt ?? null,
-          latestSites: versions.items[0]?.siteCount ?? null,
-        }
-      : null;
-
-    setStats({ sites: siteHealth, content, profiles: profileStats, versions: versionStats });
+    setStats({
+      sites: resourceSites?.items.length ?? null,
+      channels: lives?.items.reduce((sum, group) => sum + group.channels.length, 0) ?? null,
+      externalConfigs: externalConfigs?.items.length ?? null,
+      externalLiveSources: externalLives?.items.length ?? null,
+      siteTypes: SITE_TYPES.map((type) => ({
+        name: SITE_TYPE_LABELS[type],
+        value: siteTypeCounts.get(type) ?? 0,
+      })),
+      liveGroups: lives?.items.map((group) => ({
+        name: group.name,
+        value: group.channels.length,
+      })) ?? [],
+    });
     setErrors(failed);
     setRefreshedAt(new Date());
     setLoading(false);
@@ -179,149 +154,165 @@ function OverviewPage() {
           </Button>
         }
       />
+
+      {/* 服务端状态：登录流程依赖此文案与「正常」徽标 */}
+      <div className="flex items-center gap-2 text-sm">
+        <span className="text-muted-foreground">服务端状态：</span>
+        {ping.loading && <StateLoading />}
+        {!ping.loading && ping.data && (
+          <>
+            <Badge variant="ok">正常</Badge>
+            <span className="text-xs text-muted-foreground">
+              服务端时间：{new Date(ping.data.serverTime).toLocaleString("zh-CN")}
+            </span>
+          </>
+        )}
+        {!ping.loading && ping.error && (
+          <>
+            <Badge variant="danger">异常</Badge>
+            <span className="text-xs text-danger">{ping.error}</span>
+          </>
+        )}
+      </div>
+
       {errors.length > 0 && (
         <p className="text-xs text-danger">部分数据读取失败：{errors.join("、")}</p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {/* 服务端状态：文案与结构与旧版保持一致，E2E 依赖「服务端状态」「正常」 */}
-        <div>
-          <div className="mb-2 text-sm font-semibold">服务端状态</div>
-          <div className="text-sm">
-            {ping.loading && <StateLoading />}
-            {!ping.loading && ping.data && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  连接状态：<Badge variant="ok">正常</Badge>
-                </div>
-                <p className="text-muted-foreground">
-                  服务端时间：{new Date(ping.data.serverTime).toLocaleString("zh-CN")}
-                </p>
-              </div>
-            )}
-            {!ping.loading && ping.error && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  连接状态：<Badge variant="danger">异常</Badge>
-                </div>
-                <p className="text-danger">{ping.error}</p>
-                <p className="text-muted-foreground">
-                  请确认服务端已启动（默认 http://localhost:3100）
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+      {/* 四项数量统计 */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          title="影视站点数量"
+          value={stats.sites}
+          description="已收录的影视资源站点"
+          icon={Film}
+        />
+        <StatCard
+          title="直播频道数量"
+          value={stats.channels}
+          description="各分组下的直播频道总数"
+          icon={Tv}
+        />
+        <StatCard
+          title="外部数据源数量"
+          value={stats.externalConfigs}
+          description="外部影视配置源"
+          icon={Database}
+        />
+        <StatCard
+          title="外部直播源数量"
+          value={stats.externalLiveSources}
+          description="外部直播订阅源"
+          icon={Radio}
+        />
+      </div>
 
-        {/* 站点健康 */}
-        <div>
-          <div className="mb-2 text-sm font-semibold">站点健康</div>
-          <div className="flex flex-col gap-2 text-sm">
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tabular-nums">
-                {stats.sites ? stats.sites.total : "—"}
-              </span>
-              <span className="text-xs text-muted-foreground">个站点</span>
-            </div>
-            {stats.sites && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="ok">可用 {stats.sites.ok}</Badge>
-                <Badge variant="danger">失效 {stats.sites.failed}</Badge>
-                <Badge variant="default">未测 {stats.sites.unknown}</Badge>
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">
-              最近检测：
-              {stats.sites?.lastCheckedAt
-                ? new Date(stats.sites.lastCheckedAt).toLocaleString("zh-CN")
-                : "从未测过"}
-            </p>
-          </div>
-        </div>
-
-        {/* 内容规模 */}
-        <div>
-          <div className="mb-2 text-sm font-semibold">内容规模</div>
-          <div>
-            {stats.content ? (
-              <dl className="flex flex-col gap-1.5 text-sm">
-                <StatRow label="直播分组" value={stats.content.liveGroups} />
-                <StatRow label="直播频道" value={stats.content.liveChannels} />
-                <StatRow label="解析器" value={stats.content.parses} />
-                <StatRow label="外部配置源" value={stats.content.externalConfigs} />
-              </dl>
-            ) : (
-              <p className="text-sm text-muted-foreground">—</p>
-            )}
-          </div>
-        </div>
-
-        {/* 方案 */}
-        <div>
-          <div className="mb-2 text-sm font-semibold">方案</div>
-          <div className="flex flex-col gap-2 text-sm">
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tabular-nums">
-                {stats.profiles ? stats.profiles.count : "—"}
-              </span>
-              <span className="text-xs text-muted-foreground">个方案</span>
-            </div>
-            {stats.profiles && (
-              <div className="flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2 py-1 font-mono text-xs">
-                  <ExternalLink href={stats.profiles.defaultUrl} />
-                </code>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(stats.profiles!.defaultUrl);
-                    notify.success("默认方案地址已复制");
-                  }}
-                >
-                  <Copy />
-                  复制
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 版本 */}
-        <div>
-          <div className="mb-2 text-sm font-semibold">版本</div>
-          <div className="flex flex-col gap-2 text-sm">
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tabular-nums">
-                {stats.versions ? stats.versions.count : "—"}
-              </span>
-              <span className="text-xs text-muted-foreground">个快照（上限 10）</span>
-            </div>
-            {stats.versions && (
-              <p className="text-xs text-muted-foreground">
-                最近快照：
-                {stats.versions.latestAt
-                  ? `${new Date(stats.versions.latestAt).toLocaleString("zh-CN")}（${stats.versions.latestSites ?? 0} 个站点）`
-                  : "还没有快照"}
-              </p>
-            )}
-          </div>
-        </div>
+      {/* 两张分布图 */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ChartCard
+          title="影视接口各类型数"
+          description="按接口接入类型统计"
+          data={stats.siteTypes}
+          emptyText="暂无影视接口数据"
+        />
+        <ChartCard
+          title="各频道分组频道数"
+          description="按频道分组统计频道数量"
+          data={stats.liveGroups}
+          emptyText="暂无直播频道数据"
+        />
       </div>
     </div>
   );
 }
 
-function StatRow({ label, value }: { label: string; value: number }) {
+function StatCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+}: {
+  title: string;
+  value: number | null;
+  description: string;
+  icon: LucideIcon;
+}) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium tabular-nums">{value}</dd>
-    </div>
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+        <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold tabular-nums">{value ?? "—"}</div>
+        <p className="text-xs text-muted-foreground">{description}</p>
+      </CardContent>
+    </Card>
   );
 }
 
+function ChartCard({
+  title,
+  description,
+  data,
+  emptyText,
+}: {
+  title: string;
+  description: string;
+  data: ChartDatum[];
+  emptyText: string;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="ps-2">
+        {data.length === 0 ? (
+          <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">
+            {emptyText}
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={data} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
+              <XAxis
+                dataKey="name"
+                stroke="#888888"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                stroke="#888888"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+                width={32}
+                allowDecimals={false}
+              />
+              <Tooltip
+                cursor={{ fill: "var(--muted)" }}
+                contentStyle={{
+                  background: "var(--background)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+              />
+              <Bar
+                dataKey="value"
+                fill="currentColor"
+                radius={[4, 4, 0, 0]}
+                className="fill-primary"
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Overview() {
   return (
