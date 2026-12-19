@@ -1900,6 +1900,8 @@ function ProfilesPage() {
                           </div>
                         ))}
                       </div>
+                      {/* 单页时隐藏分页条（沿用旧 TablePagination 的约定） */}
+                      {sitePageCount > 1 && (
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                         <span className="tabular-nums">
                           第 {sitePage} / {sitePageCount} 页
@@ -1941,6 +1943,7 @@ function ProfilesPage() {
                           </Select>
                         </div>
                       </div>
+                      )}
                     </>
                   )}
                 </Section>
