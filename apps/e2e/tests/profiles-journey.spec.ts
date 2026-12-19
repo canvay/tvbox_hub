@@ -142,7 +142,7 @@ test("方案编辑站点区：扁平列表、筛选与分页", async ({ page }) 
     // 21 个站点 → 默认 20 条/页，分页条出现
     await expect(page.getByLabel("每页条数")).toBeVisible();
     await page.getByRole("button", { name: "下一页" }).click();
-    await expect(page.getByText(/第 2\/2 页/)).toBeVisible();
+    await expect(page.getByText(/第 2 \/ 2 页/)).toBeVisible();
 
     // 全选筛选结果：跨页把所有匹配站点都勾上
     await page.getByRole("button", { name: "全选筛选结果" }).click();

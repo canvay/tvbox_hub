@@ -8,8 +8,23 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ConfirmDialog, JsonViewThemed, notify, PageHeader, StateEmpty } from "@/components/common";
-import { Braces, Copy, GripVertical, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ConfirmDialog,
+  JsonViewThemed,
+  notify,
+  StateEmpty,
+} from "@/components/common";
+import {
+  ArrowLeft,
+  Braces,
+  Copy,
+  GripVertical,
+  Layers,
+  Lock,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import type {
   LiveLine,
   LiveSubscription,
@@ -33,6 +48,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { ExternalLink } from "@/components/external-link";
@@ -558,6 +574,9 @@ function ProfilesPage() {
 
   /* 删除确认 */
   const [deleteTarget, setDeleteTarget] = useState<ProfileListItem | null>(null);
+
+  /* 移动端：详情面板是否覆盖到屏幕上（桌面端常显） */
+  const [mobilePaneOpen, setMobilePaneOpen] = useState(false);
 
   /* JSON 查看弹窗（票 24：原配置预览页并入此处） */
   const [jsonTarget, setJsonTarget] = useState<ProfileListItem | null>(null);
@@ -1440,33 +1459,41 @@ function ProfilesPage() {
   const editing = mode === "edit";
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6">
-      <PageHeader
-        title="接口方案"
-        actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus />
-            添加
+    <div className="flex min-h-0 flex-1 flex-col">
+      <section className="relative flex h-full min-h-0 gap-6">
+      {/* 左：方案列表（chats 布局的侧栏列） */}
+      <div className="flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80">
+        <div className="flex items-center justify-between py-2">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold">接口方案</h1>
+            <Layers size={20} className="text-muted-foreground" />
+          </div>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="新建方案"
+            className="rounded-lg"
+            onClick={() => setCreateOpen(true)}
+          >
+            <Plus className="stroke-muted-foreground" />
           </Button>
-        }
-      />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
-      {/* 左：方案列表 */}
-      <div className="self-start">
-        <div className="mb-2 text-sm font-semibold">方案列表</div>
-        <div>
+        </div>
+        <ScrollArea className="-mx-3 h-full overflow-scroll p-3">
           {profiles.length === 0 ? (
             <StateEmpty description="还没有方案" />
           ) : (
-            <ul className="flex flex-col gap-1">
+            <ul className="divide-y divide-border">
               {profiles.map((p) => (
                 <li
                   key={p.id}
                   className={cn(
-                    "group flex cursor-pointer items-center justify-between gap-2 rounded-base px-3 py-2 hover:bg-muted",
-                    p.id === selectedId && "bg-accent",
+                    "group flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2 text-start text-sm hover:bg-accent hover:text-accent-foreground",
+                    p.id === selectedId && "sm:bg-muted",
                   )}
-                  onClick={() => setSelectedId(p.id)}
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    setMobilePaneOpen(true);
+                  }}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 font-medium">
@@ -1508,29 +1535,63 @@ function ProfilesPage() {
               ))}
             </ul>
           )}
-        </div>
+        </ScrollArea>
       </div>
 
-      {/* 右：方案详情 / 编辑器 */}
+      {/* 右：方案详情 / 编辑器（chats 布局的详情面板，移动端覆盖全屏） */}
       {current ? (
-        <div>
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-base font-semibold">
-              {editing ? "编辑方案" : "方案详情"}：{name}
-              {isDefault && <Badge variant="outline">默认方案 · 地址固定</Badge>}
-            </div>
-            {!editing && (
+        <div
+          className={cn(
+            "absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:flex sm:rounded-md",
+            mobilePaneOpen && "inset-s-0 flex",
+          )}
+        >
+          {/* 面板顶栏：标题 + 操作（保存/取消常驻可见） */}
+          <div className="flex flex-none items-center justify-between gap-2 bg-card p-4 shadow-sm sm:rounded-t-md">
+            <div className="flex min-w-0 items-center gap-2">
               <Button
-                size="sm"
-                aria-label="编辑方案"
-                data-testid="edit-profile"
-                onClick={startEdit}
+                size="icon"
+                variant="ghost"
+                className="-ms-2 sm:hidden"
+                aria-label="返回方案列表"
+                onClick={() => setMobilePaneOpen(false)}
               >
-                <Pencil />
-                编辑
+                <ArrowLeft />
               </Button>
-            )}
+              <div className="flex min-w-0 items-center gap-2 text-base font-semibold">
+                <span className="truncate">
+                  {editing ? "编辑方案" : "方案详情"}：{name}
+                </span>
+                {isDefault && <Badge variant="outline">默认方案 · 地址固定</Badge>}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {!editing && (
+                <Button
+                  size="sm"
+                  aria-label="编辑方案"
+                  data-testid="edit-profile"
+                  onClick={startEdit}
+                >
+                  <Pencil />
+                  编辑
+                </Button>
+              )}
+              {editing && (
+                <>
+                  <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>
+                    取消编辑
+                  </Button>
+                  <Button disabled={saving} onClick={() => void handleSave()}>
+                    保存方案
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
+
+          {/* 面板内容：滚动 */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="flex flex-col gap-5">
             {/* 基本信息 + 输出地址 */}
             <div className="grid gap-4 md:grid-cols-2">
@@ -1839,6 +1900,8 @@ function ProfilesPage() {
                           </div>
                         ))}
                       </div>
+                      {/* 单页时隐藏分页条（沿用旧 TablePagination 的约定） */}
+                      {sitePageCount > 1 && (
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                         <span className="tabular-nums">
                           第 {sitePage} / {sitePageCount} 页
@@ -1880,6 +1943,7 @@ function ProfilesPage() {
                           </Select>
                         </div>
                       </div>
+                      )}
                     </>
                   )}
                 </Section>
@@ -1994,23 +2058,27 @@ function ProfilesPage() {
                   )}
                 </Section>
 
-                <div className="flex justify-end gap-2">
-                  <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>
-                    取消编辑
-                  </Button>
-                  <Button disabled={saving} onClick={() => void handleSave()}>
-                    保存方案
-                  </Button>
-                </div>
               </>
             )}
           </div>
+          </div>
         </div>
       ) : (
-        <div className="py-16 text-center text-sm text-muted-foreground">
-          选择左侧方案，或新建一个方案开始组合
+        <div className="absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col justify-center rounded-md border bg-card shadow-xs sm:static sm:z-auto sm:flex">
+          <div className="flex flex-col items-center space-y-6">
+            <div className="flex size-16 items-center justify-center rounded-full border-2 border-border">
+              <Layers className="size-8 text-muted-foreground" />
+            </div>
+            <div className="space-y-2 text-center">
+              <h2 className="text-xl font-semibold">接口方案</h2>
+              <p className="text-sm text-muted-foreground">
+                选择左侧方案，或新建一个方案开始组合
+              </p>
+            </div>
+          </div>
         </div>
       )}
+      </section>
 
       {/* 选项库搜索添加弹窗 */}
       {addTarget !== null && (
@@ -2299,7 +2367,6 @@ function ProfilesPage() {
         description={<>删除后「{deleteTarget?.name}」的成员关系一并清除，其配置地址立即失效。</>}
         onConfirm={() => void handleDelete(deleteTarget!)}
       />
-      </div>
     </div>
   );
 }
@@ -2307,7 +2374,7 @@ function ProfilesPage() {
 
 export default function Profiles() {
   return (
-    <PageShell>
+    <PageShell fixed>
       <ProfilesPage />
     </PageShell>
   );
