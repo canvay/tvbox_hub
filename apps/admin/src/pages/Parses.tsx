@@ -183,7 +183,7 @@ function ParsesPage() {
         actions={
           <Button onClick={openCreate}>
             <Plus />
-            添加解析器
+            添加
           </Button>
         }
       />
@@ -191,7 +191,7 @@ function ParsesPage() {
         table={table}
         loading={loading}
         toolbar={<DataTableToolbar table={table} />}
-        empty={<StateEmpty description="还没有解析器——点右上角「添加解析器」" />}
+        empty={<StateEmpty description="还没有解析器——点右上角「添加」" />}
       />
 
       {/* 新增 / 编辑弹窗 */}

@@ -656,7 +656,7 @@ function ExternalConfigsPage({
           </Button>
           <Button onClick={openCreate}>
             <Plus />
-            新增外部数据源
+            添加
           </Button>
           </>
         }
@@ -665,7 +665,7 @@ function ExternalConfigsPage({
         table={table}
         loading={loading}
         toolbar={<DataTableToolbar table={table} />}
-        empty={<StateEmpty description="还没有外部数据源——点右上角「新增外部数据源」，或直接「从地址解析」用完即走" />}
+        empty={<StateEmpty description="还没有外部数据源——点右上角「添加」，或直接「从地址解析」用完即走" />}
       />
 
       {/* 新增 / 编辑弹窗 */}

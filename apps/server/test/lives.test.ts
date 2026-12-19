@@ -13,6 +13,7 @@ import {
   parseLiveM3u,
   parseLiveTxt,
   serializeLiveLine,
+  serializeLiveM3u,
   serializeLiveTxt,
   splitGroupName,
 } from "@tvbox-hub/shared";
@@ -66,6 +67,15 @@ describe("live txt 纯函数", () => {
     const { groups } = parseLiveTxt(SAMPLE_TXT);
     const txt = serializeLiveTxt(groups);
     const reparsed = parseLiveTxt(txt);
+    expect(reparsed.groups).toEqual(groups);
+  });
+
+  it("M3U 序列化与解析往返一致", () => {
+    const { groups } = parseLiveTxt(SAMPLE_TXT);
+    const m3u = serializeLiveM3u(groups);
+    expect(m3u.startsWith("#EXTM3U\n")).toBe(true);
+    const reparsed = parseLiveM3u(m3u);
+    expect(reparsed.warnings).toHaveLength(0);
     expect(reparsed.groups).toEqual(groups);
   });
 
@@ -224,6 +234,51 @@ describe("直播源端点", () => {
     const text = await res.text();
     expect(text).toContain("非成员组");
     expect(text).toContain("#genre#");
+  });
+
+  it("导出端点支持 txt/m3u 与按 ids 限定范围", async () => {
+    const { groupId } = await createGroupAndChannel("导出格式组", "导出格式频道");
+    const txt = await (await req("/api/lives/export?format=txt")).text();
+    expect(txt).toContain("导出格式组");
+    const m3u = await (await req("/api/lives/export?format=m3u")).text();
+    expect(m3u.startsWith("#EXTM3U")).toBe(true);
+    expect(m3u).toContain('group-title="导出格式组"');
+    expect(await (await req(`/api/lives/export?format=m3u&ids=${groupId}`)).text()).toContain("导出格式组");
+    expect(await (await req("/api/lives/export?format=m3u&ids=999999")).text()).not.toContain("导出格式组");
+  });
+
+  it("批量删除分组与频道", async () => {
+    const a = await createGroupAndChannel("批量组甲");
+    const b = await createGroupAndChannel("批量组乙");
+    const invalid = await req("/api/lives/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [0] }),
+    });
+    expect(invalid.status).toBe(400);
+
+    const deleteGroups = await req("/api/lives/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [a.groupId, b.groupId, 999999] }),
+    });
+    expect(deleteGroups.status).toBe(200);
+    expect(await deleteGroups.json()).toEqual({ deleted: 2, missing: 1 });
+
+    async function createStandaloneChannel(name: string): Promise<number> {
+      const res = await req("/api/lives/channels", {
+        method: "POST",
+        body: JSON.stringify({ name, urls: ["http://standalone.example.com/a.m3u8"] }),
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { id: number }).id;
+    }
+    const c1 = await createStandaloneChannel("批量频道甲");
+    const c2 = await createStandaloneChannel("批量频道乙");
+    const deleteChannels = await req("/api/lives/channels/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [c1, c2, 999999] }),
+    });
+    expect(deleteChannels.status).toBe(200);
+    expect(await deleteChannels.json()).toEqual({ deleted: 2, missing: 1 });
   });
 
   it("删除分组级联删除频道", async () => {

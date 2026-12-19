@@ -230,6 +230,26 @@ export function registerResourceSiteRoutes(
     });
   });
 
+  /** 批量删除指定站点（接口只解除关联，不删除） */
+  router.post("/batch/delete", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const ids = (body as { ids?: unknown } | null)?.ids;
+    if (!Array.isArray(ids) || ids.length > BATCH_MAX) {
+      return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    }
+    const parsed = ids.map(Number);
+    if (parsed.some((id) => !Number.isInteger(id) || id <= 0)) {
+      return c.json({ error: "ids 必须是正整数数组" }, 400);
+    }
+    const unique = [...new Set(parsed)];
+    if (!unique.length) return c.json({ deleted: 0, missing: 0 });
+    const rows = await db
+      .delete(resourceSites)
+      .where(inArray(resourceSites.id, unique))
+      .returning({ id: resourceSites.id });
+    return c.json({ deleted: rows.length, missing: unique.length - rows.length });
+  });
+
   router.post("/", async (c) => {
     const body = await c.req.json().catch(() => null);
     if (!body || typeof body !== "object") {

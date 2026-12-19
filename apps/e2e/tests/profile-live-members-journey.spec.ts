@@ -36,14 +36,14 @@ test("方案编辑直播：三类成员、内置外链切换、排序与输出�
   try {
   // 新建方案并进入编辑态
   await page.getByRole("link", { name: "接口方案", exact: true }).click();
-  await page.getByRole("button", { name: "新建方案" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   const createDialog = page.getByRole("dialog");
   await createDialog.getByLabel("方案名称").fill("e2e直播成员方案");
   await createDialog.getByLabel(/slug/).fill("e2e-live-members");
   const created = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/api/profiles"),
   );
-  await createDialog.getByRole("button", { name: "创建" }).click();
+  await createDialog.getByRole("button", { name: "添加" }).click();
   await created;
   // 新建后 [selectedId] 的异步成员回填会 setMode("view")，等它完成再进编辑态，
   // 否则刚点开的编辑器会被回填关掉（issue #109）

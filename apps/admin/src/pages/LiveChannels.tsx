@@ -7,6 +7,7 @@ import {
   ConfirmDialog,
 } from "@/components/common";
 import {
+  DataTableBulkActions,
   DataTableColumnHeader,
   DataTableRowActions,
   DataTableToolbar,
@@ -18,6 +19,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -47,6 +49,8 @@ function LiveChannelsPage() {
   const [channelError, setChannelError] = useState<string | null>(null);
 
   const [deleteChannel, setDeleteChannel] = useState<ChannelRow | null>(null);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -115,6 +119,31 @@ function LiveChannelsPage() {
 
   const columns = useMemo<ColumnDef<ChannelRow>[]>(
     () => [
+      {
+        id: "select",
+        header: ({ table }) => (
+          <Checkbox
+            checked={
+              table.getIsAllPageRowsSelected() ||
+              (table.getIsSomePageRowsSelected() && "indeterminate")
+            }
+            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+            aria-label="全选本页"
+            className="translate-y-0.5"
+          />
+        ),
+        cell: ({ row }) => (
+          <Checkbox
+            checked={row.getIsSelected()}
+            onCheckedChange={(value) => row.toggleSelected(!!value)}
+            aria-label={`选择 ${row.original.name}`}
+            className="translate-y-0.5"
+          />
+        ),
+        enableSorting: false,
+        enableHiding: false,
+        meta: { thClassName: "w-10" },
+      },
       {
         accessorKey: "name",
         header: ({ column }) => <DataTableColumnHeader column={column} title="频道名称" />,
@@ -192,6 +221,33 @@ function LiveChannelsPage() {
 
   const { table } = useDataTable({ data: rows, columns, getRowId: (ch) => String(ch.id) });
 
+  async function handleBatchDelete() {
+    const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+    if (ids.length === 0) return;
+    setBatchDeleting(true);
+    try {
+      const res = await fetch("/api/lives/channels/batch/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        deleted?: number;
+        missing?: number;
+        error?: string;
+      };
+      if (!res.ok) return notify.error(body.error ?? "批量删除失败");
+      notify.success(
+        `已删除 ${body.deleted ?? 0} 个频道` + (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
+      setBatchDeleteOpen(false);
+      table.resetRowSelection();
+      await load();
+    } finally {
+      setBatchDeleting(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -200,7 +256,7 @@ function LiveChannelsPage() {
         actions={
           <Button onClick={() => openChannelModal(null)}>
             <Plus />
-            添加频道
+            添加
           </Button>
         }
       />
@@ -210,12 +266,24 @@ function LiveChannelsPage() {
         toolbar={<DataTableToolbar table={table} searchKey="name" searchPlaceholder="按频道名称搜索" />}
         empty={
           rows.length === 0 ? (
-            <StateEmpty description="还没有频道，点击右上角「添加频道」创建。" />
+            <StateEmpty description="还没有频道，点击右上角「添加」创建。" />
           ) : (
             <StateEmpty description="未找到匹配的频道" />
           )
         }
-      />
+      >
+        <DataTableBulkActions table={table} entityName="频道">
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={batchDeleting}
+            onClick={() => setBatchDeleteOpen(true)}
+          >
+            <Trash2 className="size-4" />
+            批量删除
+          </Button>
+        </DataTableBulkActions>
+      </DataTableView>
 
       {/* 频道弹窗 */}
       <Dialog open={channelModalOpen} onOpenChange={(open) => { setChannelModalOpen(open); if (!open) setEditingChannel(null); }}>
@@ -256,6 +324,17 @@ function LiveChannelsPage() {
         onConfirm={() => {
           if (deleteChannel) void handleDeleteChannel(deleteChannel);
         }}
+      />
+
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="确认批量删除？"
+        description={
+          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个频道，其所属组的归属与线路数据一并移除。</>
+        }
+        busy={batchDeleting}
+        onConfirm={() => void handleBatchDelete()}
       />
     </div>
   );

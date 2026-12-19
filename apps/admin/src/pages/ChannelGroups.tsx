@@ -7,6 +7,7 @@ import {
   ConfirmDialog,
 } from "@/components/common";
 import {
+  DataTableBulkActions,
   DataTableColumnHeader,
   DataTableRowActions,
   DataTableToolbar,
@@ -14,12 +15,19 @@ import {
   useDataTable,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Copy, Download, Eye, Info, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Copy, Download, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveGroup } from "@tvbox-hub/shared";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -29,7 +37,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 
 /**
  * 频道分组页：维护频道组（名称/密码）、TXT 导入导出。点频道数只读查看组内频道；
@@ -45,12 +52,12 @@ function ChannelGroupsPage() {
   const [groupPassword, setGroupPassword] = useState("");
   const [groupError, setGroupError] = useState<string | null>(null);
 
-  /* TXT */
+  /* TXT / M3U 导出 */
   const [txtModalOpen, setTxtModalOpen] = useState(false);
-  const [txtMode, setTxtMode] = useState<"import" | "export">("import");
-  const [importText, setImportText] = useState("");
   const [exportText, setExportText] = useState("");
-  const [importingTxt, setImportingTxt] = useState(false);
+  const [exportFormat, setExportFormat] = useState<"txt" | "m3u">("txt");
+  /** null 表示导出全部；非空数组表示只导出勾选分组 */
+  const [exportIds, setExportIds] = useState<number[] | null>(null);
 
   /* 频道数只读弹窗 */
   const [channelsGroupId, setChannelsGroupId] = useState<number | null>(null);
@@ -58,6 +65,8 @@ function ChannelGroupsPage() {
 
   /* 删除分组确认 */
   const [deleteGroup, setDeleteGroup] = useState<LiveGroup | null>(null);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,48 +115,82 @@ function ChannelGroupsPage() {
     await load();
   }
 
-  async function openImport() {
-    setTxtMode("import");
-    setImportText("");
-    setTxtModalOpen(true);
-  }
-
-  async function openExport() {
-    const res = await fetch("/api/lives/export-txt");
+  async function loadExportText(ids: number[] | null, format: "txt" | "m3u") {
+    const params = new URLSearchParams({ format });
+    if (ids?.length) params.set("ids", ids.join(","));
+    const res = await fetch(`/api/lives/export?${params}`);
+    if (!res.ok) return notify.error("导出失败");
     setExportText(await res.text());
-    setTxtMode("export");
+  }
+
+  function openExport(ids: number[] | null = null) {
+    setExportIds(ids);
+    void loadExportText(ids, exportFormat);
     setTxtModalOpen(true);
   }
 
-  async function handleImportTxt() {
-    setImportingTxt(true);
+  function handleExportFormatChange(value: "txt" | "m3u") {
+    setExportFormat(value);
+    void loadExportText(exportIds, value);
+  }
+
+  function selectedIds(): number[] {
+    return table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+  }
+
+  async function handleBatchDelete() {
+    const ids = selectedIds();
+    if (ids.length === 0) return;
+    setBatchDeleting(true);
     try {
-      const res = await fetch("/api/lives/import-txt", {
+      const res = await fetch("/api/lives/batch/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: importText }),
+        body: JSON.stringify({ ids }),
       });
       const body = (await res.json().catch(() => ({}))) as {
-        groupsCreated?: number;
-        channelsCreated?: number;
-        urlsMerged?: number;
-        warnings?: string[];
+        deleted?: number;
+        missing?: number;
         error?: string;
       };
-      if (!res.ok) return notify.error(body.error ?? "导入失败");
+      if (!res.ok) return notify.error(body.error ?? "批量删除失败");
       notify.success(
-        `导入完成：新建 ${body.groupsCreated} 个分组、${body.channelsCreated} 个频道` +
-          (body.urlsMerged ? `，合并 ${body.urlsMerged} 路地址` : "") +
-          (body.warnings?.length ? `；${body.warnings.length} 行跳过` : ""),
+        `已删除 ${body.deleted ?? 0} 个分组` + (body.missing ? `，${body.missing} 个不存在` : ""),
       );
-      setTxtModalOpen(false);
+      setBatchDeleteOpen(false);
+      table.resetRowSelection();
       await load();
     } finally {
-      setImportingTxt(false);
+      setBatchDeleting(false);
     }
   }
 
   const columns: ColumnDef<LiveGroup>[] = [
+    {
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="全选本页"
+          className="translate-y-0.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={`选择 ${row.original.name}`}
+          className="translate-y-0.5"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { thClassName: "w-10" },
+    },
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
@@ -224,9 +267,7 @@ function ChannelGroupsPage() {
         description="对应 TXT「组名,#genre#」行，可设密码；点「频道数」看组内频道，查看/编辑进详情页。"
         actions={
           <>
-          <Button variant="ghost" onClick={() => void openImport()}><Upload />导入 TXT</Button>
-          <Button variant="ghost" onClick={() => void openExport()}><Download />导出 TXT</Button>
-          <Button onClick={() => openGroupModal()}><Plus />添加分组</Button>
+          <Button onClick={() => openGroupModal()}><Plus />添加</Button>
           </>
         }
       />
@@ -241,7 +282,27 @@ function ChannelGroupsPage() {
             <StateEmpty description="未找到匹配的频道分组" />
           )
         }
-      />
+      >
+        <DataTableBulkActions table={table} entityName="分组">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => openExport(selectedIds())}
+          >
+            <Download className="size-4" />
+            导出所选
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={batchDeleting}
+            onClick={() => setBatchDeleteOpen(true)}
+          >
+            <Trash2 className="size-4" />
+            批量删除
+          </Button>
+        </DataTableBulkActions>
+      </DataTableView>
 
       {/* 新建分组弹窗 */}
       <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
@@ -263,35 +324,31 @@ function ChannelGroupsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* TXT 导入/导出 */}
+      {/* TXT / M3U 导出 */}
       <Dialog open={txtModalOpen} onOpenChange={setTxtModalOpen}>
         <DialogContent className="w-[min(92vw,40rem)]">
-          <DialogHeader><DialogTitle>{txtMode === "import" ? "导入直播源 TXT" : "导出直播源 TXT"}</DialogTitle></DialogHeader>
-          {txtMode === "import" ? (
-            <form onSubmit={(e) => { e.preventDefault(); void handleImportTxt(); }} className="flex flex-col gap-3">
-              <Alert variant="info">
-                <Info />
-                <AlertDescription>
-                  txt 格式：分组行「组名[_密码],#genre#」，频道行「频道名,地址1$线路名#地址2」。同名分组归并、同名频道跨组归属、线路合并去重。
-                </AlertDescription>
-              </Alert>
-              <Textarea rows={12} value={importText} onChange={(e) => setImportText(e.target.value)} placeholder={"央视频道,#genre#\nCCTV-1,http://a.example.com/cctv1.m3u8"} />
-              <DialogFooter>
-                <Button type="button" variant="secondary" onClick={() => setTxtModalOpen(false)}>取消</Button>
-                <Button type="submit" disabled={importingTxt}>导入</Button>
-              </DialogFooter>
-            </form>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between text-sm text-muted-foreground">
-                <span>含全部频道/分组，备份用途</span>
-                <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard.writeText(exportText); notify.success("已复制全部内容"); }}><Copy />复制</Button>
-              </div>
-              <CodeBlock>
-                <CodeBlockContent wrap className="max-h-96">{exportText}</CodeBlockContent>
-              </CodeBlock>
+          <DialogHeader><DialogTitle>导出直播源</DialogTitle></DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <Select
+                value={exportFormat}
+                onValueChange={(value) => handleExportFormatChange(value as "txt" | "m3u")}
+              >
+                <SelectTrigger className="h-8 w-28" aria-label="导出格式">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="txt">TXT</SelectItem>
+                  <SelectItem value="m3u">M3U</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard.writeText(exportText); notify.success("已复制全部内容"); }}><Copy />复制</Button>
             </div>
-          )}
+            <p className="text-sm text-muted-foreground">仅含已选的 {exportIds?.length ?? 0} 个分组</p>
+            <CodeBlock>
+              <CodeBlockContent wrap className="max-h-96">{exportText}</CodeBlockContent>
+            </CodeBlock>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -327,6 +384,17 @@ function ChannelGroupsPage() {
         onConfirm={() => {
           if (deleteGroup) void handleDeleteGroup(deleteGroup);
         }}
+      />
+
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="确认批量删除？"
+        description={
+          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个分组，频道本身与其他组的归属均保留。</>
+        }
+        busy={batchDeleting}
+        onConfirm={() => void handleBatchDelete()}
       />
     </div>
   );

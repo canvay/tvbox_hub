@@ -7,6 +7,7 @@ import {
   StateEmpty,
 } from "@/components/common";
 import {
+  DataTableBulkActions,
   DataTableColumnHeader,
   DataTableRowActions,
   DataTableToolbar,
@@ -18,6 +19,7 @@ import { Activity, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -75,7 +77,9 @@ function ResourceSitesPage() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ResourceSite | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
-  const [checkingAll, setCheckingAll] = useState(false);
+  const [batchChecking, setBatchChecking] = useState(false);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [recordsFor, setRecordsFor] = useState<ResourceSite | null>(null);
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
@@ -210,12 +214,23 @@ function ResourceSitesPage() {
     }
   }
 
-  async function handleCheckAll() {
-    setCheckingAll(true);
+  function selectedIds(): number[] {
+    return table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+  }
+
+  async function handleBatchCheck() {
+    const ids = selectedIds();
+    if (ids.length === 0) return;
+    setBatchChecking(true);
     try {
-      const res = await fetch("/api/resource-sites/check-all", { method: "POST" });
+      const res = await fetch("/api/resource-sites/batch/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
       const body = (await res.json().catch(() => ({}))) as {
         checked?: number;
+        missing?: number;
         results?: Array<{ ok: boolean }>;
         error?: string;
       };
@@ -224,10 +239,44 @@ function ResourceSitesPage() {
         return;
       }
       const ok = (body.results ?? []).filter((r) => r.ok).length;
-      notify.success(`已检测 ${body.checked ?? 0} 个站点：${ok} 可用`);
+      notify.success(
+        `已检测 ${body.checked ?? 0} 个站点：${ok} 可用` +
+          (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
       await load();
     } finally {
-      setCheckingAll(false);
+      setBatchChecking(false);
+    }
+  }
+
+  async function handleBatchDelete() {
+    const ids = selectedIds();
+    if (ids.length === 0) return;
+    setBatchDeleting(true);
+    try {
+      const res = await fetch("/api/resource-sites/batch/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        deleted?: number;
+        missing?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        notify.error(body.error ?? "批量删除失败");
+        return;
+      }
+      notify.success(
+        `已删除 ${body.deleted ?? 0} 个站点` +
+          (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
+      setBatchDeleteOpen(false);
+      table.resetRowSelection();
+      await load();
+    } finally {
+      setBatchDeleting(false);
     }
   }
 
@@ -250,6 +299,31 @@ function ResourceSitesPage() {
   ) => !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
 
   const columns: ColumnDef<ResourceSite>[] = [
+    {
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="全选本页"
+          className="translate-y-0.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={`选择 ${row.original.name}`}
+          className="translate-y-0.5"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { thClassName: "w-10" },
+    },
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
@@ -395,16 +469,10 @@ function ResourceSitesPage() {
       <PageHeader
         title="影视站点"
         actions={
-          <>
-          <Button variant="secondary" disabled={checkingAll} onClick={() => void handleCheckAll()}>
-            <Zap />
-            检测全部
-          </Button>
           <Button onClick={openCreate}>
             <Plus />
-            新建站点
+            添加
           </Button>
-          </>
         }
       />
       <DataTableView
@@ -430,8 +498,29 @@ function ResourceSitesPage() {
             ]}
           />
         }
-        empty={<StateEmpty description="还没有站点——点右上角「新建站点」添加一个互联网影视资源站" />}
-      />
+        empty={<StateEmpty description="还没有站点——点右上角「添加」添加一个互联网影视资源站" />}
+      >
+        <DataTableBulkActions table={table} entityName="站点">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={batchChecking}
+            onClick={() => void handleBatchCheck()}
+          >
+            <Zap className="size-4" />
+            批量检测
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={batchDeleting}
+            onClick={() => setBatchDeleteOpen(true)}
+          >
+            <Trash2 className="size-4" />
+            批量删除
+          </Button>
+        </DataTableBulkActions>
+      </DataTableView>
 
       <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
         <DialogContent>
@@ -512,6 +601,17 @@ function ResourceSitesPage() {
         title="确认删除该站点？"
         description={<>删除后「{deleteTarget?.name ?? ""}」下的接口只解除关联，不会被删除；检测记录随站点清除。</>}
         onConfirm={() => void handleDelete()}
+      />
+
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="确认批量删除？"
+        description={
+          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个站点，其下接口只解除关联、不会被删除。</>
+        }
+        busy={batchDeleting}
+        onConfirm={() => void handleBatchDelete()}
       />
 
       <Dialog open={recordsFor !== null} onOpenChange={(open) => !open && setRecordsFor(null)}>

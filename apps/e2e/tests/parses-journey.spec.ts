@@ -8,7 +8,7 @@ test("解析器旅程：添加、成员关系、配置输出与排除、删除",
   await page.getByRole("link", { name: "解析" }).click();
 
   // 添加解析器（默认类型 0 · Url解析；入池不入方案）
-  await page.getByRole("button", { name: "添加解析器" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("名称").fill("e2e解析器");
   await page.getByLabel("解析地址").fill("https://parse.example.com/jx?url=");
   await page.getByRole("button", { name: /确\s*定/ }).click();

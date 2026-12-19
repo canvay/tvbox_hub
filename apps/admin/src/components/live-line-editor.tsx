@@ -58,7 +58,7 @@ export function LiveLineEditor({
         onClick={() => onChange([...lines, { url: "" }])}
       >
         <Plus />
-        添加线路
+        添加
       </Button>
     </div>
   );
