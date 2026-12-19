@@ -36,7 +36,7 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const row = page.getByRole("listitem").filter({ hasText: "e2e订阅" });
   await expect(row).toBeVisible();
-  // 主从布局：点列表项左侧选中它（避开右侧查看/删除按钮），再进入编辑态勾选频道组
+  // 主从布局：点列表项左侧选中它（避开右侧删除按钮），再进入编辑态勾选频道组
   await row.click({ position: { x: 12, y: 12 } });
   await page.getByRole("button", { name: "编辑订阅" }).click();
   await page.getByLabel("添加 e2e订阅专属组").click();

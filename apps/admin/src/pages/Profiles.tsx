@@ -16,7 +16,6 @@ import {
 } from "@/components/common";
 import {
   ArrowLeft,
-  Braces,
   Copy,
   GripVertical,
   Layers,
@@ -552,8 +551,8 @@ function ProfilesPage() {
   >([]);
   const [saving, setSaving] = useState(false);
 
-  /* 只读 / 编辑模式；baseline 为进入编辑时的草稿快照 */
-  const [mode, setMode] = useState<"view" | "edit">("view");
+  /* 详情 / 原文 / 编辑模式；baseline 为进入编辑时的草稿快照 */
+  const [mode, setMode] = useState<"view" | "content" | "edit">("view");
   const [baseline, setBaseline] = useState<SettingsDraft | null>(null);
   type AddTarget =
     | "flags"
@@ -578,8 +577,7 @@ function ProfilesPage() {
   /* 移动端：详情面板是否覆盖到屏幕上（桌面端常显） */
   const [mobilePaneOpen, setMobilePaneOpen] = useState(false);
 
-  /* JSON 查看弹窗（票 24：原配置预览页并入此处） */
-  const [jsonTarget, setJsonTarget] = useState<ProfileListItem | null>(null);
+  /* 原文（配置 JSON）视图 */
   const [jsonConfig, setJsonConfig] = useState<TvboxRepoConfig | null>(null);
   const [jsonLoading, setJsonLoading] = useState(false);
   const [jsonError, setJsonError] = useState<string | null>(null);
@@ -1167,7 +1165,6 @@ function ProfilesPage() {
       : {
           key: spiderId,
           label: spiderById.get(Number(spiderId))?.name ?? "（已失效）",
-          sub: spiderById.get(Number(spiderId))?.url,
         };
   const siteViewItems: ViewItem[] = [...members.siteIds].map((id) => {
     const s = siteById.get(id);
@@ -1415,11 +1412,10 @@ function ProfilesPage() {
     await loadProfiles(body.id);
   }
 
-  /* ---------------- JSON 查看（弹窗） ---------------- */
+  /* ---------------- JSON 原文视图 ---------------- */
 
-  /** 打开弹窗并按方案 slug 拉取输出 JSON */
-  async function openJson(profile: ProfileListItem) {
-    setJsonTarget(profile);
+  /** 按当前方案 slug 拉取输出 JSON */
+  async function loadJson(profile: ProfileListItem) {
     setJsonConfig(null);
     setJsonError(null);
     setJsonLoading(true);
@@ -1436,13 +1432,6 @@ function ProfilesPage() {
     }
   }
 
-  /** 弹窗内展示的输出地址（默认方案固定地址，自定义按 slug） */
-  const jsonUrl =
-    jsonTarget &&
-    (jsonTarget.slug === "default"
-      ? `${window.location.origin}/api/config/repo.json`
-      : `${window.location.origin}/api/config/p/${jsonTarget.slug}.json`);
-
   async function handleDelete(profile: ProfileListItem) {
     const res = await fetch(`/api/profiles/${profile.id}`, { method: "DELETE" });
     if (!res.ok) {
@@ -1457,6 +1446,17 @@ function ProfilesPage() {
   if (loading) return <Spinner text="加载方案数据…" />;
 
   const editing = mode === "edit";
+  const showingContent = mode === "content";
+
+  /** 切换原文视图：进入时按当前方案拉取输出 JSON */
+  function toggleContent() {
+    if (showingContent) {
+      setMode("view");
+    } else if (current) {
+      setMode("content");
+      void loadJson(current);
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -1505,18 +1505,6 @@ function ProfilesPage() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`查看 ${p.name} 的配置 JSON`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void openJson(p);
-                      }}
-                    >
-                      <Braces />
-                      查看 JSON
-                    </Button>
                     {p.slug !== "default" && (
                       <Button
                         variant="link-danger"
@@ -1560,12 +1548,17 @@ function ProfilesPage() {
               </Button>
               <div className="flex min-w-0 items-center gap-2 text-base font-semibold">
                 <span className="truncate">
-                  {editing ? "编辑方案" : "方案详情"}：{name}
+                  {editing ? "编辑方案" : showingContent ? "方案原文" : "方案详情"}：{name}
                 </span>
                 {isDefault && <Badge variant="outline">默认方案 · 地址固定</Badge>}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {!editing && (
+                <Button variant="secondary" size="sm" onClick={toggleContent}>
+                  {showingContent ? "返回详情" : "查看内容"}
+                </Button>
+              )}
               {!editing && (
                 <Button
                   size="sm"
@@ -1592,6 +1585,24 @@ function ProfilesPage() {
 
           {/* 面板内容：滚动 */}
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {showingContent ? (
+            <div className="flex h-full min-h-0 flex-col" data-testid="config-json-block">
+              {jsonLoading && <Spinner text="正在读取输出…" />}
+              {jsonError && <p className="text-xs text-danger">加载失败：{jsonError}</p>}
+              {jsonConfig && (
+                <div
+                  data-testid="config-json"
+                  className="min-h-0 flex-1 overflow-auto rounded-base bg-muted p-4 text-xs"
+                >
+                  <JsonViewThemed
+                    value={jsonConfig}
+                    displayDataTypes={false}
+                    shortenTextAfterLength={80}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="flex flex-col gap-5">
             {/* 基本信息 + 输出地址 */}
             <div className="grid gap-4 md:grid-cols-2">
@@ -1681,14 +1692,7 @@ function ProfilesPage() {
                       <Label className="w-24 shrink-0 text-xs text-muted-foreground">Spider jar</Label>
                       <div className="min-w-0 flex-1 text-sm">
                         {spiderViewItem ? (
-                          <>
-                            <span className="font-medium">{spiderViewItem.label}</span>
-                            {spiderViewItem.sub && (
-                              <span className="ml-2 font-mono text-xs text-subtle">
-                                {spiderViewItem.sub}
-                              </span>
-                            )}
-                          </>
+                          <span className="font-medium">{spiderViewItem.label}</span>
                         ) : (
                           <span className="text-xs text-subtle">不设置</span>
                         )}
@@ -2061,6 +2065,7 @@ function ProfilesPage() {
               </>
             )}
           </div>
+          )}
           </div>
         </div>
       ) : (
@@ -2090,58 +2095,6 @@ function ProfilesPage() {
           {...currentAddDialog()}
         />
       )}
-      {/* JSON 查看弹窗（原配置预览页的能力：地址 + 复制 + 只读 JSON） */}
-      <Dialog open={jsonTarget !== null} onOpenChange={(open) => !open && setJsonTarget(null)}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              配置 JSON：{jsonTarget?.name}
-              {jsonTarget?.slug === "default" && "（默认方案）"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-base bg-muted px-2.5 py-1.5 font-mono text-xs">
-                {jsonUrl && <ExternalLink href={jsonUrl} />}
-              </code>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="shrink-0"
-                onClick={() => {
-                  void navigator.clipboard.writeText(jsonUrl ?? "");
-                  notify.success("配置地址已复制，粘贴到 TVBox 配置即可");
-                }}
-              >
-                <Copy />
-                复制
-              </Button>
-            </div>
-            {jsonLoading && <Spinner text="正在读取输出…" />}
-            {jsonError && <p className="text-xs text-danger">加载失败：{jsonError}</p>}
-            {jsonConfig && (
-              <>
-                <p className="text-xs text-muted-foreground">
-                  当前 {jsonConfig.sites.length} 个站点、{jsonConfig.lives.length} 个直播组、
-                  {jsonConfig.parses.length} 个解析器
-                </p>
-                {/* JSON 树查看器：默认全展开（家庭库规模小），点击箭头可折叠 */}
-                <div
-                  data-testid="config-json"
-                  className="max-h-[24rem] overflow-auto rounded-base bg-muted p-4 text-xs"
-                >
-                  <JsonViewThemed
-                    value={jsonConfig}
-                    displayDataTypes={false}
-                    shortenTextAfterLength={80}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
-
       {/* 成员展示/播放覆盖弹窗（编辑态） */}
       <Dialog open={overrideTarget !== null} onOpenChange={(open) => !open && setOverrideTarget(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">

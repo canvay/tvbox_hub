@@ -1,7 +1,7 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
-import { ArrowLeft, Braces, Copy, ListVideo, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, ListVideo, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +38,7 @@ function LiveSubscriptionsPage() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [mode, setMode] = useState<"view" | "edit">("view");
+  const [mode, setMode] = useState<"view" | "content" | "edit">("view");
 
   const [form, setForm] = useState<BasicForm>(EMPTY_FORM);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -48,7 +48,7 @@ function LiveSubscriptionsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState<BasicForm>(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<LiveSubscription | null>(null);
-  const [txtTarget, setTxtTarget] = useState<LiveSubscription | null>(null);
+  /* 原文（TXT）视图内容 */
   const [txtContent, setTxtContent] = useState("");
 
   /* 移动端：详情面板是否覆盖到屏幕上（桌面端常显） */
@@ -84,6 +84,17 @@ function LiveSubscriptionsPage() {
 
   const current = items.find((s) => s.id === selectedId) ?? null;
   const editing = mode === "edit";
+  const showingContent = mode === "content";
+
+  /** 切换原文视图：进入时按当前订阅拉取 TXT */
+  function toggleContent() {
+    if (showingContent) {
+      setMode("view");
+    } else if (current) {
+      setMode("content");
+      void loadTxt(current);
+    }
+  }
 
   useEffect(() => {
     setMode("view");
@@ -179,17 +190,19 @@ function LiveSubscriptionsPage() {
     await load();
   }
 
-  async function openTxt(sub: LiveSubscription) {
-    setTxtTarget(sub);
+  async function loadTxt(sub: LiveSubscription) {
     setTxtContent("加载中…");
     const res = await fetch(address(sub));
     setTxtContent(res.ok ? await res.text() : `加载失败：HTTP ${res.status}`);
   }
 
-  const address = (sub: LiveSubscription) =>
+  const relativeAddress = (sub: LiveSubscription) =>
     isDefault(sub)
-      ? `${window.location.origin}/api/config/live.txt`
-      : `${window.location.origin}/api/live/s/${sub.slug}.txt`;
+      ? "/api/config/live.txt"
+      : `/api/live/s/${sub.slug}.txt`;
+
+  const address = (sub: LiveSubscription) =>
+    `${window.location.origin}${relativeAddress(sub)}`;
 
   const filteredGroups = groups.filter((g) => {
     const q = groupQuery.trim().toLowerCase();
@@ -244,18 +257,9 @@ function LiveSubscriptionsPage() {
                       {sub.name}
                       {isDefault(sub) && <Lock className="size-3.5 text-subtle" />}
                     </div>
-                    <div className="truncate font-mono text-xs text-subtle">{address(sub)}</div>
+                    <div className="truncate font-mono text-xs text-subtle">{relativeAddress(sub)}</div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`查看 ${sub.name} 的 TXT`}
-                      onClick={(e) => { e.stopPropagation(); void openTxt(sub); }}
-                    >
-                      <Braces />
-                      查看TXT
-                    </Button>
                     {!isDefault(sub) && (
                       <Button
                         variant="link-danger"
@@ -296,12 +300,17 @@ function LiveSubscriptionsPage() {
               </Button>
               <div className="flex min-w-0 items-center gap-2 text-base font-semibold">
                 <span className="truncate">
-                  {editing ? "编辑订阅" : "订阅详情"}：{current.name}
+                  {editing ? "编辑订阅" : showingContent ? "订阅原文" : "订阅详情"}：{current.name}
                 </span>
                 {isDefault(current) && <Badge variant="outline">默认方案 · 地址固定</Badge>}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {!editing && (
+                <Button variant="secondary" size="sm" onClick={toggleContent}>
+                  {showingContent ? "返回详情" : "查看内容"}
+                </Button>
+              )}
               {!editing && (
                 <Button size="sm" aria-label="编辑订阅" data-testid="edit-subscription" onClick={startEdit}>
                   <Pencil />
@@ -319,6 +328,13 @@ function LiveSubscriptionsPage() {
 
           {/* 面板内容：滚动 */}
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {showingContent ? (
+            <div className="h-full min-h-0" data-testid="subscription-txt">
+              <CodeBlock className="h-full">
+                <CodeBlockContent wrap className="min-h-0 flex-1">{txtContent}</CodeBlockContent>
+              </CodeBlock>
+            </div>
+          ) : (
           <div className="flex flex-col gap-5">
             {formError && <p className="text-xs text-danger">{formError}</p>}
             <div className="grid gap-4 md:grid-cols-2">
@@ -448,6 +464,7 @@ function LiveSubscriptionsPage() {
             </section>
 
           </div>
+          )}
           </div>
         </div>
       ) : (
@@ -494,16 +511,6 @@ function LiveSubscriptionsPage() {
               <Button type="submit">确定</Button>
             </DialogFooter>
           </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* 查看 TXT */}
-      <Dialog open={txtTarget !== null} onOpenChange={(open) => !open && setTxtTarget(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>TXT 订阅内容：{txtTarget?.name ?? ""}</DialogTitle></DialogHeader>
-          <CodeBlock>
-            <CodeBlockContent wrap className="max-h-96">{txtContent}</CodeBlockContent>
-          </CodeBlock>
         </DialogContent>
       </Dialog>
 
