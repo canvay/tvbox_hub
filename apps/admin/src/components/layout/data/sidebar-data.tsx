@@ -1,5 +1,4 @@
 import {
-  Flag,
   Globe,
   History,
   Image,
@@ -33,7 +32,7 @@ export const sidebarData: SidebarData = {
         { title: "影视接口", url: "#/sites", icon: Server },
         { title: "接口版本", url: "#/versions", icon: History },
         { title: "外部数据源", url: "#/external", icon: Rss, aliases: ["#/parse"] },
-        { title: "解析", url: "#/parses", icon: Globe },
+        { title: "视频解析", url: "#/parses", icon: Globe },
         { title: "接口方案", url: "#/profiles", icon: Layers },
       ],
     },
@@ -49,7 +48,6 @@ export const sidebarData: SidebarData = {
     {
       title: "资源池",
       items: [
-        { title: "Flags", url: "#/flags", icon: Flag },
         { title: "壁纸", url: "#/wallpapers", icon: Image },
         { title: "Spider Jar", url: "#/spiderJars", icon: Package },
       ],

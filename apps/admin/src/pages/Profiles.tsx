@@ -2041,7 +2041,7 @@ function ProfilesPage() {
                 </Section>
                 <Section title={`解析器成员（已选 ${members.parseIds.size}）`}>
                   {parseGroupView.items.length === 0 ? (
-                    <p className="text-xs text-subtle">还没有解析器——先到「解析」添加</p>
+                    <p className="text-xs text-subtle">还没有解析器——先到「视频解析」添加</p>
                   ) : (
                     <MemberGroupBlock
                       group={parseGroupView}

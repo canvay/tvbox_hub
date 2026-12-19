@@ -34,7 +34,6 @@ const PAGE_KEYS = [
   "liveChannels",
   "liveSubscriptions",
   "parses",
-  "flags",
   "wallpapers",
   "spiderJars",
   "profiles",
@@ -57,6 +56,8 @@ function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [first, second, third] = raw.split("/");
   if (first === "parse") return { page: "external", param: "parse" };
+  // 旧「Flags」独立页路由兼容：落到「视频解析」页的 Flags Tab
+  if (first === "flags") return { page: "parses", param: "flags" };
   // 旧「频道管理」路由兼容：直接落到拆分后的「直播分组」页
   if (first === "lives") return { page: "liveGroups" };
   if (first === "external-live") return { page: "externalLiveSources", param: second };
@@ -152,8 +153,9 @@ export default function App() {
                   ))}
                 {route.page === "liveChannels" && <LiveChannels />}
                 {route.page === "liveSubscriptions" && <LiveSubscriptions />}
-                {route.page === "parses" && <Parses />}
-                {route.page === "flags" && <PoolPage kind="flags" />}
+                {route.page === "parses" && (
+                  <Parses initialTab={route.param === "flags" ? "flags" : "parsers"} />
+                )}
                 {route.page === "wallpapers" && <PoolPage kind="wallpapers" />}
                 {route.page === "spiderJars" && <PoolPage kind="spider-jars" />}
                 {route.page === "profiles" && <Profiles />}
