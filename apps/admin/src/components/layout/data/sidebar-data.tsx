@@ -1,6 +1,5 @@
 import {
   Globe,
-  History,
   Image,
   Layers,
   LayoutDashboard,
@@ -9,7 +8,6 @@ import {
   Radio,
   Rss,
   Server,
-  Settings,
   Tv,
 } from "lucide-react";
 import type { SidebarData } from "../types";
@@ -26,35 +24,38 @@ export const sidebarData: SidebarData = {
       items: [{ title: "概览", url: "#/overview", icon: LayoutDashboard }],
     },
     {
-      title: "影视",
+      title: "影视资源",
       items: [
         { title: "影视站点", url: "#/resourceSites", icon: Globe },
         { title: "影视接口", url: "#/sites", icon: Server },
-        { title: "接口版本", url: "#/versions", icon: History },
-        { title: "外部数据源", url: "#/external", icon: Rss, aliases: ["#/parse"] },
         { title: "视频解析", url: "#/parses", icon: Globe },
-        { title: "接口方案", url: "#/profiles", icon: Layers },
+        { title: "爬虫包", url: "#/spiderJars", icon: Package },
       ],
     },
     {
-      title: "直播",
+      title: "直播资源",
       items: [
         { title: "频道分组", url: "#/liveGroups", icon: Tv },
         { title: "直播频道", url: "#/liveChannels", icon: Radio },
-        { title: "外部直播源", url: "#/externalLiveSources", icon: Rss },
+      ],
+    },
+    {
+      title: "制作配方",
+      items: [
+        { title: "配置方案", url: "#/profiles", icon: Layers },
         { title: "直播方案", url: "#/liveSubscriptions", icon: ListVideo },
       ],
     },
     {
-      title: "资源池",
+      title: "外部配方",
       items: [
-        { title: "壁纸", url: "#/wallpapers", icon: Image },
-        { title: "Spider Jar", url: "#/spiderJars", icon: Package },
+        { title: "外部配置接口", url: "#/external", icon: Rss, aliases: ["#/parse"] },
+        { title: "外部直播接口", url: "#/externalLiveSources", icon: Rss },
       ],
     },
     {
-      title: "系统",
-      items: [{ title: "设置", url: "#/settings", icon: Settings }],
+      title: "其他",
+      items: [{ title: "壁纸", url: "#/wallpapers", icon: Image }],
     },
   ],
 };

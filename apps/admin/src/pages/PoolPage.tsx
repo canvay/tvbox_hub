@@ -72,13 +72,13 @@ const POOL_META: Record<
     deleteHint: "删除后，引用它的方案壁纸将回退为「不设置」。",
   },
   "spider-jars": {
-    title: "Spider Jar",
+    title: "爬虫包",
     description: "每个方案最多选一个；地址可带 md5 后缀约定。",
     path: "spider-jars",
     kindLabel: "Spider",
     nameLabel: "Spider 名称",
     urlLabel: "Spider 地址",
-    emptyHint: "还没有 spider jar",
+    emptyHint: "还没有爬虫包",
     deleteHint: "删除后，引用它的方案 spider 将回退为空。",
   },
 };

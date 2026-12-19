@@ -225,7 +225,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByRole("row", { name: /e2e配置直播组/ })).toBeVisible();
   await page.getByRole("link", { name: "解析" }).click();
   await expect(page.getByText("e2e导入解析器").first()).toBeVisible();
-  await page.getByRole("link", { name: "Spider Jar" }).click();
+  await page.getByRole("link", { name: "爬虫包" }).click();
   await expect(page.getByText("e2e导入爬虫.jar").first()).toBeVisible();
 
   /* 断言地址一致跳过：甲保持旧名与备注；乙是新导入 */

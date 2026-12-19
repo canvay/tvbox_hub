@@ -30,7 +30,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池壁纸" })).toBeVisible();
 
   // Jar 包页：弹窗新增带 ;md5; 后缀的地址，md5 自动拆出独立字段
-  await page.getByRole("link", { name: "Spider Jar" }).click();
+  await page.getByRole("link", { name: "爬虫包" }).click();
   await page.getByRole("button", { name: "添加" }).click();
   await addDialog.getByLabel("Spider 名称").fill("e2e池爬虫");
   await addDialog

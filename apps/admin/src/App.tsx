@@ -3,7 +3,6 @@ import Login from "./pages/Login";
 import Overview from "./pages/Overview";
 import ResourceSites from "./pages/ResourceSites";
 import Sites from "./pages/Sites";
-import Versions from "./pages/Versions";
 import ChannelGroups from "./pages/ChannelGroups";
 import LiveGroupDetail from "./pages/LiveGroupDetail";
 import LiveChannels from "./pages/LiveChannels";
@@ -37,7 +36,6 @@ const PAGE_KEYS = [
   "wallpapers",
   "spiderJars",
   "profiles",
-  "versions",
   "external",
   "externalLiveSources",
   "settings",
@@ -170,7 +168,6 @@ export default function App() {
                   ) : (
                     <ExternalLiveSources />
                   ))}
-                {route.page === "versions" && <Versions />}
                 {route.page === "settings" && <SettingsPage onSaved={() => void handleAccountSaved()} />}
               </SidebarInset>
             </SidebarProvider>

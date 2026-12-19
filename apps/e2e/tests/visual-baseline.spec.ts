@@ -12,7 +12,6 @@ async function openApp(page: Page) {
 const PAGE_HASHES = [
   "#/overview",
   "#/sites",
-  "#/versions",
   "#/externalLiveSources",
   "#/settings",
 ] as const;
