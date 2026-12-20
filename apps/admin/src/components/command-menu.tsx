@@ -13,6 +13,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useSearch } from "@/context/search-provider";
 import { useTheme } from "@/context/theme-provider";
 import { sidebarData, hrefFor } from "@/components/layout/data/sidebar-data";
+import type { NavItem, NavLink } from "@/components/layout/types";
+
+function collectLeafLinks(items: NavItem[]): NavLink[] {
+  return items.flatMap((item) => (item.items ? item.items : [item]));
+}
 
 export function CommandMenu() {
   const { open, setOpen } = useSearch();
@@ -34,7 +39,7 @@ export function CommandMenu() {
           <CommandEmpty>没有匹配结果</CommandEmpty>
           {sidebarData.navGroups.map((group) => (
             <CommandGroup key={group.title} heading={group.title}>
-              {group.items.map((item) => (
+              {collectLeafLinks(group.items).map((item) => (
                 <CommandItem
                   key={item.url}
                   value={item.title}

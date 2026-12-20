@@ -1,3 +1,4 @@
+import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 import { clickRowAction } from "./row-actions";
 
@@ -5,7 +6,7 @@ import { clickRowAction } from "./row-actions";
 test("解析器旅程：添加、成员关系、配置输出与排除、删除", async ({ page }) => {
   await page.goto("/");
 
-  await page.getByRole("link", { name: "视频解析" }).click();
+  await clickNavLink(page, "视频解析");
 
   // 添加解析器（默认类型 0 · Url解析；入池不入方案）
   await page.getByRole("button", { name: "添加" }).click();

@@ -1,3 +1,4 @@
+import { clickNavLink } from "./nav";
 import { test, expect, type Page } from "@playwright/test";
 import { clickRowAction } from "./row-actions";
 
@@ -15,7 +16,7 @@ async function closeFacet(page: Page, title: string) {
 async function gotoSitesPage(page: import("@playwright/test").Page) {
   await page.goto("/");
 
-  await page.getByRole("link", { name: "影视接口", exact: true }).click();
+  await clickNavLink(page, "影视接口");
   await expect(page.getByRole("button", { name: "添加" })).toBeVisible();
 }
 

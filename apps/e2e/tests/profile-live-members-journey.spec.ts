@@ -1,3 +1,4 @@
+import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 
 // 这是最重的一条旅程，全量跑时容易被 30s 默认超时截断在清理阶段，
@@ -35,7 +36,7 @@ test("方案编辑直播：三类成员、内置外链切换、排序与输出�
 
   try {
   // 新建方案并进入编辑态
-  await page.getByRole("link", { name: "接口方案", exact: true }).click();
+  await clickNavLink(page, "配置方案");
   await page.getByRole("button", { name: "添加" }).click();
   const createDialog = page.getByRole("dialog");
   await createDialog.getByLabel("方案名称").fill("e2e直播成员方案");

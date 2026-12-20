@@ -1,10 +1,11 @@
+import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 import { clickRowAction } from "./row-actions";
 
 // 进入站点管理页（检测粒度在真实站点）
 async function gotoResourceSitesPage(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await page.getByRole("link", { name: "影视站点", exact: true }).click();
+  await clickNavLink(page, "影视站点");
   await expect(page.getByRole("button", { name: "添加" })).toBeVisible();
 }
 

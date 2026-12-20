@@ -1,3 +1,4 @@
+import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 
 // 方案旅程：准备站点 → 新建方案 → 按名称筛选勾选成员 → 输出地址内容一致 →
@@ -21,7 +22,7 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   await mkSite("e2e方案站乙");
 
   // 进入方案页，新建方案
-  await page.getByRole("link", { name: "接口方案", exact: true }).click();
+  await clickNavLink(page, "配置方案");
   await page.getByRole("button", { name: "新建方案" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("方案名称").fill("e2e方案");
@@ -106,7 +107,7 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   await expect(page.getByTestId("profile-name-view")).toHaveText("e2e方案");
 
   // 删除方案 → 成员关系随之清除，配置地址立即失效
-  await page.getByRole("link", { name: "接口方案", exact: true }).click();
+  await clickNavLink(page, "配置方案");
   await page.getByRole("button", { name: "删除" }).click();
   await page.getByRole("button", { name: "确定" }).click();
   await expect(page.getByText("方案已删除")).toBeVisible();
@@ -128,7 +129,7 @@ test("方案编辑站点区：扁平列表、筛选与分页", async ({ page }) 
     createdIds.push(((await res.json()) as { id: number }).id);
   }
   try {
-    await page.getByRole("link", { name: "接口方案", exact: true }).click();
+    await clickNavLink(page, "配置方案");
     await page.getByRole("button", { name: "添加" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("方案名称").fill("e2e分页方案");

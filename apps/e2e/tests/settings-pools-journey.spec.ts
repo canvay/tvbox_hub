@@ -1,3 +1,4 @@
+import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 
 // 设置项池旅程：头部「添加」弹窗新增 flags/壁纸/spider → 方案编辑器可见 → 引用提示 → 删除后引用清空
@@ -5,7 +6,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await page.goto("/");
 
   // 视频解析页 Flags Tab：头部「添加」打开弹窗 → 填写 → 确定，列表出现新条目
-  await page.getByRole("link", { name: "视频解析" }).click();
+  await clickNavLink(page, "视频解析");
   await page.getByRole("tab", { name: "Flags" }).click();
   await page.getByRole("button", { name: "添加" }).click();
   const addDialog = page.getByRole("dialog");
@@ -30,7 +31,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池壁纸" })).toBeVisible();
 
   // Jar 包页：弹窗新增带 ;md5; 后缀的地址，md5 自动拆出独立字段
-  await page.getByRole("link", { name: "爬虫包" }).click();
+  await clickNavLink(page, "爬虫包");
   await page.getByRole("button", { name: "添加" }).click();
   await addDialog.getByLabel("Spider 名称").fill("e2e池爬虫");
   await addDialog
@@ -66,7 +67,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await viewDialog.getByRole("button", { name: "关闭" }).click();
 
   // 方案编辑态能看到三池新条目（只读态不展示勾选项，先点编辑）
-  await page.getByRole("link", { name: "接口方案", exact: true }).click();
+  await clickNavLink(page, "配置方案");
   await page.getByTestId("edit-profile").click();
   await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
   await page.getByLabel("壁纸（单选，可不设）").click();
@@ -88,7 +89,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   });
 
   // 回到视频解析页 Flags Tab：删除被引用条目 → 删除确认弹窗提示引用方案 → 确认后引用清空
-  await page.getByRole("link", { name: "视频解析" }).click();
+  await clickNavLink(page, "视频解析");
   await page.getByRole("tab", { name: "Flags" }).click();
   const flagRow2 = page.locator("main").getByRole("listitem").filter({ hasText: "e2e池flag2" });
   await flagRow2.getByRole("button", { name: "删除 flag e2e池flag2" }).click();

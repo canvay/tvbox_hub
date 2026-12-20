@@ -1,3 +1,4 @@
+import { clickNavLink } from "./nav";
 import { test, expect, type Page } from "@playwright/test";
 import { clickRowAction } from "./row-actions";
 
@@ -30,7 +31,7 @@ async function closeFacet(page: Page, title: string) {
 test("外部直播源：抓取快照、解析预览并勾选导入频道", async ({ page }) => {
   await page.goto("/");
 
-  await page.getByRole("link", { name: "外部直播源" }).click();
+  await clickNavLink(page, "直播接口");
   await page.getByRole("button", { name: "添加" }).click();
   // 先填地址，失焦后自动取文件名作为名称；再手动改成目标名称
   await page.getByLabel("订阅地址").fill("http://localhost:3198/e2e-source.txt");
