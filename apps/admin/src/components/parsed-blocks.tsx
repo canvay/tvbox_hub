@@ -5,6 +5,7 @@ import {
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
@@ -59,7 +60,8 @@ type PreviewColumn<T> = {
   key: string;
   header: ReactNode;
   cell: (row: T) => ReactNode;
-  headClassName?: string;
+  /** 列宽类名（见 column-width.ts） */
+  className?: string;
   cellClassName?: string;
 };
 
@@ -68,7 +70,7 @@ function toColumnDefs<T>(columns: PreviewColumn<T>[]): ColumnDef<T>[] {
     id: column.key,
     header: typeof column.header === "string" ? column.header : () => column.header,
     cell: ({ row }) => column.cell(row.original),
-    meta: { thClassName: column.headClassName, tdClassName: column.cellClassName },
+    meta: { className: column.className, tdClassName: column.cellClassName },
     enableSorting: false,
   }));
 }
@@ -411,7 +413,7 @@ export function ParsedBlocks({
               setSelected,
               selectAllSitesWithJars,
             ),
-            headClassName: "w-10",
+            className: columnWidth.select,
             cell: (row: IndexedRow<PreviewEntry>) => {
               const entry = row.entry;
               return (
@@ -434,11 +436,13 @@ export function ParsedBlocks({
       key: "name",
       header: "名称",
       cell: (row) => row.entry.name,
-      cellClassName: "max-w-44 truncate font-medium",
+      className: columnWidth.name,
+      cellClassName: "truncate font-medium",
     },
     {
       key: "type",
       header: "类型",
+      className: columnWidth.compact,
       cell: (row) => (
         <Badge variant="outline">
           {row.entry.type} · {SITE_TYPE_LABELS[row.entry.type]}
@@ -450,6 +454,7 @@ export function ParsedBlocks({
     {
       key: "api",
       header: "接口地址",
+      className: columnWidth.address,
       cell: (row) => {
         const entry = row.entry;
         return (
@@ -476,11 +481,12 @@ export function ParsedBlocks({
           </div>
         );
       },
-      cellClassName: "max-w-80 font-mono text-xs text-muted-foreground",
+      cellClassName: "truncate font-mono text-xs text-muted-foreground",
     },
     {
       key: "flags",
       header: "标记",
+      className: columnWidth.medium,
       cell: (row) => {
         const entry = row.entry;
         const check = checks[row.index];
@@ -504,8 +510,8 @@ export function ParsedBlocks({
     },
     {
       key: "actions",
-      header: "操作",
-      headClassName: "w-24",
+      header: null,
+      className: columnWidth.actions,
       cell: (row) => (
         <DataTableRowActions
           label={`操作 ${row.entry.name}`}
@@ -533,7 +539,7 @@ export function ParsedBlocks({
           {
             key: "select",
             header: sectionSelectHeader(visibleLiveIndexes, selectedLives, setSelectedLives),
-            headClassName: "w-10",
+            className: columnWidth.select,
             cell: (row: IndexedRow<PreviewLive>) => (
               <Checkbox
                 checked={selectedLives.has(row.index)}
@@ -548,17 +554,20 @@ export function ParsedBlocks({
       key: "name",
       header: "名称",
       cell: (row) => row.entry.name,
-      cellClassName: "max-w-44 truncate font-medium",
+      className: columnWidth.name,
+      cellClassName: "truncate font-medium",
     },
     {
       key: "url",
       header: "订阅地址",
+      className: columnWidth.address,
       cell: (row) => <ExternalLink href={row.entry.url} className="text-muted-foreground" />,
-      cellClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground",
+      cellClassName: "truncate font-mono text-xs text-muted-foreground",
     },
     {
       key: "flags",
       header: "标记",
+      className: columnWidth.medium,
       cell: (row) =>
         row.entry.sourceExists && (
           <Badge variant="warning">外部直播源已存在 · 导入将更新</Badge>
@@ -566,8 +575,8 @@ export function ParsedBlocks({
     },
     {
       key: "actions",
-      header: "操作",
-      headClassName: "w-20",
+      header: null,
+      className: columnWidth.actions,
       cell: (row) => (
         <DataTableRowActions
           label={`操作 ${row.entry.name}`}
@@ -593,7 +602,7 @@ export function ParsedBlocks({
               selectedBuiltin,
               setSelectedBuiltin,
             ),
-            headClassName: "w-10",
+            className: columnWidth.select,
             cell: (row: IndexedRow<PreviewLiveGroup>) => (
               <Checkbox
                 checked={selectedBuiltin.has(row.index)}
@@ -607,6 +616,7 @@ export function ParsedBlocks({
     {
       key: "name",
       header: "分组名",
+      className: columnWidth.name,
       cell: (row) => (
         <>
           {row.entry.name}
@@ -615,24 +625,26 @@ export function ParsedBlocks({
           )}
         </>
       ),
-      cellClassName: "font-medium",
+      cellClassName: "truncate font-medium",
     },
     {
       key: "channels",
       header: "频道",
+      className: columnWidth.count,
       cell: (row) => `${row.entry.channels.length} 个频道`,
       cellClassName: "text-xs text-muted-foreground",
     },
     {
       key: "flags",
       header: "标记",
+      className: columnWidth.medium,
       cell: (row) =>
         row.entry.groupExists && <Badge variant="warning">同名分组已存在 · 将归并</Badge>,
     },
     {
       key: "actions",
-      header: "操作",
-      headClassName: "w-20",
+      header: null,
+      className: columnWidth.actions,
       cell: (row) => (
         <DataTableRowActions
           label={`操作内置分组 ${row.entry.name}`}
@@ -654,7 +666,7 @@ export function ParsedBlocks({
           {
             key: "select",
             header: sectionSelectHeader(visibleParseIndexes, selectedParses, setSelectedParses),
-            headClassName: "w-10",
+            className: columnWidth.select,
             cell: (row: IndexedRow<PreviewParse>) => (
               <Checkbox
                 checked={selectedParses.has(row.index)}
@@ -669,11 +681,13 @@ export function ParsedBlocks({
       key: "name",
       header: "名称",
       cell: (row) => row.entry.name,
-      cellClassName: "max-w-44 truncate font-medium",
+      className: columnWidth.name,
+      cellClassName: "truncate font-medium",
     },
     {
       key: "type",
       header: "类型",
+      className: columnWidth.compact,
       cell: (row) => (
         <Badge variant="outline">
           {row.entry.type} · {PARSE_TYPE_LABELS[row.entry.type]}
@@ -683,12 +697,14 @@ export function ParsedBlocks({
     {
       key: "url",
       header: "地址",
+      className: columnWidth.address,
       cell: (row) => <ExternalLink href={row.entry.url} className="text-muted-foreground" />,
-      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+      cellClassName: "truncate font-mono text-xs text-muted-foreground",
     },
     {
       key: "flags",
       header: "标记",
+      className: columnWidth.medium,
       cell: (row) =>
         row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
     },
@@ -700,7 +716,7 @@ export function ParsedBlocks({
           {
             key: "select",
             header: sectionSelectHeader(visibleSpiderIndexes, selectedSpiders, setSelectedSpiders),
-            headClassName: "w-10",
+            className: columnWidth.select,
             cell: (row: IndexedRow<PreviewSpider>) => (
               <Checkbox
                 checked={selectedSpiders.has(row.index)}
@@ -715,11 +731,13 @@ export function ParsedBlocks({
       key: "name",
       header: "名称",
       cell: (row) => row.entry.name,
-      cellClassName: "max-w-44 truncate font-medium",
+      className: columnWidth.name,
+      cellClassName: "truncate font-medium",
     },
     {
       key: "source",
       header: "来源",
+      className: columnWidth.compact,
       cell: (row) => (
         <Badge variant="outline">
           {row.entry.source === "site"
@@ -733,12 +751,14 @@ export function ParsedBlocks({
     {
       key: "url",
       header: "地址",
+      className: columnWidth.address,
       cell: (row) => <ExternalLink href={row.entry.url} className="text-muted-foreground" />,
-      cellClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground",
+      cellClassName: "truncate font-mono text-xs text-muted-foreground",
     },
     {
       key: "flags",
       header: "标记",
+      className: columnWidth.medium,
       cell: (row) =>
         row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
     },
@@ -954,7 +974,7 @@ export function ParsedBlocks({
                         </Button>
                       </div>
                     )}
-                    <DataTableView table={siteTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} />
+                    <DataTableView table={siteTable} bordered={!isDetail} />
                     <Dialog
                       open={rawJsonFor !== null}
                       onOpenChange={(open) => {
@@ -1001,7 +1021,7 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <DataTableView table={liveTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
+                    <DataTableView table={liveTable} bordered={!isDetail} showPagination={false} />
                     <Dialog
                       open={rawLiveFor !== null}
                       onOpenChange={(open) => {
@@ -1048,7 +1068,7 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <DataTableView table={builtinTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
+                    <DataTableView table={builtinTable} bordered={!isDetail} showPagination={false} />
                     <Dialog
                       open={rawBuiltinFor !== null}
                       onOpenChange={(open) => {
@@ -1112,7 +1132,7 @@ export function ParsedBlocks({
                         </SelectContent>
                       </Select>
                     </div>
-                    <DataTableView table={parseTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
+                    <DataTableView table={parseTable} bordered={!isDetail} showPagination={false} />
                 </div>
               </CollapsibleSection>
             )}
@@ -1128,7 +1148,7 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <DataTableView table={spiderTable} bordered={!isDetail} tableClassName={isDetail ? "table-fixed" : undefined} showPagination={false} />
+                    <DataTableView table={spiderTable} bordered={!isDetail} showPagination={false} />
                 </div>
               </CollapsibleSection>
             )}

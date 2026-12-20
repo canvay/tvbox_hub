@@ -7,3 +7,4 @@ export { DataTableFacetedFilter, type FacetOption } from "./faceted-filter";
 export { DataTableViewOptions } from "./view-options";
 export { useDataTable } from "./use-data-table";
 export { DataTableRowActions, type RowAction } from "./row-actions";
+export { columnWidth } from "./column-width";

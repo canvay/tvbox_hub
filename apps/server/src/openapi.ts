@@ -2587,6 +2587,33 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/settings-pools/spider-jars/batch/delete": {
+      post: {
+        tags: ["设置项池"],
+        operationId: "batchDeleteSpiderJars",
+        summary: "批量删除 spider jar",
+        description: "按 ids 批量删除 spider jar，单次最多 100 条；引用它们的方案 spiderId 与绑定接口的 jarId 由外键置 null，不存在的 id 计入 missing。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "删除完成，返回 deleted 与 missing" },
+          "400": { description: "ids 非法", content: { "application/json": { schema: errorResponse } } },
+          "401": { description: "未登录或会话已过期", content: { "application/json": { schema: errorResponse } } },
+        },
+      },
+    },
     "/api/settings-pools/spider-jars/{id}": {
       put: {
         tags: ["设置项池"],

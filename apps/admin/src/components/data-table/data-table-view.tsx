@@ -41,7 +41,8 @@ export function DataTableView<TData>({
   children,
 }: DataTableViewProps<TData>) {
   const rows = table.getRowModel().rows;
-  const colSpan = Math.max(1, table.getVisibleLeafColumns().length);
+  const leafColumns = table.getVisibleLeafColumns();
+  const colSpan = Math.max(1, leafColumns.length);
 
   return (
     <div
@@ -53,14 +54,18 @@ export function DataTableView<TData>({
     >
       {toolbar}
       <div className={cn("overflow-hidden", bordered && "rounded-md border")}>
-        <UiTable className={tableClassName}>
+        <UiTable className={cn("table-auto", tableClassName)}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="group/row">
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
-                    className={cn(header.column.columnDef.meta?.thClassName)}
+                    className={cn(
+                      "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
+                      header.column.columnDef.meta?.className,
+                      header.column.columnDef.meta?.thClassName,
+                    )}
                   >
                     {header.isPlaceholder
                       ? null
@@ -87,7 +92,11 @@ export function DataTableView<TData>({
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      className={cn(cell.column.columnDef.meta?.tdClassName)}
+                      className={cn(
+                        "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
+                        cell.column.columnDef.meta?.className,
+                        cell.column.columnDef.meta?.tdClassName,
+                      )}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>

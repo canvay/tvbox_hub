@@ -26,6 +26,7 @@ import {
   DataTableRowActions,
   DataTableToolbar,
   DataTableView,
+  columnWidth,
 } from "@/components/data-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
@@ -309,13 +310,13 @@ function SitesPage() {
       ),
       enableSorting: false,
       enableHiding: false,
-      meta: { thClassName: "w-10" },
+      meta: { className: columnWidth.select },
     },
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
       cell: ({ row }) => row.original.name,
-      meta: { label: "名称", tdClassName: "max-w-44 truncate font-medium" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
     {
       accessorKey: "type",
@@ -330,7 +331,7 @@ function SitesPage() {
           </Badge>
         );
       },
-      meta: { label: "类型" },
+      meta: { label: "类型", className: columnWidth.compact },
     },
     {
       accessorKey: "url",
@@ -355,7 +356,7 @@ function SitesPage() {
           </div>
         );
       },
-      meta: { label: "接口地址", tdClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground" },
+      meta: { label: "接口地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
     },
     {
       id: "site",
@@ -382,17 +383,18 @@ function SitesPage() {
           <span className="text-subtle">未关联</span>
         );
       },
-      meta: { label: "所属站点", tdClassName: "max-w-36 truncate text-sm" },
+      meta: { label: "所属站点", className: columnWidth.medium, tdClassName: "truncate text-sm" },
     },
     {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
       cell: ({ row }) => row.original.remark ?? "-",
-      meta: { label: "备注", tdClassName: "max-w-40 truncate text-muted-foreground" },
+      meta: { label: "备注", className: columnWidth.remark, tdClassName: "truncate text-muted-foreground" },
     },
     {
       id: "actions",
-      header: "操作",
+      header: () => null,
+      meta: { className: columnWidth.actions },
       cell: ({ row }) => {
         const site = row.original;
         return (

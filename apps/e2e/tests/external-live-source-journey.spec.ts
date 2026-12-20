@@ -80,8 +80,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
 
   // 分块默认收起；展开频道组后频道以表格展示
   await page.getByRole("button", { name: "切换频道组 e2e直播组" }).click();
-  await expect(page.getByRole("columnheader", { name: "频道名" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "操作" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "频道名 / 线路" })).toBeVisible();
 
   // 操作列检测按钮：逐条探测线路，汇总与弹窗内均显示连通结果
   const channelRow = page.locator("tbody tr", { hasText: "e2e外部频道" });

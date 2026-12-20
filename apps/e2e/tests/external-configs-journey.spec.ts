@@ -49,9 +49,11 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   const sourceRow = page.getByRole("row", { name: /e2e外部数据源/ });
   await expect(sourceRow).toBeVisible();
 
-  // 地址级检测：成功写回站点数与响应耗时
+  // 地址级检测：成功写回站点数与响应耗时（站点数独立成列）
   await sourceRow.getByRole("button", { name: /检测/ }).click();
-  await expect(sourceRow.getByText(/2 个站点 · \d+ms/)).toBeVisible();
+  await expect(sourceRow.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  await expect(sourceRow.getByText(/可达/)).toBeVisible();
+  await expect(sourceRow.getByText(/\d+ms/)).toBeVisible();
 
   // 查看详情：整页详情页，URL 带 hash；JSON 默认折叠、展开限高
   await clickRowAction(page, sourceRow, "查看详情");

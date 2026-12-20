@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CollapsibleSection, notify, PageHeader, StateEmpty } from "@/components/common";
-import { DataTableRowActions, DataTableView, useDataTable } from "@/components/data-table";
+import { DataTableRowActions, DataTableView, useDataTable, columnWidth } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, AlertTriangle, ArrowLeft, ChevronDown, Pencil, RefreshCw } from "lucide-react";
 import {
@@ -149,7 +149,7 @@ function ChannelTable({
     getRowId: rowKey,
     getSubRows: (row) => (row.kind === "channel" ? row.subRows : undefined),
   });
-  return <DataTableView table={table} tableClassName="table-fixed" bordered={false} />;
+  return <DataTableView table={table} bordered={false} />;
 }
 
 /** 外部直播源详情：基础信息 + 解析结果；组名/频道名悬停编辑，频道可展开成线路子行 */
@@ -461,7 +461,7 @@ function ExternalLiveSourceDetailPage({
       },
       enableSorting: false,
       enableHiding: false,
-      meta: { thClassName: "w-[5%]" },
+      meta: { className: "w-12" },
     },
     {
       id: "select",
@@ -496,7 +496,7 @@ function ExternalLiveSourceDetailPage({
       },
       enableSorting: false,
       enableHiding: false,
-      meta: { thClassName: "w-[7%]" },
+      meta: { className: columnWidth.select },
     },
     {
       id: "name",
@@ -521,7 +521,7 @@ function ExternalLiveSourceDetailPage({
           />
         );
       },
-      meta: { thClassName: "w-[24%]" },
+      meta: { className: columnWidth.wide },
     },
     {
       id: "urls",
@@ -543,7 +543,7 @@ function ExternalLiveSourceDetailPage({
           </span>
         );
       },
-      meta: { thClassName: "w-[32%]" },
+      meta: { className: columnWidth.address },
     },
     {
       id: "check",
@@ -583,11 +583,11 @@ function ExternalLiveSourceDetailPage({
           </Badge>
         );
       },
-      meta: { thClassName: "w-[19%]" },
+      meta: { className: columnWidth.compact },
     },
     {
       id: "actions",
-      header: "操作",
+      header: () => null,
       cell: ({ row }) => {
         if (row.original.kind === "line") {
           const node = row.original;
@@ -629,7 +629,7 @@ function ExternalLiveSourceDetailPage({
       },
       enableSorting: false,
       enableHiding: false,
-      meta: { thClassName: "w-[13%]" },
+      meta: { className: columnWidth.actions },
     },
   ];
 

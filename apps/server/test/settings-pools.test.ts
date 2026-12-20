@@ -464,4 +464,55 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
     const cfgB = (await (await req("/api/config/p/top-spider-test.json")).json()) as TvboxRepoConfig;
     expect(cfgB.sites[0]!.jar).toBe("https://jar.example.com/other.jar");
   });
+
+  it("批量删除爬虫包：解除方案与接口引用，返回删除数与不存在数", async () => {
+    const { req, overview, createProfile } = await makeApp();
+    const mkJar = async (name: string, file: string) => {
+      const res = await req("/api/settings-pools/spider-jars", {
+        method: "POST",
+        body: JSON.stringify({ name, url: `https://jar.example.com/${file}` }),
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as { id: number };
+    };
+    const jarA = await mkJar("批量甲", "batch-a.jar");
+    const jarB = await mkJar("批量乙", "batch-b.jar");
+    const jarC = await mkJar("保留丙", "batch-c.jar");
+
+    const profile = await createProfile("batch-jar-test");
+    await req(`/api/profiles/${profile.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ spiderId: jarA.id }),
+    });
+    const siteRes = await req("/api/sites", {
+      method: "POST",
+      body: JSON.stringify({ name: "批量绑定接口", type: 3, url: "csp_BATCH", spiderType: "java", jarId: jarB.id }),
+    });
+    const site = (await siteRes.json()) as { id: number };
+
+    const res = await req("/api/settings-pools/spider-jars/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [jarA.id, jarB.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: 2, missing: 1 });
+
+    const left = (await overview()).spiderJars;
+    expect(left.map((j) => j.id)).toEqual([jarC.id]);
+    const sites = (await (await req("/api/sites")).json()) as {
+      items: Array<{ id: number; jarId: number | null }>;
+    };
+    expect(sites.items.find((s) => s.id === site.id)!.jarId).toBeNull();
+    const cfg = (await (await req("/api/config/p/batch-jar-test.json")).json()) as TvboxRepoConfig;
+    expect(cfg.spider).toBe("");
+
+    expect(
+      (
+        await req("/api/settings-pools/spider-jars/batch/delete", {
+          method: "POST",
+          body: JSON.stringify({ ids: ["x"] }),
+        })
+      ).status,
+    ).toBe(400);
+  });
 });

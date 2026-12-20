@@ -1,6 +1,5 @@
 import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
-import { clickRowAction } from "./row-actions";
 
 // 解析器旅程：添加 → 入默认方案成员 → 配置含 → 移出成员 → 配置排除 → 删除
 test("解析器旅程：添加、成员关系、配置输出与排除、删除", async ({ page }) => {
@@ -55,7 +54,7 @@ test("解析器旅程：添加、成员关系、配置输出与排除、删除",
   expect(cfg3.parses.some((p) => p.name === "e2e解析器")).toBe(false);
 
   // 删除
-  await clickRowAction(page, row, "删除");
+  await row.getByRole("button", { name: "删除 e2e解析器" }).click();
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("row", { name: /e2e解析器/ })).toHaveCount(0);
 });

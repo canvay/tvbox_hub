@@ -54,7 +54,7 @@ function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [first, second, third] = raw.split("/");
   if (first === "parse") return { page: "external", param: "parse" };
-  // 旧「Flags」独立页路由兼容：落到「视频解析」页的 Flags Tab
+  // 旧「Flags」独立页路由兼容：落到「视频解析」页的解析标记 Tab
   if (first === "flags") return { page: "parses", param: "flags" };
   // 旧「频道管理」路由兼容：直接落到拆分后的「直播分组」页
   if (first === "lives") return { page: "liveGroups" };
@@ -154,7 +154,7 @@ export default function App() {
                   <LiveSubscriptions initialId={route.param} />
                 )}
                 {route.page === "parses" && (
-                  <Parses initialTab={route.param === "flags" ? "flags" : "parsers"} />
+                  <Parses initialTab={route.param === "flags" ? "flags" : "parses"} />
                 )}
                 {route.page === "wallpapers" && <PoolPage kind="wallpapers" />}
                 {route.page === "spiderJars" && <PoolPage kind="spider-jars" />}

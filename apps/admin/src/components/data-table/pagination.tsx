@@ -29,12 +29,12 @@ export function DataTablePagination<TData>({
     <div
       className={cn("flex flex-wrap items-center justify-between gap-3 px-1", className)}
     >
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
         <Select
           value={`${table.getState().pagination.pageSize}`}
           onValueChange={(value) => table.setPageSize(Number(value))}
         >
-          <SelectTrigger className="h-8 w-18">
+          <SelectTrigger className="h-8 w-32 shrink-0">
             <SelectValue placeholder={table.getState().pagination.pageSize} />
           </SelectTrigger>
           <SelectContent side="top">
@@ -48,7 +48,7 @@ export function DataTablePagination<TData>({
         <span className="tabular-nums">共 {totalRows} 条</span>
       </div>
 
-      <div className="flex items-center gap-3 text-sm text-muted-foreground">
+      <div className="flex shrink-0 items-center gap-3 text-sm text-muted-foreground">
         <span className="tabular-nums">
           第 {currentPage} / {totalPages} 页
         </span>

@@ -13,6 +13,7 @@ import {
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -142,13 +143,13 @@ function LiveChannelsPage() {
         ),
         enableSorting: false,
         enableHiding: false,
-        meta: { thClassName: "w-10" },
+        meta: { className: columnWidth.select },
       },
       {
         accessorKey: "name",
         header: ({ column }) => <DataTableColumnHeader column={column} title="频道名称" />,
         cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-        meta: { label: "频道名称" },
+        meta: { label: "频道名称", className: columnWidth.name, tdClassName: "truncate" },
       },
       {
         id: "groups",
@@ -189,11 +190,12 @@ function LiveChannelsPage() {
             {row.original.urls.length}
           </Button>
         ),
-        meta: { label: "线路", tdClassName: "tabular-nums" },
+        meta: { label: "线路", className: columnWidth.count, tdClassName: "tabular-nums" },
       },
       {
         id: "actions",
-        header: "操作",
+        header: () => null,
+        meta: { className: columnWidth.actions },
         cell: ({ row }) => (
           <DataTableRowActions
             label={`操作 ${row.original.name}`}

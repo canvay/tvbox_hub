@@ -13,6 +13,7 @@ import {
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Copy, Download, Eye, Pencil, Plus, Trash2 } from "lucide-react";
@@ -189,13 +190,13 @@ function ChannelGroupsPage() {
       ),
       enableSorting: false,
       enableHiding: false,
-      meta: { thClassName: "w-10" },
+      meta: { className: columnWidth.select },
     },
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      meta: { label: "名称" },
+      meta: { label: "名称", tdClassName: "truncate" },
     },
     {
       accessorKey: "password",
@@ -206,7 +207,7 @@ function ChannelGroupsPage() {
         ) : (
           <span className="text-muted-foreground">-</span>
         ),
-      meta: { label: "密码" },
+      meta: { label: "密码", className: columnWidth.short },
     },
     {
       id: "channels",
@@ -222,11 +223,12 @@ function ChannelGroupsPage() {
           {row.original.channels.length}
         </Button>
       ),
-      meta: { label: "频道数", tdClassName: "tabular-nums" },
+      meta: { label: "频道数", className: columnWidth.count, tdClassName: "tabular-nums" },
     },
     {
       id: "actions",
-      header: "操作",
+      header: () => null,
+      meta: { className: columnWidth.actions },
       cell: ({ row }) => {
         const g = row.original;
         return (

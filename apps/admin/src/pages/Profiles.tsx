@@ -332,11 +332,11 @@ function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
 
   return (
     <div className="rounded-base border border-border">
-      <Table>
+      <Table className="table-auto">
         <TableHeader>
           <TableRow>
-            <TableHead>名称</TableHead>
-            <TableHead>接口</TableHead>
+            <TableHead className="w-48">名称</TableHead>
+            <TableHead className="max-w-0">接口</TableHead>
             <TableHead className="w-24">全局搜索</TableHead>
             <TableHead className="w-24">快捷搜索</TableHead>
             <TableHead className="w-24">菜单隐藏</TableHead>
@@ -345,13 +345,13 @@ function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.key}>
-              <TableCell>
+              <TableCell className="w-48 truncate">
                 <div className="font-medium">{row.name}</div>
                 {row.siteName && (
                   <div className="text-xs text-muted-foreground">{row.siteName}</div>
                 )}
               </TableCell>
-              <TableCell className="max-w-96 font-mono text-xs text-muted-foreground">
+              <TableCell className="max-w-0 truncate font-mono text-xs text-muted-foreground">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="min-w-0 flex-1 truncate">{row.url || "—"}</span>
                   {row.jarLabel && (
@@ -359,9 +359,9 @@ function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
                   )}
                 </div>
               </TableCell>
-              <TableCell className="text-xs text-muted-foreground">{row.searchable}</TableCell>
-              <TableCell className="text-xs text-muted-foreground">{row.quickSearch}</TableCell>
-              <TableCell className="text-xs text-muted-foreground">{row.hide}</TableCell>
+              <TableCell className="w-24 text-xs text-muted-foreground">{row.searchable}</TableCell>
+              <TableCell className="w-24 text-xs text-muted-foreground">{row.quickSearch}</TableCell>
+              <TableCell className="w-24 text-xs text-muted-foreground">{row.hide}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -384,18 +384,18 @@ function LiveReadonlyTable({ rows }: { rows: LiveReadonlyRow[] }) {
 
   return (
     <div className="rounded-base border border-border">
-      <Table>
+      <Table className="table-auto">
         <TableHeader>
           <TableRow>
-            <TableHead>名称</TableHead>
-            <TableHead className="w-24">类型</TableHead>
-            <TableHead>地址</TableHead>
+            <TableHead className="w-48">名称</TableHead>
+            <TableHead className="w-28">类型</TableHead>
+            <TableHead className="max-w-0">地址</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.key}>
-              <TableCell className="max-w-64 truncate">
+              <TableCell className="w-48 truncate">
                 <Button
                   variant="link"
                   className="h-auto p-0 font-medium"
@@ -406,8 +406,8 @@ function LiveReadonlyTable({ rows }: { rows: LiveReadonlyRow[] }) {
                   {row.name}
                 </Button>
               </TableCell>
-              <TableCell className="text-xs text-muted-foreground">{row.kindLabel}</TableCell>
-              <TableCell className="max-w-96 truncate font-mono text-xs text-muted-foreground">
+              <TableCell className="w-28 text-xs text-muted-foreground">{row.kindLabel}</TableCell>
+              <TableCell className="max-w-0 truncate font-mono text-xs text-muted-foreground">
                 {row.address}
               </TableCell>
             </TableRow>

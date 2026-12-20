@@ -15,6 +15,7 @@ import {
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
@@ -436,29 +437,41 @@ function ExternalConfigsPage({
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
       cell: ({ row }) => row.original.name,
-      meta: { label: "名称", tdClassName: "max-w-40 truncate font-medium" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
     {
       accessorKey: "url",
       header: "配置地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
-      meta: { label: "配置地址", tdClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground" },
+      meta: { label: "配置地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
     },
     {
       id: "health",
       header: "健康状况",
       cell: ({ row }) => renderLastCheck(row.original),
-      meta: { label: "健康状况" },
+      meta: { label: "健康状况", className: columnWidth.compact },
+    },
+    {
+      id: "siteCount",
+      accessorFn: (rec) => rec.lastCheckSiteCount ?? -1,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="站点数" />,
+      cell: ({ row }) => (
+        <span className="tabular-nums text-muted-foreground">
+          {row.original.lastCheckSiteCount ?? "-"}
+        </span>
+      ),
+      meta: { label: "站点数", className: columnWidth.short },
     },
     {
       accessorKey: "remark",
       header: "备注",
       cell: ({ row }) => row.original.remark ?? "-",
-      meta: { label: "备注", tdClassName: "max-w-32 truncate text-muted-foreground" },
+      meta: { label: "备注", className: columnWidth.remark, tdClassName: "truncate text-muted-foreground" },
     },
     {
       id: "actions",
-      header: "操作",
+      header: () => null,
+      meta: { className: columnWidth.actions },
       cell: ({ row }) => {
         const rec = row.original;
         return (
@@ -606,12 +619,13 @@ function ExternalConfigsPage({
       return <span className="text-xs text-subtle">未测</span>;
     }
     const ok = rec.lastCheckStatus === "ok";
-    const count = rec.lastCheckSiteCount == null ? "-" : `${rec.lastCheckSiteCount} 个站点`;
-    const latency = rec.lastCheckLatencyMs == null ? "" : ` · ${rec.lastCheckLatencyMs}ms`;
+    const latency = rec.lastCheckLatencyMs == null ? "" : `${rec.lastCheckLatencyMs}ms`;
     return (
       <div className="flex items-center gap-2">
         <Badge variant={ok ? "ok" : "danger"} className="w-fit">{ok ? "可达" : "失败"}</Badge>
-        <span className="text-xs text-muted-foreground whitespace-nowrap">{count}{latency}</span>
+        {latency && (
+          <span className="text-xs text-muted-foreground whitespace-nowrap">{latency}</span>
+        )}
       </div>
     );
   }

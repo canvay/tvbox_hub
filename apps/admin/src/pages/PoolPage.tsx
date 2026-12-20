@@ -8,11 +8,13 @@ import {
   StateEmpty,
 } from "@/components/common";
 import {
+  DataTableBulkActions,
   DataTableColumnHeader,
   DataTableRowActions,
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -24,6 +26,7 @@ import type {
   WallpaperPoolItem,
 } from "@tvbox-hub/shared";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -146,22 +149,47 @@ function makeJarColumns({
 }): ColumnDef<SpiderJarPoolItem>[] {
   return [
     {
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="全选本页"
+          className="translate-y-0.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={`选择 ${row.original.name}`}
+          className="translate-y-0.5"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { className: columnWidth.select },
+    },
+    {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="标题" />,
       cell: ({ row }) => row.original.name,
-      meta: { label: "标题", tdClassName: "font-medium" },
+      meta: { label: "标题", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
     {
       accessorKey: "url",
       header: "地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} />,
-      meta: { label: "地址", tdClassName: "max-w-96 truncate font-mono text-xs text-muted-foreground" },
+      meta: { label: "地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
     },
     {
       accessorKey: "md5",
       header: ({ column }) => <DataTableColumnHeader column={column} title="md5" />,
       cell: ({ row }) => row.original.md5 || "—",
-      meta: { label: "md5", tdClassName: "font-mono text-xs" },
+      meta: { label: "md5", className: columnWidth.wide, tdClassName: "truncate font-mono text-xs" },
     },
     {
       id: "interfaces",
@@ -178,11 +206,12 @@ function makeJarColumns({
           {row.original.interfaceCount}
         </Button>
       ),
-      meta: { label: "接口", tdClassName: "tabular-nums" },
+      meta: { label: "接口", className: columnWidth.count, tdClassName: "tabular-nums" },
     },
     {
       id: "actions",
-      header: "操作",
+      header: () => null,
+      meta: { className: columnWidth.actions },
       cell: ({ row }) => (
         <DataTableRowActions
           label={`操作 Jar 包 ${row.original.name}`}
@@ -228,6 +257,8 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   const [form, setForm] = useState<FormState | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [batchDeleting, setBatchDeleting] = useState(false);
   /* 查看 Jar 包包含的接口：弹窗目标包 + 接口列表 */
   const [viewingJar, setViewingJar] = useState<{ id: number; name: string } | null>(null);
   const [jarInterfaces, setJarInterfaces] = useState<JarBoundInterface[]>([]);
@@ -339,6 +370,37 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     getRowId: (item) => String(item.id),
   });
 
+  async function handleBatchDelete() {
+    const ids = jarTable.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+    if (ids.length === 0) return;
+    setBatchDeleting(true);
+    try {
+      const res = await fetch("/api/settings-pools/spider-jars/batch/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        deleted?: number;
+        missing?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        notify.error(body.error ?? "批量删除失败");
+        return;
+      }
+      notify.success(
+        `已删除 ${body.deleted ?? 0} 个爬虫包` +
+          (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
+      setBatchDeleteOpen(false);
+      jarTable.resetRowSelection();
+      await load();
+    } finally {
+      setBatchDeleting(false);
+    }
+  }
+
   if (loading) return <Spinner text={`加载${meta.title}…`} />;
 
   return (
@@ -361,7 +423,19 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
               table={jarTable}
               toolbar={<DataTableToolbar table={jarTable} />}
               empty={<StateEmpty description={meta.emptyHint} />}
-            />
+            >
+              <DataTableBulkActions table={jarTable} entityName="爬虫包">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={batchDeleting}
+                  onClick={() => setBatchDeleteOpen(true)}
+                >
+                  <Trash2 className="size-4" />
+                  批量删除
+                </Button>
+              </DataTableBulkActions>
+            </DataTableView>
           ) : (
             <ul className="divide-y divide-border rounded-base border border-border">
               {items.map((item) => (
@@ -484,6 +558,20 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         }
         busy={busy}
         onConfirm={() => void confirmDelete()}
+      />
+
+      {/* 批量删除确认 */}
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="确认批量删除？"
+        description={
+          <>
+            将删除已选的 {jarTable.getFilteredSelectedRowModel().rows.length} 个爬虫包；引用它们的方案 spider 将回退为空，绑定它们的 Java 接口将解除绑定。
+          </>
+        }
+        busy={batchDeleting}
+        onConfirm={() => void handleBatchDelete()}
       />
     </div>
   );

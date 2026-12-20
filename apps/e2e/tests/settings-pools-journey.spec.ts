@@ -1,26 +1,19 @@
 import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 
-// 设置项池旅程：头部「添加」弹窗新增 flags/壁纸/spider → 方案编辑器可见 → 引用提示 → 删除后引用清空
+// 设置项池旅程：解析标记标签新增/壁纸/spider 弹窗新增 → 方案编辑器可见 → 引用提示 → 删除后引用清空
 test("设置项池旅程：三池维护（flags 在视频解析页）、方案编辑器可见、引用提示与清理", async ({ page }) => {
   await page.goto("/");
 
-  // 视频解析页 Flags Tab：头部「添加」打开弹窗 → 填写 → 确定，列表出现新条目
+  // 视频解析页「解析标记」Tab：输入框填写 → 新增标记，标签出现
   await clickNavLink(page, "视频解析");
-  await page.getByRole("tab", { name: "Flags" }).click();
-  await page.getByRole("button", { name: "添加" }).click();
-  const addDialog = page.getByRole("dialog");
-  await expect(addDialog.getByRole("heading", { name: "新增 flag" })).toBeVisible();
-  await addDialog.getByLabel("新增 flag").fill("e2e池flag");
-  await addDialog.getByRole("button", { name: "确定" }).click();
-  const flagRow = page.locator("main").getByRole("listitem").filter({ hasText: "e2e池flag" });
-  await expect(flagRow).toBeVisible();
+  await page.getByRole("button", { name: "解析标记" }).click();
+  await page.getByLabel("新增标记").fill("e2e池flag2");
+  await page.getByRole("button", { name: "新增标记" }).click();
+  const flagTag = page.locator("main").getByText("e2e池flag2", { exact: true });
+  await expect(flagTag).toBeVisible();
 
-  await flagRow.getByRole("button", { name: "编辑 flag e2e池flag" }).click();
-  const editDialog = page.getByRole("dialog");
-  await editDialog.getByLabel("flag 值").fill("e2e池flag2");
-  await editDialog.getByRole("button", { name: "确定" }).click();
-  await expect(page.getByText("e2e池flag2")).toBeVisible();
+  const addDialog = page.getByRole("dialog");
 
   // 壁纸页：弹窗新增
   await page.getByRole("link", { name: "壁纸" }).click();
@@ -40,7 +33,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await addDialog.getByRole("button", { name: "确定" }).click();
   // Jar 包页改为表格：列头齐全，条目落在表格行里
   const jarTable = page.locator("main table");
-  for (const header of ["标题", "地址", "md5", "接口", "操作"]) {
+  for (const header of ["标题", "地址", "md5", "接口"]) {
     await expect(jarTable.getByRole("columnheader", { name: header })).toBeVisible();
   }
   const jarRow = jarTable.getByRole("row").filter({ hasText: "e2e池爬虫" });
@@ -88,14 +81,13 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
     data: { flagValues: ["e2e池flag2"] },
   });
 
-  // 回到视频解析页 Flags Tab：删除被引用条目 → 删除确认弹窗提示引用方案 → 确认后引用清空
+  // 回到视频解析页「解析标记」Tab：删除被引用标签 → 删除确认弹窗提示引用方案 → 确认后引用清空
   await clickNavLink(page, "视频解析");
-  await page.getByRole("tab", { name: "Flags" }).click();
-  const flagRow2 = page.locator("main").getByRole("listitem").filter({ hasText: "e2e池flag2" });
-  await flagRow2.getByRole("button", { name: "删除 flag e2e池flag2" }).click();
+  await page.getByRole("button", { name: "解析标记" }).click();
+  await page.getByRole("button", { name: "删除标记 e2e池flag2" }).click();
   await expect(page.getByText(/它正被 方案-e2e-pool-plan 引用/)).toBeVisible();
   await page.getByRole("button", { name: "确定" }).click();
-  await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池flag2" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "删除标记 e2e池flag2" })).toHaveCount(0);
 
   const members = (await (
     await page.request.get(`/api/profiles/${profile.id}/members`)

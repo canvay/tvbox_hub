@@ -27,6 +27,7 @@ import {
   DataTableRowActions,
   DataTableToolbar,
   DataTableView,
+  columnWidth,
 } from "@/components/data-table";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -301,13 +302,13 @@ function ExternalLiveSourcesPage() {
       ),
       enableSorting: false,
       enableHiding: false,
-      meta: { thClassName: "w-10" },
+      meta: { className: columnWidth.select },
     },
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      meta: { label: "名称" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       accessorKey: "category",
@@ -319,13 +320,13 @@ function ExternalLiveSourcesPage() {
           <span className="text-xs text-subtle">未识别</span>
         ),
       filterFn: arrayFilter,
-      meta: { label: "格式" },
+      meta: { label: "格式", className: columnWidth.short },
     },
     {
       accessorKey: "url",
       header: "订阅地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
-      meta: { label: "订阅地址", tdClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground" },
+      meta: { label: "订阅地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
     },
     {
       id: "health",
@@ -333,11 +334,12 @@ function ExternalLiveSourcesPage() {
       header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
       cell: ({ row }) => renderHealth(row.original),
       filterFn: arrayFilter,
-      meta: { label: "状态" },
+      meta: { label: "状态", className: columnWidth.compact },
     },
     {
       id: "actions",
-      header: "操作",
+      header: () => null,
+      meta: { className: columnWidth.actions },
       cell: ({ row }) => {
         const item = row.original;
         return (

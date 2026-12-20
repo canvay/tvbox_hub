@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { asc, eq, ne, and } from "drizzle-orm";
+import { asc, eq, ne, and, inArray } from "drizzle-orm";
 import {
   parseJarAddress,
   type JarInterfacesResponse,
@@ -20,6 +20,16 @@ import {
 const NAME_MAX = 50;
 const VALUE_MAX = 50;
 const URL_MAX = 500;
+const BATCH_MAX = 100;
+
+/** 从 { ids: number[] } 解析出批量删除 id；非法返回 null */
+function parseBatchIds(body: unknown): number[] | null {
+  const raw = (body as { ids?: unknown } | null)?.ids;
+  if (!Array.isArray(raw) || raw.length > BATCH_MAX) return null;
+  const ids = raw.map(Number);
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return null;
+  return [...new Set(ids)];
+}
 
 /** 只接受明确的 http(s) 绝对地址（TVBox 客户端需要可直接访问的 URL） */
 function isHttpUrl(url: string): boolean {
@@ -216,6 +226,20 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
   });
 
   /* ---------------- spider-jars ---------------- */
+
+  // 批量删除：外键置 null，引用方案回退为空、绑定接口解除绑定
+  router.post("/spider-jars/batch/delete", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) {
+      return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    }
+    if (ids.length === 0) return c.json({ deleted: 0, missing: 0 });
+    const rows = await db
+      .delete(spiderJars)
+      .where(inArray(spiderJars.id, ids))
+      .returning({ id: spiderJars.id });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
+  });
 
   /** 查询绑定到某 Jar 包的 Java 站点接口，供方案编辑器选包后展开勾选 */
   router.get("/spider-jars/:id/interfaces", async (c) => {

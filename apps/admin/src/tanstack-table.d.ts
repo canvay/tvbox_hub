@@ -4,7 +4,7 @@ declare module "@tanstack/react-table" {
   interface ColumnMeta<TData, TValue> {
     /** 视图选项中展示的中文列名 */
     label?: string;
-    /** 同时作用于表头与单元格 */
+    /** 同时作用于表头与单元格（如列宽类） */
     className?: string;
     thClassName?: string;
     tdClassName?: string;

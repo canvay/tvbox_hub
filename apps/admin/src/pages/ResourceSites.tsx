@@ -13,6 +13,7 @@ import {
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
@@ -322,7 +323,7 @@ function ResourceSitesPage() {
       ),
       enableSorting: false,
       enableHiding: false,
-      meta: { thClassName: "w-10" },
+      meta: { className: columnWidth.select },
     },
     {
       accessorKey: "name",
@@ -333,7 +334,7 @@ function ResourceSitesPage() {
           {row.original.name}
         </div>
       ),
-      meta: { label: "名称", tdClassName: "font-medium" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
     {
       accessorKey: "host",
@@ -343,7 +344,7 @@ function ResourceSitesPage() {
           {`https://${row.original.host}`}
         </ExternalLink>
       ),
-      meta: { label: "网址", tdClassName: "max-w-72 truncate font-mono text-xs text-muted-foreground" },
+      meta: { label: "网址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
     },
     {
       id: "interfaces",
@@ -359,7 +360,7 @@ function ResourceSitesPage() {
           {row.original.interfaceCount}
         </Button>
       ),
-      meta: { label: "接口" },
+      meta: { label: "接口", className: columnWidth.count },
     },
     {
       id: "health",
@@ -386,17 +387,18 @@ function ResourceSitesPage() {
         );
       },
       filterFn: healthFilterFn,
-      meta: { label: "状态（延迟）" },
+      meta: { label: "状态（延迟）", className: columnWidth.compact },
     },
     {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
       cell: ({ row }) => row.original.remark ?? "-",
-      meta: { label: "备注", tdClassName: "max-w-60 truncate text-muted-foreground" },
+      meta: { label: "备注", className: columnWidth.remark, tdClassName: "truncate text-muted-foreground" },
     },
     {
       id: "actions",
-      header: "操作",
+      header: () => null,
+      meta: { className: columnWidth.actions },
       cell: ({ row }) => {
         const site = row.original;
         return (
@@ -431,7 +433,7 @@ function ResourceSitesPage() {
       accessorKey: "checkedAt",
       header: ({ column }) => <DataTableColumnHeader column={column} title="时间" />,
       cell: ({ row }) => new Date(row.original.checkedAt).toLocaleString("zh-CN"),
-      meta: { label: "时间", tdClassName: "text-xs text-muted-foreground" },
+      meta: { label: "时间", className: columnWidth.name, tdClassName: "text-xs text-muted-foreground" },
     },
     {
       id: "result",
@@ -440,20 +442,20 @@ function ResourceSitesPage() {
       cell: ({ row }) => (
         <Badge variant={row.original.ok ? "ok" : "danger"}>{row.original.ok ? "可用" : "失效"}</Badge>
       ),
-      meta: { label: "结果" },
+      meta: { label: "结果", className: columnWidth.short },
     },
     {
       id: "latency",
       accessorFn: (r) => r.latencyMs ?? -1,
       header: ({ column }) => <DataTableColumnHeader column={column} title="延迟" />,
       cell: ({ row }) => (row.original.latencyMs === null ? "-" : `${row.original.latencyMs}ms`),
-      meta: { label: "延迟", tdClassName: "tabular-nums" },
+      meta: { label: "延迟", className: columnWidth.count, tdClassName: "tabular-nums" },
     },
     {
       accessorKey: "reason",
       header: "原因",
       cell: ({ row }) => row.original.reason ?? "-",
-      meta: { label: "原因", tdClassName: "max-w-48 truncate text-muted-foreground" },
+      meta: { label: "原因", className: columnWidth.address, tdClassName: "truncate text-muted-foreground" },
     },
   ];
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { notify, StateEmpty } from "@/components/common";
-import { DataTableToolbar, DataTableView, useDataTable } from "@/components/data-table";
+import { DataTableToolbar, DataTableView, useDataTable, columnWidth } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResourceSiteDetail } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
@@ -57,19 +57,19 @@ export function ResourceSiteDetailDialog({
       accessorKey: "name",
       header: "名称",
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      meta: { label: "名称" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       accessorKey: "type",
       header: "类型",
       cell: ({ row }) => `${row.original.type} · ${SITE_TYPE_LABELS[row.original.type]}`,
-      meta: { label: "类型", tdClassName: "text-xs" },
+      meta: { label: "类型", className: columnWidth.compact, tdClassName: "truncate text-xs" },
     },
     {
       accessorKey: "url",
       header: "接口地址",
       cell: ({ row }) => row.original.url,
-      meta: { label: "接口地址", tdClassName: "max-w-80 truncate font-mono text-xs text-muted-foreground" },
+      meta: { label: "接口地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
     },
   ];
 
