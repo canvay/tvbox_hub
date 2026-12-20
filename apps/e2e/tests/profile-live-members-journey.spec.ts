@@ -36,7 +36,7 @@ test("方案编辑直播：三类成员、内置外链切换、排序与输出�
 
   try {
     // 新建方案并进入编辑态
-    await clickNavLink(page, "配置方案");
+    await clickNavLink(page, "配置接口");
     await page.getByRole("button", { name: "添加" }).click();
     const createDialog = page.getByRole("dialog");
     await createDialog.getByLabel("方案名称").fill("e2e直播成员方案");

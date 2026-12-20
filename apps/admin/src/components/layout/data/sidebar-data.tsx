@@ -8,7 +8,6 @@ import {
   Radio,
   Rss,
   Server,
-  SlidersHorizontal,
   Tv,
 } from "lucide-react";
 import type { SidebarData } from "../types";
@@ -27,6 +26,14 @@ export const sidebarData: SidebarData = {
     {
       title: "资源池",
       items: [
+        {
+          title: "外部源",
+          icon: Globe,
+          items: [
+            { title: "配置源", url: "#/external", icon: Layers, aliases: ["#/parse"] },
+            { title: "直播源", url: "#/externalLiveSources", icon: Rss },
+          ],
+        },
         {
           title: "影视",
           icon: Globe,
@@ -48,24 +55,10 @@ export const sidebarData: SidebarData = {
       ],
     },
     {
-      title: "配置",
+      title: "制作接口",
       items: [
-        {
-          title: "内部",
-          icon: SlidersHorizontal,
-          items: [
-            { title: "配置方案", url: "#/profiles", icon: Layers },
-            { title: "直播方案", url: "#/liveSubscriptions", icon: ListVideo },
-          ],
-        },
-        {
-          title: "外部",
-          icon: Globe,
-          items: [
-            { title: "配置接口", url: "#/external", icon: Layers, aliases: ["#/parse"] },
-            { title: "直播接口", url: "#/externalLiveSources", icon: Rss },
-          ],
-        },
+        { title: "配置接口", url: "#/profiles", icon: Layers },
+        { title: "直播接口", url: "#/liveSubscriptions", icon: ListVideo },
       ],
     },
     {

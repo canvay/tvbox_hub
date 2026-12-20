@@ -54,7 +54,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   });
 
   // 方案里设置该站点的展示与播放覆盖
-  await clickNavLink(page, "配置方案");
+  await clickNavLink(page, "配置接口");
   // 等详情数据回填完成（回填 effect 会把编辑态重置回查看态），再进入编辑
   await expect(page.getByText(/方案详情：/)).toBeVisible();
   await page.getByTestId("edit-profile").click();

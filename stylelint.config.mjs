@@ -6,6 +6,9 @@ export default {
     "**/dist/**",
     "**/storybook-static/**",
     "apps/admin/public/**",
+    "apps/e2e/playwright-report/**",
+    "apps/e2e/blob-report/**",
+    "apps/e2e/test-results/**",
   ],
   rules: {
     // Tailwind v4 指令（@theme/@utility/@custom-variant 等）与 @apply 参数不是标准 CSS 语法，放行
