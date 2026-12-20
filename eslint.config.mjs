@@ -1,4 +1,7 @@
 // @ts-check
+// 说明：typescript-eslint@8.76 的 peer 范围是 TypeScript <6.1，pnpm 会为其自动安装
+// typescript@6.0.3 作为解析器依赖；项目自身编译仍使用 TS 7.1.2
+// （见 docs/specs/typescript-7.1-upgrade.md）。
 import js from "@eslint/js";
 import prettier from "eslint-config-prettier/flat";
 import reactHooks from "eslint-plugin-react-hooks";
@@ -55,7 +58,28 @@ export default tseslint.config(
       // 只启用 React 官方两条核心规则；v7 新增的 Compiler 规则对本项目噪声过大
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
-      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      "react-refresh/only-export-components": [
+        "warn",
+        {
+          allowConstantExport: true,
+          // shadcn UI 组件常与 variants 一同导出，部分组件/context 文件也共享纯函数或 hook；
+          // 这些导出仅影响 HMR 粒度，不是组件错误，列入白名单保持规则对新导出仍有效
+          allowExportNames: [
+            "badgeVariants",
+            "buttonVariants",
+            "tabsListVariants",
+            "toggleVariants",
+            "useSidebar",
+            "useAuthActions",
+            "useLayout",
+            "useSearch",
+            "isLinesValid",
+            "submitParsedImport",
+            "reorder",
+            "siteTypeFacetConfig",
+          ],
+        },
+      ],
     },
   },
   {

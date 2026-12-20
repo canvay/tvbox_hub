@@ -120,6 +120,17 @@ pnpm test        # 服务端 seam 测试（Vitest，内存 SQLite）
 pnpm test:e2e    # 浏览器端到端（Playwright，真实双服务 + 临时数据库）
 ```
 
+## 代码检查
+
+```bash
+pnpm check        # ESLint + Stylelint + Prettier 格式检查（完整）
+pnpm lint:fix     # 自动修复 ESLint 问题
+pnpm stylelint:fix
+pnpm format       # 全仓库 Prettier 格式化
+```
+
+提交前由 husky + lint-staged 自动对暂存文件运行 ESLint / Stylelint / Prettier；首次克隆后执行 `pnpm install` 会通过 `prepare` 脚本安装 hook。PR 由 GitHub Actions 运行 `pnpm check`、`pnpm build`、`pnpm test`。
+
 ## 环境变量
 
 | 变量                | 必填     | 默认                | 说明                                                                                |

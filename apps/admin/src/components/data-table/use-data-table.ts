@@ -80,7 +80,7 @@ export function useDataTable<TData>({
     if (pageCount > 0 && pagination.pageIndex >= pageCount) {
       table.setPageIndex(pageCount - 1);
     }
-  }, [pageCount, pagination.pageIndex]);
+  }, [pageCount, pagination.pageIndex, table]);
 
   return { table, sorting, columnVisibility, rowSelection, pagination };
 }

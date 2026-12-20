@@ -73,13 +73,13 @@ function LiveChannelsPage() {
 
   const groupNameById = useMemo(() => new Map(groups.map((g) => [g.id, g.name])), [groups]);
 
-  function openChannelModal(channel: ChannelRow | null) {
+  const openChannelModal = useCallback((channel: ChannelRow | null) => {
     setEditingChannel(channel);
     setChannelName(channel?.name ?? "");
     setChannelLines(channel?.urls.length ? channel.urls : [{ url: "" }]);
     setChannelError(null);
     setChannelModalOpen(true);
-  }
+  }, []);
 
   async function handleSaveChannel(e: FormEvent) {
     e.preventDefault();
