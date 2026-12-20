@@ -30,5 +30,6 @@ Single-context 布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents
 
 ## 质量检查
 
-- 提交前运行 `pnpm check`（ESLint + Stylelint + Prettier 格式检查）。
-- 自动修复：`pnpm lint:fix`、`pnpm stylelint:fix`、`pnpm format`。
+- 提交前会由 husky + lint-staged 自动对暂存文件运行 ESLint / Stylelint / Prettier（并自动修复）。
+- 完整检查：`pnpm check`（ESLint + Stylelint + Prettier 格式检查）。
+- 自动修复全仓库：`pnpm lint:fix`、`pnpm stylelint:fix`、`pnpm format`。
