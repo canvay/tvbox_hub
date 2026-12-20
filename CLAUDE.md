@@ -20,6 +20,10 @@ Issues 以 GitHub Issues 为准（`canvay/tvbox_hub`），用 `gh` CLI 读写。
 
 Single-context 布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents/domain.md`。
 
+### Specs
+
+规格文档在 `docs/specs/`（按功能/主题命名）；改动相关模块前先查是否已有对应 spec，例如 TypeScript 版本与工具链约束见 `docs/specs/typescript-7.1-upgrade.md`。
+
 ## UI 实现约束
 
 - 实现 UI 时，**尽量复用现有组件，并使用 shadcn UI 组件库**；优先从 `components/ui/`、`components/common/` 中选取，没有对应组件时再用 `pnpm dlx shadcn@latest add <name>` 补齐，不手写等价 markup。
@@ -33,3 +37,4 @@ Single-context 布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents
 - 提交前会由 husky + lint-staged 自动对暂存文件运行 ESLint / Stylelint / Prettier（并自动修复）。
 - 完整检查：`pnpm check`（ESLint + Stylelint + Prettier 格式检查）。
 - 自动修复全仓库：`pnpm lint:fix`、`pnpm stylelint:fix`、`pnpm format`。
+- CI（GitHub Actions）在 push/PR 时运行 `pnpm check`、`pnpm build`、`pnpm test`。
