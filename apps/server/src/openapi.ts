@@ -899,6 +899,19 @@ export const openapiSpec: OpenApiDocument = {
         },
         example: { groupIds: [1, 2] },
       },
+      LiveChannelOrderRequest: {
+        type: "object",
+        required: ["channelIds"],
+        properties: {
+          channelIds: {
+            type: "array",
+            description: "该分组当前全部频道 id，按新的展示顺序排列（不重复）",
+            items: { type: "integer", minimum: 1 },
+            uniqueItems: true,
+          },
+        },
+        example: { channelIds: [2, 1] },
+      },
       LiveTxtImportRequest: {
         type: "object",
         required: ["text"],
@@ -2040,7 +2053,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["直播源"],
         operationId: "listLiveGroups",
         summary: "直播分组列表",
-        description: "返回全部分组及其嵌套频道（频道按 id 升序）。",
+        description: "返回全部分组及其嵌套频道（频道按组内展示顺序排列）。",
         responses: {
           "200": {
             description: "直播分组列表",
@@ -2283,6 +2296,47 @@ export const openapiSpec: OpenApiDocument = {
           },
           "409": {
             description: "频道名已存在",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+    "/api/lives/{id}/channels/order": {
+      put: {
+        tags: ["直播源"],
+        operationId: "reorderLiveGroupChannels",
+        summary: "调整频道在组内的展示顺序",
+        description:
+          "整体替换指定分组内频道的展示顺序；channelIds 必须恰好包含该分组当前全部频道且不重复。频道本身与其他组的归属不受影响。",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+            description: "分组 id",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LiveChannelOrderRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "返回按新顺序排列的 channelIds" },
+          "400": {
+            description: "分组 id 或 channelIds 非法（未覆盖全部组内频道）",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "404": {
+            description: "分组不存在",
             content: { "application/json": { schema: errorResponse } },
           },
         },

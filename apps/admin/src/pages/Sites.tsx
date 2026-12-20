@@ -344,7 +344,7 @@ function SitesPage() {
             </span>
             {site.spiderType === "java" && (
               <span className="shrink-0 text-subtle">
-                <span aria-hidden>{JAR_LINK_SYMBOL}</span> JAR:{" "}
+                <span aria-hidden>{JAR_LINK_SYMBOL}</span> 爬虫包:{" "}
                 {site.jarId ? (jarNameById.get(site.jarId) ?? "已失效") : "未绑定"}
               </span>
             )}
@@ -653,7 +653,7 @@ function SitesPage() {
             </div>
             {isJavaSite && (
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="site-jar">绑定的 Jar 包（Java 爬虫源）</Label>
+                <Label htmlFor="site-jar">绑定的爬虫包（Java 爬虫源）</Label>
                 <Select value={form.jarId} onValueChange={(v) => setForm({ ...form, jarId: v })}>
                   <SelectTrigger id="site-jar">
                     <SelectValue placeholder="不绑定" />

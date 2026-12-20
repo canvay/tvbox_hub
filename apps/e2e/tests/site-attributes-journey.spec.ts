@@ -33,7 +33,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await clickRowAction(page, row, "编辑");
   const edit = page.getByRole("dialog");
   await edit.getByLabel("扩展参数（ext）").fill('{"flag":"ad"}');
-  await edit.getByLabel("绑定的 Jar 包（Java 爬虫源）").click();
+  await edit.getByLabel("绑定的爬虫包（Java 爬虫源）").click();
   await page.getByRole("option", { name: /e2e属性包/ }).click();
   await edit.getByRole("button", { name: /确\s*定/ }).click();
   await expect(row).toBeVisible();
@@ -59,9 +59,9 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await expect(page.getByText(/方案详情：/)).toBeVisible();
   await page.getByTestId("edit-profile").click();
   await expect(page.getByText(/编辑方案：/)).toBeVisible();
-  await page.getByLabel("站点筛选").fill(NAME);
+  await page.getByPlaceholder("按名称或地址搜索站点").fill(NAME);
   const siteRow = page.locator(`[data-testid='site-row-${saved.id}']`);
-  await siteRow.getByRole("button", { name: /站点设置/ }).click();
+  await clickRowAction(page, siteRow, "站点设置");
   const override = page.getByRole("dialog");
   await override.getByLabel("参与全局搜索").click();
   await page.getByRole("option", { name: "否", exact: true }).click();
@@ -98,8 +98,8 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
 
   // 展示风格切到 list 时仍可设置 ratio，并写入输出
   await page.getByTestId("edit-profile").click();
-  await page.getByLabel("站点筛选").fill(NAME);
-  await siteRow.getByRole("button", { name: /站点设置/ }).click();
+  await page.getByPlaceholder("按名称或地址搜索站点").fill(NAME);
+  await clickRowAction(page, siteRow, "站点设置");
   const overrideList = page.getByRole("dialog");
   await overrideList.getByLabel("展示风格（style）").click();
   await page.getByRole("option", { name: /list/ }).click();

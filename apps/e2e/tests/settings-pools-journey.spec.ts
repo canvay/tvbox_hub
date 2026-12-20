@@ -30,9 +30,9 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   // Jar 包页：弹窗新增带 ;md5; 后缀的地址，md5 自动拆出独立字段
   await clickNavLink(page, "爬虫包");
   await page.getByRole("button", { name: "添加" }).click();
-  await addDialog.getByLabel("Spider 名称").fill("e2e池爬虫");
+  await addDialog.getByLabel("爬虫包名称").fill("e2e池爬虫");
   await addDialog
-    .getByLabel("Spider 地址")
+    .getByLabel("爬虫包地址")
     .fill("https://jar.example.com/e2e.jar;md5;0123456789abcdef0123456789abcdef");
   await addDialog.getByRole("button", { name: "确定" }).click();
   // Jar 包页改为表格：列头齐全，条目落在表格行里
@@ -43,7 +43,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   const jarRow = jarTable.getByRole("row").filter({ hasText: "e2e池爬虫" });
   await expect(jarRow).toBeVisible();
   await expect(jarRow).toContainText("0123456789abcdef0123456789abcdef");
-  await expect(jarRow.getByRole("cell").nth(3)).toHaveText("0");
+  await expect(jarRow.getByRole("cell").nth(4)).toHaveText("0");
   // 卡片横向撑满：表格宽度明显超过旧的 max-w-3xl（768px）
   const jarTableBox = await jarTable.boundingBox();
   expect(jarTableBox!.width).toBeGreaterThan(900);
@@ -71,14 +71,17 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
 
   // 方案编辑态能看到三池新条目（只读态不展示勾选项，先点编辑）
   await clickNavLink(page, "配置接口");
+  await expect(page.getByText(/方案详情：/)).toBeVisible();
   await page.getByTestId("edit-profile").click();
-  await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
-  await page.getByLabel("壁纸（单选，可不设）").click();
-  await expect(page.getByRole("option", { name: "e2e池壁纸" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByLabel("Spider jar（单选，可不设）").click();
+  await expect(page.getByText(/编辑方案：/)).toBeVisible();
+  await page.getByRole("tab", { name: "影视站点" }).click();
+  await page.getByLabel("爬虫包（单选，可不设）").click();
   await expect(page.getByRole("option", { name: "e2e池爬虫" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "视频解析" }).click();
+  await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
+  await page.getByRole("tab", { name: "外观与系统" }).click();
+  await expect(page.getByText("e2e池壁纸", { exact: true })).toBeVisible();
   await page.getByTestId("cancel-edit").click();
 
   // 造一个引用该 flag 的方案，用于删除提示
@@ -103,4 +106,5 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
     await page.request.get(`/api/profiles/${profile.id}/members`)
   ).json()) as { flagValues: string[] };
   expect(members.flagValues).toEqual([]);
+  await page.request.delete(`/api/profiles/${profile.id}`);
 });

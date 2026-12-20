@@ -25,7 +25,7 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   const notInProfile = await mkJava("e2e组合接口乙");
 
   await clickNavLink(page, "配置接口");
-  await page.getByRole("button", { name: "添加" }).click();
+  await page.getByRole("button", { name: "新建方案" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("方案名称").fill("e2e组合方案");
   await dialog.getByLabel(/slug/).fill("e2e-combo-plan");
@@ -39,7 +39,7 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   await expect(page.getByText("编辑方案：e2e组合方案")).toBeVisible();
 
   // 选包 → 展开包内 Java 接口，勾选其中一条
-  await page.getByLabel("Spider jar（单选，可不设）").click();
+  await page.getByLabel("爬虫包（单选，可不设）").click();
   await page.getByRole("option", { name: "e2e组合包" }).click();
   const comboCheck = page.getByRole("checkbox", { name: "选择包内接口 e2e组合接口甲" });
   await expect(comboCheck).toBeVisible();

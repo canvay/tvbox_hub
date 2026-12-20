@@ -398,7 +398,7 @@ export function ParsedBlocks({
                   disabled={entry.spiderType === "java" && !entry.jarBinding}
                   onCheckedChange={(checked) => toggleSiteWithJar(row.index, checked === true)}
                   aria-label={`选择 ${entry.name}${
-                    entry.spiderType === "java" && !entry.jarBinding ? "（无效：缺少 Jar 包）" : ""
+                    entry.spiderType === "java" && !entry.jarBinding ? "（无效：缺少爬虫包）" : ""
                   }`}
                 />
               );
@@ -445,10 +445,10 @@ export function ParsedBlocks({
                 <span aria-hidden>{JAR_LINK_SYMBOL}</span>
                 {entry.jarBinding ? (
                   <span title={entry.jarBinding.url}>
-                    JAR: {jarNameFromUrl(entry.jarBinding.url)}
+                    爬虫包: {jarNameFromUrl(entry.jarBinding.url)}
                   </span>
                 ) : (
-                  "JAR: 未绑定（无效接口）"
+                  "爬虫包: 未绑定（无效接口）"
                 )}
               </span>
             )}
@@ -468,7 +468,7 @@ export function ParsedBlocks({
           <div className="flex flex-wrap items-center gap-1.5">
             {entry.existing && <Badge variant="warning">已存在 · 将跳过</Badge>}
             {entry.spiderType === "java" && !entry.jarBinding && (
-              <Badge variant="danger">无效：缺少 Jar 包</Badge>
+              <Badge variant="danger">无效：缺少爬虫包</Badge>
             )}
             {check &&
               (check.ok ? (
@@ -700,7 +700,7 @@ export function ParsedBlocks({
                 onCheckedChange={(checked) =>
                   toggleIn(setSelectedSpiders, row.index, checked === true)
                 }
-                aria-label={`选择 spider ${row.entry.name}`}
+                aria-label={`选择爬虫包 ${row.entry.name}`}
               />
             ),
           },
@@ -723,7 +723,7 @@ export function ParsedBlocks({
             ? `站点${row.entry.detail ? ` · ${row.entry.detail}` : ""}`
             : row.entry.source === "live"
               ? `直播${row.entry.detail ? ` · ${row.entry.detail}` : ""}`
-              : "顶层 spider"}
+              : "顶层爬虫包"}
         </Badge>
       ),
     },
@@ -1124,7 +1124,7 @@ export function ParsedBlocks({
             {/* spider jar 区块（只读 + 可折叠） */}
             {spiders.length > 0 && (
               <CollapsibleSection
-                title="Spider jar"
+                title="爬虫包"
                 count={spiders.length}
                 selectedCount={selectedSpiders.size}
                 open={openSpiders}
