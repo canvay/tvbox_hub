@@ -24,7 +24,7 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   const inProfile = await mkJava("e2e组合接口甲");
   const notInProfile = await mkJava("e2e组合接口乙");
 
-  await clickNavLink(page, "配置方案");
+  await clickNavLink(page, "配置接口");
   await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("方案名称").fill("e2e组合方案");
@@ -65,7 +65,7 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   const siteRow = page.getByRole("row", { name: /e2e组合接口甲/ });
   await expect(siteRow).toContainText("→");
   await expect(siteRow).toContainText("e2e组合包");
-  await clickNavLink(page, "配置方案");
+  await clickNavLink(page, "配置接口");
 
   const members = (await (
     await page.request.get("/api/profiles/e2e-combo-plan/members")

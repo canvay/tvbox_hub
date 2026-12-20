@@ -70,7 +70,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await viewDialog.getByRole("button", { name: "关闭" }).click();
 
   // 方案编辑态能看到三池新条目（只读态不展示勾选项，先点编辑）
-  await clickNavLink(page, "配置方案");
+  await clickNavLink(page, "配置接口");
   await page.getByTestId("edit-profile").click();
   await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
   await page.getByLabel("壁纸（单选，可不设）").click();

@@ -30,7 +30,7 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await expect(page.getByText(/已加入 1 个频道/)).toBeVisible();
 
   // 直播订阅：新建 + 选频道组
-  await clickNavLink(page, "直播方案");
+  await clickNavLink(page, "直播接口");
   await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("订阅名称").fill("e2e订阅");
   await page.getByLabel(/slug/).fill("e2e-sub");
