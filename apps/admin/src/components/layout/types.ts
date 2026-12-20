@@ -11,7 +11,7 @@ export type NavLink = BaseNavItem & {
   url: string;
   /** internal 链接为 hash 路径；external 用 target="_blank" 打开 */
   external?: boolean;
-  /** 额外匹配当前路由的别名，如 #/parse 归属 external */
+  /** 额外匹配当前路由的别名（如旧路由兼容） */
   aliases?: string[];
   items?: never;
 };

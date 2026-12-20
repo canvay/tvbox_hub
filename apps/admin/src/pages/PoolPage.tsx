@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import {
   DataTableBulkActions,
@@ -12,7 +12,7 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ImageOff, Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   JarBoundInterface,
   PoolReference,
@@ -90,44 +90,71 @@ function isHttpUrl(url: string): boolean {
   }
 }
 
-/** 条目行：主信息 + 编辑/删除（行内不展示方案引用，删除确认时才提示） */
-function PoolRow({
-  label,
-  sub,
-  editLabel,
+/** 壁纸平铺卡片：点击缩略图预览大图，底部展示名称与编辑/删除操作 */
+function WallpaperTile({
+  item,
+  onPreview,
   onEdit,
   onDelete,
 }: {
-  label: string;
-  sub?: ReactNode;
-  editLabel: string;
+  item: WallpaperPoolItem;
+  onPreview: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const [failed, setFailed] = useState(false);
   return (
-    <li className="flex items-start gap-2 px-3 py-2">
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium">{label}</div>
-        {sub && <div className="truncate font-mono text-xs text-subtle">{sub}</div>}
+    <li className="flex flex-col overflow-hidden rounded-base border border-border bg-card">
+      <button
+        type="button"
+        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        aria-label={`预览壁纸 ${item.name}`}
+        title="点击预览大图"
+        onClick={onPreview}
+      >
+        {failed ? (
+          <span className="flex size-full flex-col items-center justify-center gap-1 text-subtle">
+            <ImageOff className="size-6" aria-hidden="true" />
+            <span className="text-xs">图片加载失败</span>
+          </span>
+        ) : (
+          <img
+            src={item.url}
+            alt={item.name}
+            loading="lazy"
+            className="size-full object-cover"
+            onError={() => setFailed(true)}
+          />
+        )}
+      </button>
+      <div className="flex items-center gap-1 border-t border-border px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium" title={item.name}>
+            {item.name}
+          </div>
+          <div className="truncate font-mono text-xs text-subtle" title={item.url}>
+            {item.url}
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`编辑 壁纸 ${item.name}`}
+          title="编辑"
+          onClick={onEdit}
+        >
+          <Pencil />
+        </Button>
+        <Button
+          variant="link-danger"
+          size="icon"
+          aria-label={`删除 壁纸 ${item.name}`}
+          title="删除"
+          onClick={onDelete}
+        >
+          <Trash2 />
+        </Button>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`编辑 ${editLabel}`}
-        title="编辑"
-        onClick={onEdit}
-      >
-        <Pencil />
-      </Button>
-      <Button
-        variant="link-danger"
-        size="icon"
-        aria-label={`删除 ${editLabel}`}
-        title="删除"
-        onClick={onDelete}
-      >
-        <Trash2 />
-      </Button>
     </li>
   );
 }
@@ -262,6 +289,8 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   const [busy, setBusy] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
+  /* 壁纸大图预览 */
+  const [previewing, setPreviewing] = useState<WallpaperPoolItem | null>(null);
   /* 查看 Jar 包包含的接口：弹窗目标包 + 接口列表 */
   const [viewingJar, setViewingJar] = useState<{ id: number; name: string } | null>(null);
   const [jarInterfaces, setJarInterfaces] = useState<JarBoundInterface[]>([]);
@@ -312,11 +341,14 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     const name = form.name.trim();
     const url = form.url.trim();
     if (!name) return notify.error(`${meta.kindLabel}名称不能为空`);
-    if (!url) return notify.error(`${meta.kindLabel}地址不能为空`);
-    if (!isHttpUrl(url)) {
-      return notify.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
-    }
     const isEdit = form.mode === "edit";
+    /* 壁纸编辑态地址锁定不可改，仅新增时校验地址 */
+    if (!(kind === "wallpapers" && isEdit)) {
+      if (!url) return notify.error(`${meta.kindLabel}地址不能为空`);
+      if (!isHttpUrl(url)) {
+        return notify.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
+      }
+    }
     setBusy(true);
     try {
       const res = await fetch(`/api/settings-pools/${meta.path}${isEdit ? `/${form.id}` : ""}`, {
@@ -351,6 +383,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     }
   }
 
+  const wallpaperRows = items.filter((item): item is WallpaperPoolItem => !("md5" in item));
   const jarRows = items.filter((item): item is SpiderJarPoolItem => "md5" in item);
   const jarColumns = makeJarColumns({
     onViewInterfaces: (item) => void openInterfaces(item),
@@ -414,9 +447,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
           </Button>
         }
       />
-      <div
-        className={kind === "spider-jars" ? "flex flex-col gap-3" : "flex max-w-3xl flex-col gap-3"}
-      >
+      <div className="flex flex-col gap-3">
         {items.length === 0 ? (
           <StateEmpty description={meta.emptyHint} />
         ) : kind === "spider-jars" ? (
@@ -438,20 +469,19 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
             </DataTableBulkActions>
           </DataTableView>
         ) : (
-          <ul className="divide-y divide-border rounded-base border border-border">
-            {items.map((item) => (
-              <PoolRow
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {wallpaperRows.map((item) => (
+              <WallpaperTile
                 key={item.id}
-                label={item.name}
-                sub={<ExternalLink href={item.url} className="text-subtle" />}
-                editLabel={`${meta.kindLabel} ${item.name}`}
+                item={item}
+                onPreview={() => setPreviewing(item)}
                 onEdit={() =>
                   setForm({
                     mode: "edit",
                     id: item.id,
                     name: item.name,
                     url: item.url,
-                    md5: "md5" in item ? (item.md5 ?? "") : "",
+                    md5: "",
                   })
                 }
                 onDelete={() =>
@@ -491,6 +521,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
                 <Label htmlFor="pool-form-url">{meta.urlLabel}</Label>
                 <Input
                   id="pool-form-url"
+                  disabled={kind === "wallpapers" && form.mode === "edit"}
                   placeholder={
                     form.mode === "add"
                       ? `https://…/${kind === "wallpapers" ? "wallpaper.jpg" : "spider.jar"}`
@@ -520,6 +551,27 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
                 </Button>
               </DialogFooter>
             </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 壁纸大图预览 */}
+      <Dialog open={previewing !== null} onOpenChange={(open) => !open && setPreviewing(null)}>
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="truncate pr-8">{previewing?.name}</DialogTitle>
+          </DialogHeader>
+          {previewing && (
+            <div className="flex flex-col gap-3">
+              <div className="flex max-h-[65vh] items-center justify-center overflow-hidden rounded-base border border-border bg-muted">
+                <img
+                  src={previewing.url}
+                  alt={previewing.name}
+                  className="max-h-[65vh] w-full object-contain"
+                />
+              </div>
+              <ExternalLink href={previewing.url} className="text-xs" />
+            </div>
           )}
         </DialogContent>
       </Dialog>
