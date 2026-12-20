@@ -6,16 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /** 登录页：受控表单 + 必填校验（错误内联显示，避免 toast 瞬时消失） */
-export default function Login({
-  onLogin,
-  notice,
-}: {
-  onLogin: () => void;
-  notice?: string;
-}) {
+export default function Login({ onLogin, notice }: { onLogin: () => void; notice?: string }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [errors, setErrors] = useState<{ username?: string; password?: string; submit?: string }>({});
+  const [errors, setErrors] = useState<{ username?: string; password?: string; submit?: string }>(
+    {},
+  );
   const [submitting, setSubmitting] = useState(false);
   const [usingDefaultPassword, setUsingDefaultPassword] = useState(false);
 

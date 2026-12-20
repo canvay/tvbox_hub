@@ -9,7 +9,9 @@ import { createDb, migrateDb } from "../src/db/index.js";
  * 这里重建 0025 执行前的旧状态，再应用 0025 SQL，验证迁移逻辑本身。
  */
 function apply0025(sqlite: import("better-sqlite3").Database.Database) {
-  const sqlPath = fileURLToPath(new URL("../drizzle/0025_migrate-site-jar-and-drop-column.sql", import.meta.url));
+  const sqlPath = fileURLToPath(
+    new URL("../drizzle/0025_migrate-site-jar-and-drop-column.sql", import.meta.url),
+  );
   const statements = readFileSync(sqlPath, "utf8")
     .split("--> statement-breakpoint")
     .map((s) => s.trim())
@@ -45,17 +47,23 @@ describe("存量 jar 绑定迁移（0025）", () => {
     // 0011 与 0024 的表结构：jar_id 列存在、jar 列存在
     sqlite.exec("ALTER TABLE `sites` ADD COLUMN `jar` TEXT;");
     // 清空迁移产生的默认方案数据，避免 slug 冲突
-    sqlite.exec("DELETE FROM `profile_sites`; DELETE FROM `profiles`; DELETE FROM `spider_jars`; DELETE FROM `sites`;");
+    sqlite.exec(
+      "DELETE FROM `profile_sites`; DELETE FROM `profiles`; DELETE FROM `spider_jars`; DELETE FROM `sites`;",
+    );
     buildOldState(sqlite);
 
     apply0025(sqlite);
 
-    const cols = (sqlite.prepare("PRAGMA table_info(sites)").all() as Array<{ name: string }>).map((c) => c.name);
+    const cols = (sqlite.prepare("PRAGMA table_info(sites)").all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    );
     expect(cols).not.toContain("jar");
     expect(cols).toContain("jar_id");
 
     const rows = sqlite
-      .prepare("SELECT s.url, j.url AS jar_url FROM `sites` s LEFT JOIN `spider_jars` j ON j.id = s.jar_id ORDER BY s.id")
+      .prepare(
+        "SELECT s.url, j.url AS jar_url FROM `sites` s LEFT JOIN `spider_jars` j ON j.id = s.jar_id ORDER BY s.id",
+      )
       .all() as Array<{ url: string; jar_url: string | null }>;
     const byUrl = Object.fromEntries(rows.map((r) => [r.url, r.jar_url]));
     expect(byUrl["csp_OWN"]).toBe("https://j.example.com/own.jar");
@@ -68,13 +76,16 @@ describe("存量 jar 绑定迁移（0025）", () => {
     migrateDb(appDb);
     const { sqlite } = appDb;
     sqlite.exec("ALTER TABLE `sites` ADD COLUMN `jar` TEXT;");
-    sqlite.exec("DELETE FROM `profile_sites`; DELETE FROM `profiles`; DELETE FROM `spider_jars`; DELETE FROM `sites`;");
+    sqlite.exec(
+      "DELETE FROM `profile_sites`; DELETE FROM `profiles`; DELETE FROM `spider_jars`; DELETE FROM `sites`;",
+    );
     buildOldState(sqlite);
     apply0025(sqlite);
 
     const own = sqlite
       .prepare("SELECT md5, url_suffix FROM `spider_jars` WHERE url = ?")
-      .get("https://j.example.com/own.jar") as { md5: string | null; url_suffix: string | null } | undefined;
+      .get("https://j.example.com/own.jar") as
+      { md5: string | null; url_suffix: string | null } | undefined;
     expect(own?.md5).toBe("abc");
     expect(own?.url_suffix).toBe(";md5;abc");
   });

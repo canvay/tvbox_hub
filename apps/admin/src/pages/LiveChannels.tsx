@@ -1,11 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import {
-  notify,
-  PageHeader,
-  StateEmpty,
-  ConfirmDialog,
-} from "@/components/common";
+import { notify, PageHeader, StateEmpty, ConfirmDialog } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -153,7 +148,8 @@ function LiveChannelsPage() {
       },
       {
         id: "groups",
-        accessorFn: (ch) => ch.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join(","),
+        accessorFn: (ch) =>
+          ch.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join(","),
         header: ({ column }) => <DataTableColumnHeader column={column} title="所属频道分组" />,
         cell: ({ row }) =>
           row.original.groupIds.length === 0 ? (
@@ -167,7 +163,9 @@ function LiveChannelsPage() {
                   size="sm"
                   className="h-auto p-0"
                   aria-label={`查看频道组 ${groupNameById.get(gid) ?? gid}`}
-                  onClick={() => { window.location.hash = `#/liveGroups/${gid}`; }}
+                  onClick={() => {
+                    window.location.hash = `#/liveGroups/${gid}`;
+                  }}
                 >
                   <Badge>{groupNameById.get(gid) ?? gid}</Badge>
                 </Button>
@@ -265,7 +263,9 @@ function LiveChannelsPage() {
       <DataTableView
         table={table}
         loading={loading}
-        toolbar={<DataTableToolbar table={table} searchKey="name" searchPlaceholder="按频道名称搜索" />}
+        toolbar={
+          <DataTableToolbar table={table} searchKey="name" searchPlaceholder="按频道名称搜索" />
+        }
         empty={
           rows.length === 0 ? (
             <StateEmpty description="还没有频道，点击右上角「添加」创建。" />
@@ -288,7 +288,13 @@ function LiveChannelsPage() {
       </DataTableView>
 
       {/* 频道弹窗 */}
-      <Dialog open={channelModalOpen} onOpenChange={(open) => { setChannelModalOpen(open); if (!open) setEditingChannel(null); }}>
+      <Dialog
+        open={channelModalOpen}
+        onOpenChange={(open) => {
+          setChannelModalOpen(open);
+          if (!open) setEditingChannel(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editingChannel ? "编辑频道" : "添加频道"}</DialogTitle>
@@ -310,7 +316,9 @@ function LiveChannelsPage() {
               {channelError && <p className="text-xs text-danger">{channelError}</p>}
             </div>
             <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setChannelModalOpen(false)}>取消</Button>
+              <Button type="button" variant="secondary" onClick={() => setChannelModalOpen(false)}>
+                取消
+              </Button>
               <Button type="submit">确定</Button>
             </DialogFooter>
           </form>
@@ -333,7 +341,10 @@ function LiveChannelsPage() {
         onOpenChange={setBatchDeleteOpen}
         title="确认批量删除？"
         description={
-          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个频道，其所属组的归属与线路数据一并移除。</>
+          <>
+            将删除已选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
+            个频道，其所属组的归属与线路数据一并移除。
+          </>
         }
         busy={batchDeleting}
         onConfirm={() => void handleBatchDelete()}
@@ -341,7 +352,6 @@ function LiveChannelsPage() {
     </div>
   );
 }
-
 
 export default function LiveChannels() {
   return (

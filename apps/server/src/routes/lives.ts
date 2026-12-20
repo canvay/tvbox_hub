@@ -223,7 +223,7 @@ export function registerLiveRoutes(
     }
     // 结果顺序与入参一致，便于前端对位回填
     const results: LiveLineCheckResult[] = await Promise.all(
-      body.urls.map(async (raw, i) => {
+      body.urls.map(async (raw) => {
         const line = toCheckInput(raw);
         if (!line || !/^https?:\/\//i.test(line.url)) {
           return {
@@ -323,7 +323,12 @@ export function registerLiveRoutes(
     if (dupe.length) return c.json({ error: "同名分组已存在" }, 409);
     const [row] = await db.insert(liveGroups).values({ name, password }).returning();
     return c.json(
-      { id: row!.id, name: row!.name, ...(row!.password ? { password: row!.password } : {}), channels: [] },
+      {
+        id: row!.id,
+        name: row!.name,
+        ...(row!.password ? { password: row!.password } : {}),
+        channels: [],
+      },
       201,
     );
   });
@@ -341,13 +346,13 @@ export function registerLiveRoutes(
       updatedAt: new Date(),
     };
     if (body?.password !== undefined) patch.password = body.password.trim() || null;
-    const [row] = await db
-      .update(liveGroups)
-      .set(patch)
-      .where(eq(liveGroups.id, id))
-      .returning();
+    const [row] = await db.update(liveGroups).set(patch).where(eq(liveGroups.id, id)).returning();
     if (!row) return c.json({ error: "分组不存在" }, 404);
-    return c.json({ id: row.id, name: row.name, ...(row.password ? { password: row.password } : {}) });
+    return c.json({
+      id: row.id,
+      name: row.name,
+      ...(row.password ? { password: row.password } : {}),
+    });
   });
 
   // 删除分组：只删关联，不删频道
@@ -405,7 +410,11 @@ export function registerLiveRoutes(
       if (urls.length === 0) return c.json({ error: "至少需要一个 http(s) 播放地址" }, 400);
       patch.urls = JSON.stringify(urls);
     }
-    const [row] = await db.update(liveChannels).set(patch).where(eq(liveChannels.id, id)).returning();
+    const [row] = await db
+      .update(liveChannels)
+      .set(patch)
+      .where(eq(liveChannels.id, id))
+      .returning();
     if (!row) return c.json({ error: "频道不存在" }, 404);
     return c.json(channelToDto(row));
   });
@@ -431,7 +440,10 @@ export function registerLiveRoutes(
       return c.json({ error: "groupIds 必须是不重复的正整数数组" }, 400);
     }
     if (groupIds.length) {
-      const rows = await db.select({ id: liveGroups.id }).from(liveGroups).where(inArray(liveGroups.id, groupIds));
+      const rows = await db
+        .select({ id: liveGroups.id })
+        .from(liveGroups)
+        .where(inArray(liveGroups.id, groupIds));
       const found = new Set(rows.map((r) => r.id));
       const missing = groupIds.filter((gid) => !found.has(gid));
       if (missing.length) return c.json({ error: `分组不存在：${missing.join("、")}` }, 400);

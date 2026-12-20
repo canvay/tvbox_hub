@@ -10,7 +10,8 @@ const alertVariants = cva(
         info: "bg-card text-card-foreground",
         success: "border-transparent bg-ok-soft text-ok",
         warning: "border-transparent bg-warning-soft text-warning",
-        danger: "text-destructive bg-card [&>svg]:text-current *:data-[slot=alert-description]:text-destructive/90",
+        danger:
+          "text-destructive bg-card [&>svg]:text-current *:data-[slot=alert-description]:text-destructive/90",
       },
     },
     defaultVariants: { variant: "info" },
@@ -18,8 +19,7 @@ const alertVariants = cva(
 );
 
 export interface AlertProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof alertVariants> {}
+  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof alertVariants> {}
 
 function Alert({ className, variant, ...props }: AlertProps) {
   return (

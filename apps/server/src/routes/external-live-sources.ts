@@ -181,7 +181,10 @@ export function registerExternalLiveSourceRoutes(
     const ids = parseBatchIds(await c.req.json().catch(() => null));
     if (!ids) return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
     if (!ids.length) return c.json({ checked: 0, missing: 0, results: [] });
-    const rows = await db.select().from(externalLiveSources).where(inArray(externalLiveSources.id, ids));
+    const rows = await db
+      .select()
+      .from(externalLiveSources)
+      .where(inArray(externalLiveSources.id, ids));
     const results = await Promise.all(
       rows.map((row) => checkAndPersist(db, row.id, row.url, fetchFn)),
     );
@@ -199,8 +202,12 @@ export function registerExternalLiveSourceRoutes(
     const name = body?.name?.trim();
     const url = body?.url?.trim();
     if (!name) return c.json({ error: "名称不能为空" }, 400);
-    if (!url || !/^https?:\/\//i.test(url)) return c.json({ error: "请填写 http(s) 订阅地址" }, 400);
-    const [dupe] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.url, url));
+    if (!url || !/^https?:\/\//i.test(url))
+      return c.json({ error: "请填写 http(s) 订阅地址" }, 400);
+    const [dupe] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.url, url));
     if (dupe) return c.json({ error: "该订阅地址已存在" }, 409);
     const [row] = await db
       .insert(externalLiveSources)
@@ -228,10 +235,18 @@ export function registerExternalLiveSourceRoutes(
   router.put("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
-    const [current] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
+    const [current] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.id, id));
     if (!current) return c.json({ error: "外部直播源不存在" }, 404);
     const body = await c.req
-      .json<{ name?: string; type?: string | null; epg?: string | null; playerType?: number | null }>()
+      .json<{
+        name?: string;
+        type?: string | null;
+        epg?: string | null;
+        playerType?: number | null;
+      }>()
       .catch(() => null);
     const patch: Partial<typeof externalLiveSources.$inferInsert> & { updatedAt: Date } = {
       updatedAt: new Date(),
@@ -254,7 +269,10 @@ export function registerExternalLiveSourceRoutes(
   router.delete("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
-    const [row] = await db.delete(externalLiveSources).where(eq(externalLiveSources.id, id)).returning();
+    const [row] = await db
+      .delete(externalLiveSources)
+      .where(eq(externalLiveSources.id, id))
+      .returning();
     if (!row) return c.json({ error: "外部直播源不存在" }, 404);
     return c.json({ ok: true });
   });
@@ -263,7 +281,10 @@ export function registerExternalLiveSourceRoutes(
   router.get("/:id/raw", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
-    const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
+    const [record] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.id, id));
     if (!record) return c.json({ error: "外部直播源不存在" }, 404);
     return c.json({ text: record.lastContent });
   });
@@ -272,7 +293,10 @@ export function registerExternalLiveSourceRoutes(
   router.post("/:id/raw", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
-    const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
+    const [record] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.id, id));
     if (!record) return c.json({ error: "外部直播源不存在" }, 404);
     try {
       return c.json(await refreshSnapshot(db, id, record.url, fetchFn));
@@ -285,7 +309,10 @@ export function registerExternalLiveSourceRoutes(
   router.post("/:id/check", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
-    const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
+    const [record] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.id, id));
     if (!record) return c.json({ error: "外部直播源不存在" }, 404);
     return c.json(await checkAndPersist(db, id, record.url, fetchFn));
   });
@@ -294,7 +321,10 @@ export function registerExternalLiveSourceRoutes(
   router.get("/:id/parsed", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
-    const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
+    const [record] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.id, id));
     if (!record) return c.json({ error: "外部直播源不存在" }, 404);
     if (record.lastContent === null) {
       return c.json({ error: "还没有快照，请先重新拉取" }, 422);
@@ -312,7 +342,10 @@ export function registerExternalLiveSourceRoutes(
   router.post("/:id/import", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 id" }, 400);
-    const [record] = await db.select().from(externalLiveSources).where(eq(externalLiveSources.id, id));
+    const [record] = await db
+      .select()
+      .from(externalLiveSources)
+      .where(eq(externalLiveSources.id, id));
     if (!record) return c.json({ error: "外部直播源不存在" }, 404);
     const body = await c.req.json<{ groups?: unknown }>().catch(() => null);
     if (!Array.isArray(body?.groups) || body.groups.length === 0) {

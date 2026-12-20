@@ -63,9 +63,7 @@ async function profileLiveGroupIds(
 ): Promise<number[]> {
   const builtinSubIds = [
     ...new Set(
-      liveMembers
-        .filter((m) => m.kind === "subscription" && m.form === "builtin")
-        .map((m) => m.id),
+      liveMembers.filter((m) => m.kind === "subscription" && m.form === "builtin").map((m) => m.id),
     ),
   ];
   const subGroups = await builtinSubscriptionGroupMap(db, builtinSubIds);
@@ -104,7 +102,6 @@ async function buildLivesFromMembers(
   const liveMembers = validLiveMembers(members);
   if (!liveMembers.length) return [];
 
-  const groupIds = [...new Set(liveMembers.filter((m) => m.kind === "group").map((m) => m.id))];
   const subIds = [
     ...new Set(liveMembers.filter((m) => m.kind === "subscription").map((m) => m.id)),
   ];
@@ -190,7 +187,8 @@ async function buildLivesFromMembers(
         name: sub.name,
         type: 0,
         // 默认订阅对外地址固定为方案自己的 live.txt（电视端零感知）
-        url: sub.slug === "default" ? baseUrl : new URL(`/api/live/s/${sub.slug}.txt`, baseUrl).href,
+        url:
+          sub.slug === "default" ? baseUrl : new URL(`/api/live/s/${sub.slug}.txt`, baseUrl).href,
         ...(sub.epg ? { epg: sub.epg } : {}),
         ...(sub.playerType != null ? { playerType: sub.playerType } : {}),
       });
@@ -247,16 +245,14 @@ export async function renderRepoConfig(
     profile?.spiderId ?? null,
     ...siteRows.map((r) => r.jarId ?? null),
   ]);
-  const spiderUrl = profile?.spiderId
-    ? (boundJarAddresses.get(profile.spiderId) ?? "")
-    : "";
+  const spiderUrl = profile?.spiderId ? (boundJarAddresses.get(profile.spiderId) ?? "") : "";
 
-  const overrideById = new Map(
-    (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
-  );
+  const overrideById = new Map((members.siteOverrides ?? []).map((o) => [o.siteId, o] as const));
 
   // 关联站点的接口以站点名对外展示；未关联的接口保留自身名称。
-  const linkedSiteIds = [...new Set(siteRows.map((r) => r.siteId).filter((id): id is number => id !== null))];
+  const linkedSiteIds = [
+    ...new Set(siteRows.map((r) => r.siteId).filter((id): id is number => id !== null)),
+  ];
   const siteNameById = linkedSiteIds.length
     ? new Map(
         (

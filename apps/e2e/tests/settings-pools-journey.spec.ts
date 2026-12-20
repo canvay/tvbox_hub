@@ -2,7 +2,9 @@ import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 
 // 设置项池旅程：解析标记标签新增/壁纸/spider 弹窗新增 → 方案编辑器可见 → 引用提示 → 删除后引用清空
-test("设置项池旅程：三池维护（flags 在视频解析页）、方案编辑器可见、引用提示与清理", async ({ page }) => {
+test("设置项池旅程：三池维护（flags 在视频解析页）、方案编辑器可见、引用提示与清理", async ({
+  page,
+}) => {
   await page.goto("/");
 
   // 视频解析页「解析标记」Tab：输入框填写 → 新增标记，标签出现
@@ -21,7 +23,9 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await addDialog.getByLabel("壁纸名称").fill("e2e池壁纸");
   await addDialog.getByLabel("壁纸地址").fill("https://img.example.com/e2e.jpg");
   await addDialog.getByRole("button", { name: "确定" }).click();
-  await expect(page.locator("main").getByRole("listitem").filter({ hasText: "e2e池壁纸" })).toBeVisible();
+  await expect(
+    page.locator("main").getByRole("listitem").filter({ hasText: "e2e池壁纸" }),
+  ).toBeVisible();
 
   // Jar 包页：弹窗新增带 ;md5; 后缀的地址，md5 自动拆出独立字段
   await clickNavLink(page, "爬虫包");
@@ -50,7 +54,13 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   };
   const listJarId = listJar.spiderJars.find((j) => j.name === "e2e池爬虫")!.id;
   const javaRes = await page.request.post("/api/sites", {
-    data: { name: "e2e包内接口", type: 3, url: "csp_E2E_POOL", spiderType: "java", jarId: listJarId },
+    data: {
+      name: "e2e包内接口",
+      type: 3,
+      url: "csp_E2E_POOL",
+      spiderType: "java",
+      jarId: listJarId,
+    },
   });
   expect(javaRes.status()).toBe(201);
   await page.getByRole("button", { name: "查看 e2e池爬虫 包含的接口" }).click();

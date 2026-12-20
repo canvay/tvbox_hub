@@ -1,13 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import { AppSidebar } from '@/components/layout/app-sidebar';
-import { SidebarInset } from '@/components/ui/sidebar';
-import { ShellProviders } from './providers';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { SidebarInset } from "@/components/ui/sidebar";
+import { ShellProviders } from "./providers";
 
 const meta = {
-  title: 'Layout/AppSidebar',
+  title: "Layout/AppSidebar",
   component: AppSidebar,
-  parameters: { layout: 'fullscreen' },
-  tags: ['autodocs'],
+  parameters: { layout: "fullscreen" },
+  tags: ["autodocs"],
   decorators: [
     (Story) => (
       <ShellProviders>
@@ -26,5 +26,5 @@ type Story = StoryObj<typeof meta>;
 export const Light: Story = {};
 
 export const Dark: Story = {
-  parameters: { theme: 'dark' },
+  parameters: { theme: "dark" },
 };

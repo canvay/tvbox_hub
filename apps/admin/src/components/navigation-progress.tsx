@@ -30,12 +30,7 @@ export function NavigationProgress({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <LoadingBar
-        color="var(--muted-foreground)"
-        ref={ref}
-        shadow
-        height={2}
-      />
+      <LoadingBar color="var(--muted-foreground)" ref={ref} shadow height={2} />
       {children}
     </>
   );

@@ -1,21 +1,21 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import { RefreshCwIcon } from 'lucide-react';
-import { FilterBar, filterSearchClass, filterSelectClass } from '@/components/common/filter-bar';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { RefreshCwIcon } from "lucide-react";
+import { FilterBar, filterSearchClass, filterSelectClass } from "@/components/common/filter-bar";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectTrigger,
   SelectValue,
   SelectContent,
   SelectItem,
-} from '@/components/ui/select';
+} from "@/components/ui/select";
 
 const meta = {
-  title: 'Common/FilterBar',
+  title: "Common/FilterBar",
   component: FilterBar,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   args: { children: null },
   render: () => (
     <FilterBar>

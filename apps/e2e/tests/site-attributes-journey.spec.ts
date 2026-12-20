@@ -38,17 +38,17 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await edit.getByRole("button", { name: /确\s*定/ }).click();
   await expect(row).toBeVisible();
 
-  const site = (await (
-    await page.request.get("/api/sites")
-  ).json()) as { items: Array<{ id: number; name: string; ext: string; jarId: number | null }> };
+  const site = (await (await page.request.get("/api/sites")).json()) as {
+    items: Array<{ id: number; name: string; ext: string; jarId: number | null }>;
+  };
   const saved = site.items.find((s) => s.name === NAME)!;
   expect(saved.ext).toBe('{"flag":"ad"}');
   expect(saved.jarId).toBe(jar.id);
 
   // 加入默认方案
-  const members = (await (
-    await page.request.get("/api/profiles/default/members")
-  ).json()) as { siteIds: number[] };
+  const members = (await (await page.request.get("/api/profiles/default/members")).json()) as {
+    siteIds: number[];
+  };
   await page.request.put("/api/profiles/default/members", {
     data: { siteIds: [...members.siteIds, saved.id], channelIds: [], parseIds: [] },
   });
@@ -74,14 +74,16 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await override.getByLabel("宽高比（ratio）").fill("1.5");
   await override.getByLabel("播放器内核").click();
   await page.getByRole("option", { name: /IJK/ }).click();
-  await override.getByLabel("自定义解析地址（playerUrl）").fill("https://e2e-attrs.example.com/parse");
+  await override
+    .getByLabel("自定义解析地址（playerUrl）")
+    .fill("https://e2e-attrs.example.com/parse");
   await override.getByRole("button", { name: /确\s*定/ }).click();
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案已保存")).toBeVisible();
 
-  const cfg = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { sites: Array<Record<string, unknown>> };
+  const cfg = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    sites: Array<Record<string, unknown>>;
+  };
   const out = cfg.sites.find((s) => s.name === NAME)!;
   expect(out).toMatchObject({
     ext: '{"flag":"ad"}',
@@ -106,9 +108,9 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案已保存").last()).toBeVisible();
 
-  const cfgList = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { sites: Array<Record<string, unknown>> };
+  const cfgList = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    sites: Array<Record<string, unknown>>;
+  };
   const outList = cfgList.sites.find((s) => s.name === NAME)!;
   expect(outList.style).toBe('{"type":"list","ratio":2}');
 });

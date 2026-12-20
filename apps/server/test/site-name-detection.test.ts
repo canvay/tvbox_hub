@@ -33,11 +33,11 @@ async function makeApp(fetchFn: typeof fetch) {
 
 describe("站点名称提取", () => {
   it("优先 HTML title，保留 '-' 后内容、仅去空白；其次 JSON name 字段", () => {
-    expect(extractSiteNameFromText("<html><title>  好站 &nbsp;影视 - 官方站  </title></html>")).toBe(
-      "好站影视-官方站",
-    );
+    expect(
+      extractSiteNameFromText("<html><title>  好站 &nbsp;影视 - 官方站  </title></html>"),
+    ).toBe("好站影视-官方站");
     expect(extractSiteNameFromText("<title>影视资源-最新地址</title>")).toBe("影视资源-最新地址");
-    expect(extractSiteNameFromText('<title>Overlong</title>', 5)).toBeNull();
+    expect(extractSiteNameFromText("<title>Overlong</title>", 5)).toBeNull();
     expect(extractSiteNameFromText(JSON.stringify({ code: 1, name: "json站 - 副标题" }))).toBe(
       "json站-副标题",
     );
@@ -47,13 +47,13 @@ describe("站点名称提取", () => {
   it("图标抓取：优先 link rel=icon，相对地址按站点根解析；无 link 时用 /favicon.ico", () => {
     const base = "https://detect.example.com/";
     expect(
-      extractSiteIconFromText(
-        '<link rel="icon" href="/static/logo.png"><title>站</title>',
-        base,
-      ),
+      extractSiteIconFromText('<link rel="icon" href="/static/logo.png"><title>站</title>', base),
     ).toBe("https://detect.example.com/static/logo.png");
     expect(
-      extractSiteIconFromText('<link rel="shortcut icon" href="https://cdn.example.com/f.ico">', base),
+      extractSiteIconFromText(
+        '<link rel="shortcut icon" href="https://cdn.example.com/f.ico">',
+        base,
+      ),
     ).toBe("https://cdn.example.com/f.ico");
     expect(extractSiteIconFromText("<title>站</title>", base)).toBe(
       "https://detect.example.com/favicon.ico",

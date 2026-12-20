@@ -27,7 +27,7 @@
 
   /* Cursor pointer for buttons */
   button:not(:disabled),
-  [role='button']:not(:disabled) {
+  [role="button"]:not(:disabled) {
     cursor: pointer;
   }
 
@@ -52,7 +52,7 @@
   }
 
   /* 表格视图的直接父容器撑满剩余高度，数据不足时分页条也能贴到页面底部 */
-  :has(> [data-slot='data-table-view']) {
+  :has(> [data-slot="data-table-view"]) {
     flex: 1 1 auto;
   }
 }
@@ -80,10 +80,10 @@
 .CollapsibleContent {
   overflow: hidden;
 }
-.CollapsibleContent[data-state='open'] {
+.CollapsibleContent[data-state="open"] {
   animation: slideDown 300ms ease-out;
 }
-.CollapsibleContent[data-state='closed'] {
+.CollapsibleContent[data-state="closed"] {
   animation: slideUp 300ms ease-out;
 }
 

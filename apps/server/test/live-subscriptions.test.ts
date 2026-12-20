@@ -46,7 +46,10 @@ async function addChannel(
 ) {
   const res = await req(`/api/lives/${groupId}/channels`, {
     method: "POST",
-    body: JSON.stringify({ name, urls: [{ url: `http://a.example.com/${name}.m3u8`, name: "高清" }] }),
+    body: JSON.stringify({
+      name,
+      urls: [{ url: `http://a.example.com/${name}.m3u8`, name: "高清" }],
+    }),
   });
   expect(res.status).toBe(201);
 }
@@ -146,7 +149,12 @@ describe("直播订阅 TXT 地址输出", () => {
 
     const created = await req("/api/live-subscriptions", {
       method: "POST",
-      body: JSON.stringify({ name: "订阅", slug: "txt-sub", epg: "http://epg.example.com.xml", playerType: 1 }),
+      body: JSON.stringify({
+        name: "订阅",
+        slug: "txt-sub",
+        epg: "http://epg.example.com.xml",
+        playerType: 1,
+      }),
     });
     const sub = (await created.json()) as LiveSubscription;
     await req(`/api/live-subscriptions/${sub.id}/groups`, {

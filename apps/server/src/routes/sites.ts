@@ -1,8 +1,7 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, like, max, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, like, inArray, or, type SQL } from "drizzle-orm";
 import {
   PARSE_TYPES,
-  SCRIPT_SPIDER_TYPES,
   SITE_TYPES,
   SPIDER_TYPES,
   extractHost,
@@ -11,12 +10,7 @@ import {
   normalizeLiveLines,
   parseJarAddress,
   parseTvboxConfig,
-  type HealthStatus,
-  type LastCheckInfo,
-  type ParsedLiveEntry,
-  type ParsedParseEntry,
   type ParsedSiteEntry,
-  type ParsedSpiderEntry,
   type Site,
   type SiteType,
   type SpiderType,
@@ -50,12 +44,8 @@ function cleanHost(value: unknown): string | null {
   return /^[a-z0-9.-]+(:\d{1,5})?$/.test(host) ? host : null;
 }
 
-/** 行 → API 传输形态（时间转 ISO 字符串）；lastCheck 由调用方注入 */
-function toDto(
-  row: SiteRow,
-  lastCheck: LastCheckInfo | null = null,
-  siteName: string | null = null,
-): Site {
+/** 行 → API 传输形态（时间转 ISO 字符串） */
+function toDto(row: SiteRow, siteName: string | null = null): Site {
   return {
     id: row.id,
     siteId: row.siteId,
@@ -68,7 +58,7 @@ function toDto(
     jarId: row.jarId,
     spiderType: row.spiderType as SpiderType | null,
     host: row.host,
-      createdAt: row.createdAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -257,7 +247,9 @@ export function registerSiteRoutes(
 
   /** 站点 id → 名称映射（接口列表展示所属站点） */
   async function siteNames(): Promise<Map<number, string>> {
-    const rows = await db.select({ id: resourceSites.id, name: resourceSites.name }).from(resourceSites);
+    const rows = await db
+      .select({ id: resourceSites.id, name: resourceSites.name })
+      .from(resourceSites);
     return new Map(rows.map((r) => [r.id, r.name]));
   }
 
@@ -301,7 +293,7 @@ export function registerSiteRoutes(
     if (!(sortKey in SORTABLE)) return c.json({ error: "sort 字段非法" }, 400);
     const order = q.order === "asc" ? asc : desc;
 
-    let rows = await db
+    const rows = await db
       .select()
       .from(sites)
       .where(conds.length ? and(...conds) : undefined)
@@ -309,7 +301,7 @@ export function registerSiteRoutes(
 
     const names = await siteNames();
     return c.json({
-      items: rows.map((row) => toDto(row, null, row.siteId ? (names.get(row.siteId) ?? null) : null)),
+      items: rows.map((row) => toDto(row, row.siteId ? (names.get(row.siteId) ?? null) : null)),
     });
   });
 
@@ -352,7 +344,7 @@ export function registerSiteRoutes(
       })
       .returning();
     const names = await siteNames();
-    return c.json(toDto(row!, null, siteId ? (names.get(siteId) ?? null) : null), 201);
+    return c.json(toDto(row!, siteId ? (names.get(siteId) ?? null) : null), 201);
   });
 
   router.put("/:id", async (c) => {
@@ -417,7 +409,7 @@ export function registerSiteRoutes(
       .returning();
     if (!row) return c.json({ error: "站点不存在" }, 404);
     const names = await siteNames();
-    return c.json(toDto(row, null, resolvedSiteId ? (names.get(resolvedSiteId) ?? null) : null));
+    return c.json(toDto(row, resolvedSiteId ? (names.get(resolvedSiteId) ?? null) : null));
   });
 
   router.delete("/:id", async (c) => {
@@ -450,10 +442,7 @@ export function registerSiteRoutes(
       return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
     }
     if (ids.length === 0) return c.json({ deleted: 0, missing: 0 });
-    const rows = await db
-      .delete(sites)
-      .where(inArray(sites.id, ids))
-      .returning({ id: sites.id });
+    const rows = await db.delete(sites).where(inArray(sites.id, ids)).returning({ id: sites.id });
     return c.json({ deleted: rows.length, missing: ids.length - rows.length });
   });
 
@@ -486,14 +475,19 @@ export function registerSiteRoutes(
     // 非 jar 爬虫源：抓脚本内容解析资源站 host（jar 类型跳过，失败不阻断预览）
     await enrichSpiderHosts(parsed.sites, fetchFn);
 
-    const [existingSiteUrls, existingParseUrls, existingGroupNames, existingSpiderUrls, existingLiveUrls] =
-      await Promise.all([
-        db.select({ url: sites.url }).from(sites),
-        db.select({ url: parses.url }).from(parses),
-        db.select({ name: liveGroups.name }).from(liveGroups),
-        db.select({ url: spiderJars.url }).from(spiderJars),
-        db.select({ url: externalLiveSources.url }).from(externalLiveSources),
-      ]);
+    const [
+      existingSiteUrls,
+      existingParseUrls,
+      existingGroupNames,
+      existingSpiderUrls,
+      existingLiveUrls,
+    ] = await Promise.all([
+      db.select({ url: sites.url }).from(sites),
+      db.select({ url: parses.url }).from(parses),
+      db.select({ name: liveGroups.name }).from(liveGroups),
+      db.select({ url: spiderJars.url }).from(spiderJars),
+      db.select({ url: externalLiveSources.url }).from(externalLiveSources),
+    ]);
     const siteUrls = new Set(existingSiteUrls.map((r) => r.url));
     const parseUrls = new Set(existingParseUrls.map((r) => r.url));
     const groupNames = new Set(existingGroupNames.map((r) => r.name));
@@ -625,9 +619,10 @@ export function registerSiteRoutes(
     /* ---------------- Jar 包：先导入，供 Java 站点接口绑定时复用 ---------------- */
     const SPIDER_URL_MAX = 500;
     const jarIdByUrl = new Map(
-      (await db.select({ id: spiderJars.id, url: spiderJars.url }).from(spiderJars)).map(
-        (r) => [r.url, r.id],
-      ),
+      (await db.select({ id: spiderJars.id, url: spiderJars.url }).from(spiderJars)).map((r) => [
+        r.url,
+        r.id,
+      ]),
     );
     const seenSpiderBatch = new Set<string>();
     let spidersImported = 0;

@@ -1,11 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import {
-  ConfirmDialog,
-  notify,
-  PageHeader,
-  StateEmpty,
-} from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -156,16 +151,25 @@ function ResourceSitesPage() {
     if (!validateForm()) return;
     setSaving(true);
     try {
-      const res = await fetch(editing ? `/api/resource-sites/${editing.id}` : "/api/resource-sites", {
-        method: editing ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          host: form.host.trim(),
-          name: form.name.trim(),
-          remark: form.remark.trim() || undefined,
-          ...(editing ? { defaultInterfaceId: form.defaultInterfaceId ? Number(form.defaultInterfaceId) : null } : {}),
-        }),
-      });
+      const res = await fetch(
+        editing ? `/api/resource-sites/${editing.id}` : "/api/resource-sites",
+        {
+          method: editing ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            host: form.host.trim(),
+            name: form.name.trim(),
+            remark: form.remark.trim() || undefined,
+            ...(editing
+              ? {
+                  defaultInterfaceId: form.defaultInterfaceId
+                    ? Number(form.defaultInterfaceId)
+                    : null,
+                }
+              : {}),
+          }),
+        },
+      );
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         notify.error(body.error ?? "保存失败");
@@ -270,8 +274,7 @@ function ResourceSitesPage() {
         return;
       }
       notify.success(
-        `已删除 ${body.deleted ?? 0} 个站点` +
-          (body.missing ? `，${body.missing} 个不存在` : ""),
+        `已删除 ${body.deleted ?? 0} 个站点` + (body.missing ? `，${body.missing} 个不存在` : ""),
       );
       setBatchDeleteOpen(false);
       table.resetRowSelection();
@@ -293,11 +296,8 @@ function ResourceSitesPage() {
     }
   }
 
-  const healthFilterFn = (
-    row: { getValue: (id: string) => unknown },
-    id: string,
-    value: unknown,
-  ) => !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
+  const healthFilterFn = (row: { getValue: (id: string) => unknown }, id: string, value: unknown) =>
+    !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
 
   const columns: ColumnDef<ResourceSite>[] = [
     {
@@ -344,7 +344,11 @@ function ResourceSitesPage() {
           {`https://${row.original.host}`}
         </ExternalLink>
       ),
-      meta: { label: "网址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
+      meta: {
+        label: "网址",
+        className: columnWidth.address,
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+      },
     },
     {
       id: "interfaces",
@@ -393,7 +397,11 @@ function ResourceSitesPage() {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
       cell: ({ row }) => row.original.remark ?? "-",
-      meta: { label: "备注", className: columnWidth.remark, tdClassName: "truncate text-muted-foreground" },
+      meta: {
+        label: "备注",
+        className: columnWidth.remark,
+        tdClassName: "truncate text-muted-foreground",
+      },
     },
     {
       id: "actions",
@@ -433,14 +441,20 @@ function ResourceSitesPage() {
       accessorKey: "checkedAt",
       header: ({ column }) => <DataTableColumnHeader column={column} title="时间" />,
       cell: ({ row }) => new Date(row.original.checkedAt).toLocaleString("zh-CN"),
-      meta: { label: "时间", className: columnWidth.name, tdClassName: "text-xs text-muted-foreground" },
+      meta: {
+        label: "时间",
+        className: columnWidth.name,
+        tdClassName: "text-xs text-muted-foreground",
+      },
     },
     {
       id: "result",
       accessorFn: (r) => (r.ok ? "ok" : "failed"),
       header: "结果",
       cell: ({ row }) => (
-        <Badge variant={row.original.ok ? "ok" : "danger"}>{row.original.ok ? "可用" : "失效"}</Badge>
+        <Badge variant={row.original.ok ? "ok" : "danger"}>
+          {row.original.ok ? "可用" : "失效"}
+        </Badge>
       ),
       meta: { label: "结果", className: columnWidth.short },
     },
@@ -455,7 +469,11 @@ function ResourceSitesPage() {
       accessorKey: "reason",
       header: "原因",
       cell: ({ row }) => row.original.reason ?? "-",
-      meta: { label: "原因", className: columnWidth.address, tdClassName: "truncate text-muted-foreground" },
+      meta: {
+        label: "原因",
+        className: columnWidth.address,
+        tdClassName: "truncate text-muted-foreground",
+      },
     },
   ];
 
@@ -524,7 +542,13 @@ function ResourceSitesPage() {
         </DataTableBulkActions>
       </DataTableView>
 
-      <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setEditing(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "编辑站点" : "新建站点"}</DialogTitle>
@@ -571,7 +595,9 @@ function ResourceSitesPage() {
                   }
                 >
                   <SelectTrigger id="resource-site-default" className="w-full">
-                    <SelectValue placeholder={editInterfacesLoading ? "加载接口…" : "选择默认接口"} />
+                    <SelectValue
+                      placeholder={editInterfacesLoading ? "加载接口…" : "选择默认接口"}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">不设置（取创建最早的接口）</SelectItem>
@@ -601,7 +627,11 @@ function ResourceSitesPage() {
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title="确认删除该站点？"
-        description={<>删除后「{deleteTarget?.name ?? ""}」下的接口只解除关联，不会被删除；检测记录随站点清除。</>}
+        description={
+          <>
+            删除后「{deleteTarget?.name ?? ""}」下的接口只解除关联，不会被删除；检测记录随站点清除。
+          </>
+        }
         onConfirm={() => void handleDelete()}
       />
 
@@ -610,7 +640,10 @@ function ResourceSitesPage() {
         onOpenChange={setBatchDeleteOpen}
         title="确认批量删除？"
         description={
-          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个站点，其下接口只解除关联、不会被删除。</>
+          <>
+            将删除已选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
+            个站点，其下接口只解除关联、不会被删除。
+          </>
         }
         busy={batchDeleting}
         onConfirm={() => void handleBatchDelete()}
@@ -635,7 +668,6 @@ function ResourceSitesPage() {
     </div>
   );
 }
-
 
 export default function ResourceSites() {
   return (

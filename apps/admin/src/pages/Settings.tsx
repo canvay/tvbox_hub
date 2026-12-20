@@ -4,13 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { notify, PageHeader } from "@/components/common";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -128,7 +122,6 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
     </div>
   );
 }
-
 
 export default function Settings(props: ComponentProps<typeof SettingsPage>) {
   return (

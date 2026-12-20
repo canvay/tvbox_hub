@@ -1,9 +1,16 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect } from "vitest";
 import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import type { TvboxRepoConfig } from "@tvbox-hub/shared";
-import { flagItems, liveChannelGroups, liveChannels, liveGroups, spiderJars, wallpapers } from "../src/db/schema.js";
+import {
+  flagItems,
+  liveChannelGroups,
+  liveChannels,
+  liveGroups,
+  spiderJars,
+  wallpapers,
+} from "../src/db/schema.js";
 
 const authConfig = {
   username: "admin",
@@ -152,7 +159,7 @@ describe("方案管理 CRUD 与 slug 校验", () => {
 
 describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
   it("成员一致性：只输出勾选的站点/解析器，flags 按方案勾选", async () => {
-    const { req, addSite, appDb } = await makeApp();
+    const { req, addSite } = await makeApp();
     const inProfile = await addSite("入方案站", "https://in.example.com/api.php/provide/vod");
     const notInProfile = await addSite("不入站", "https://out.example.com/api.php/provide/vod");
     const parseRes = await req("/api/parses", {
@@ -178,9 +185,7 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
       body: JSON.stringify({ flagValues: ["youku", "m3u8"] }),
     });
 
-    const cfg = (await (
-      await req("/api/config/p/lean.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg = (await (await req("/api/config/p/lean.json")).json()) as TvboxRepoConfig;
     expect(cfg.sites).toHaveLength(1);
     expect(cfg.sites[0]!.key).toBe(`hub_${inProfile.id}`);
     expect(cfg.sites[0]!.name).toBe("入方案站");
@@ -196,9 +201,7 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
       method: "PUT",
       body: JSON.stringify({ siteIds: [], channelIds: [], parseIds: [parse.id] }),
     });
-    const cfg2 = (await (
-      await req("/api/config/p/lean.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg2 = (await (await req("/api/config/p/lean.json")).json()) as TvboxRepoConfig;
     expect(cfg2.sites).toHaveLength(0);
     expect(notInProfile).toBeDefined();
   });
@@ -223,14 +226,12 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
     const members = (await put.json()) as { siteIds: number[] };
     expect(members.siteIds).toEqual(ordered);
 
-    const reloaded = (await (
-      await req("/api/profiles/sorted/members")
-    ).json()) as { siteIds: number[] };
+    const reloaded = (await (await req("/api/profiles/sorted/members")).json()) as {
+      siteIds: number[];
+    };
     expect(reloaded.siteIds).toEqual(ordered);
 
-    const cfg = (await (
-      await req("/api/config/p/sorted.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg = (await (await req("/api/config/p/sorted.json")).json()) as TvboxRepoConfig;
     expect(cfg.sites.map((s) => s.name)).toEqual(["排序丙", "排序甲", "排序乙"]);
 
     // 重复 id 破坏位置语义，边界直接拒绝
@@ -257,17 +258,12 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
 
   it("成员中的频道经 txt 输出，json 的 lives 指向方案自己的 txt 地址", async () => {
     const { req, appDb } = await makeApp();
-    const [group] = await appDb.db
-      .insert(liveGroups)
-      .values({ name: "测试分组" })
-      .returning();
+    const [group] = await appDb.db.insert(liveGroups).values({ name: "测试分组" }).returning();
     const [channel] = await appDb.db
       .insert(liveChannels)
       .values({ name: "频道甲", urls: JSON.stringify([{ url: "http://a.com/1.m3u8" }]) })
       .returning();
-    await appDb.db
-      .insert(liveChannelGroups)
-      .values({ channelId: channel!.id, groupId: group!.id });
+    await appDb.db.insert(liveChannelGroups).values({ channelId: channel!.id, groupId: group!.id });
 
     await req("/api/profiles", {
       method: "POST",
@@ -304,9 +300,7 @@ describe("自定义方案输出 /api/config/p/{slug}.json|.txt", () => {
     expect(txt1.status).toBe(200);
     expect(await txt1.text()).toContain("频道甲");
 
-    const cfg = (await (
-      await req("/api/config/p/live-test.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg = (await (await req("/api/config/p/live-test.json")).json()) as TvboxRepoConfig;
     expect(cfg.lives).toHaveLength(2);
     expect(cfg.lives[0]).toMatchObject({ group: "测试分组" });
     expect(cfg.lives[1]!.url).toContain("/api/live/s/profile-live.txt");
@@ -426,18 +420,20 @@ describe("默认方案成员端点兼容（票 13 形状）", () => {
     const { req, addSite } = await makeApp();
     const site = await addSite("成员站", "https://m.example.com/api.php/provide/vod");
 
-    const viaSlug = (await (
-      await req("/api/profiles/default/members")
-    ).json()) as { siteIds: number[]; flagValues: string[] };
+    const viaSlug = (await (await req("/api/profiles/default/members")).json()) as {
+      siteIds: number[];
+      flagValues: string[];
+    };
     expect(viaSlug.flagValues).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
 
     await req("/api/profiles/default/members", {
       method: "PUT",
       body: JSON.stringify({ siteIds: [site.id], channelIds: [], parseIds: [] }),
     });
-    const viaId = (await (
-      await req("/api/profiles/1/members")
-    ).json()) as { siteIds: number[]; flagValues: string[] };
+    const viaId = (await (await req("/api/profiles/1/members")).json()) as {
+      siteIds: number[];
+      flagValues: string[];
+    };
     expect(viaId.siteIds).toEqual([site.id]);
     expect(viaId.flagValues).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
   });
@@ -464,22 +460,18 @@ describe("方案站点唯一约束", () => {
       method: "POST",
       body: JSON.stringify({ host: "profile.example.com", name: "方案唯一站" }),
     });
-    const a = (
-      await (
-        await req("/api/sites", {
-          method: "POST",
-          body: JSON.stringify({ name: "接口甲", type: 1, url: "https://profile.example.com/a.php" }),
-        })
-      ).json()
-    ) as { id: number };
-    const b = (
-      await (
-        await req("/api/sites", {
-          method: "POST",
-          body: JSON.stringify({ name: "接口乙", type: 1, url: "https://profile.example.com/b.php" }),
-        })
-      ).json()
-    ) as { id: number };
+    const a = (await (
+      await req("/api/sites", {
+        method: "POST",
+        body: JSON.stringify({ name: "接口甲", type: 1, url: "https://profile.example.com/a.php" }),
+      })
+    ).json()) as { id: number };
+    const b = (await (
+      await req("/api/sites", {
+        method: "POST",
+        body: JSON.stringify({ name: "接口乙", type: 1, url: "https://profile.example.com/b.php" }),
+      })
+    ).json()) as { id: number };
 
     const ok = await req("/api/profiles/default/members", {
       method: "PUT",

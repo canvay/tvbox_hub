@@ -82,7 +82,9 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   };
   expect(externalCfg.lives[0]!.url).toContain("/api/live/s/e2e-sub.txt");
   // 外链订阅不进 live.txt；改回内置形式后才输出频道内容
-  expect(await (await page.request.get("/api/config/live.txt")).text()).not.toContain("e2e订阅频道");
+  expect(await (await page.request.get("/api/config/live.txt")).text()).not.toContain(
+    "e2e订阅频道",
+  );
   await page.request.put("/api/profiles/default/members", {
     data: {
       siteIds: [],

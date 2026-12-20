@@ -44,17 +44,21 @@ describe("外部数据源鉴权", () => {
     const { rawApp } = await makeApp(okFetch);
     expect((await rawApp("/api/external-configs")).status).toBe(401);
     expect(
-      (await rawApp("/api/external-configs", {
-        method: "POST",
-        body: JSON.stringify({ name: "x", url: "https://x.com/c.json" }),
-      })).status,
+      (
+        await rawApp("/api/external-configs", {
+          method: "POST",
+          body: JSON.stringify({ name: "x", url: "https://x.com/c.json" }),
+        })
+      ).status,
     ).toBe(401);
     expect((await rawApp("/api/external-configs/1/check", { method: "POST" })).status).toBe(401);
     expect(
-      (await rawApp("/api/site-checks/batch", {
-        method: "POST",
-        body: JSON.stringify({ checks: [{ type: 1, api: "https://x.com/api" }] }),
-      })).status,
+      (
+        await rawApp("/api/site-checks/batch", {
+          method: "POST",
+          body: JSON.stringify({ checks: [{ type: 1, api: "https://x.com/api" }] }),
+        })
+      ).status,
     ).toBe(401);
   });
 });
@@ -65,7 +69,11 @@ describe("外部数据源 CRUD", () => {
 
     const created = await req("/api/external-configs", {
       method: "POST",
-      body: JSON.stringify({ name: "儿童模式源", url: "https://src.example.com/config.json", remark: "备用" }),
+      body: JSON.stringify({
+        name: "儿童模式源",
+        url: "https://src.example.com/config.json",
+        remark: "备用",
+      }),
     });
     const body = (await created.json()) as ExternalConfig;
     expect(created.status).toBe(201);
@@ -80,8 +88,14 @@ describe("外部数据源 CRUD", () => {
       { body: { name: "", url: "https://x.com/c.json" }, error: "名称不能为空" },
       { body: { name: "x".repeat(51), url: "https://x.com/c.json" }, error: "名称不能超过 50 字" },
       { body: { name: "ok", url: "ftp://x.com/c.json" }, error: "http(s)" },
-      { body: { name: "ok", url: "https://x.com/" + "a".repeat(500) }, error: "配置地址不能超过 500 字" },
-      { body: { name: "ok", url: "https://x.com/c.json", remark: "x".repeat(201) }, error: "备注不能超过 200 字" },
+      {
+        body: { name: "ok", url: "https://x.com/" + "a".repeat(500) },
+        error: "配置地址不能超过 500 字",
+      },
+      {
+        body: { name: "ok", url: "https://x.com/c.json", remark: "x".repeat(201) },
+        error: "备注不能超过 200 字",
+      },
     ];
     for (const { body: bad, error } of cases) {
       const res = await req("/api/external-configs", {
@@ -137,7 +151,10 @@ describe("外部数据源 CRUD", () => {
 
     const del = await req(`/api/external-configs/${created.id}`, { method: "DELETE" });
     expect(del.status).toBe(200);
-    const gone = await req(`/api/external-configs/${created.id}`, { method: "PUT", body: JSON.stringify({ name: "x" }) });
+    const gone = await req(`/api/external-configs/${created.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name: "x" }),
+    });
     expect(gone.status).toBe(404);
   });
 
@@ -155,13 +172,20 @@ describe("外部数据源 CRUD", () => {
 
     const check = (await (
       await req(`/api/external-configs/${created.id}/check`, { method: "POST" })
-    ).json()) as { ok: boolean; siteCount: number | null; reason: string | null; latencyMs: number };
+    ).json()) as {
+      ok: boolean;
+      siteCount: number | null;
+      reason: string | null;
+      latencyMs: number;
+    };
     expect(check.ok).toBe(false);
     expect(check.siteCount).toBeNull();
     expect(check.reason).toContain("connection refused");
     expect(check.latencyMs).toBeGreaterThanOrEqual(0);
 
-    const after = (await (await req("/api/external-configs")).json()) as { items: ExternalConfig[] };
+    const after = (await (await req("/api/external-configs")).json()) as {
+      items: ExternalConfig[];
+    };
     expect(after.items[0]!.lastCheckStatus).toBe("fail");
     expect(after.items[0]!.lastCheckReason).toContain("connection refused");
     expect(after.items[0]!.lastCheckedAt).not.toBeNull();
@@ -172,7 +196,9 @@ describe("外部数据源 CRUD", () => {
 describe("配置原文快照（新增即落库 / GET 读取 / POST 重新拉取）", () => {
   it("新增即抓取落库；GET 读快照；POST 重新拉取并覆盖", async () => {
     const updated = JSON.stringify({
-      sites: [{ key: "c", name: "新站", type: 1, api: "https://c.example.com/api.php/provide/vod" }],
+      sites: [
+        { key: "c", name: "新站", type: 1, api: "https://c.example.com/api.php/provide/vod" },
+      ],
     });
     let calls = 0;
     const changingFetch: typeof fetch = async () => {
@@ -276,7 +302,9 @@ describe("配置原文快照（新增即落库 / GET 读取 / POST 重新拉取�
       })
     ).json()) as ExternalConfig;
     expect(alive.hasConfigJson).toBe(true);
-    const failedRefresh = await flakyReq(`/api/external-configs/${alive.id}/raw`, { method: "POST" });
+    const failedRefresh = await flakyReq(`/api/external-configs/${alive.id}/raw`, {
+      method: "POST",
+    });
     expect(failedRefresh.status).toBe(502);
     const kept = await flakyReq(`/api/external-configs/${alive.id}/raw`);
     expect(((await kept.json()) as { text: string }).text).toBe(SAMPLE_CONFIG);
@@ -393,8 +421,12 @@ describe("站点级批量检测（不落库）", () => {
     expect(body.results[1]!.targetHosts[0]!.ok).toBe(false);
 
     // 纯探测：不产生任何库内数据
-    const siteCount = appDb.sqlite.prepare("SELECT COUNT(*) AS n FROM sites").get() as { n: number };
-    const checkCount = appDb.sqlite.prepare("SELECT COUNT(*) AS n FROM health_checks").get() as { n: number };
+    const siteCount = appDb.sqlite.prepare("SELECT COUNT(*) AS n FROM sites").get() as {
+      n: number;
+    };
+    const checkCount = appDb.sqlite.prepare("SELECT COUNT(*) AS n FROM health_checks").get() as {
+      n: number;
+    };
     expect(siteCount.n).toBe(0);
     expect(checkCount.n).toBe(0);
   });
@@ -409,7 +441,9 @@ describe("站点级批量检测（不落库）", () => {
 
     const tooMany = await req("/api/site-checks/batch", {
       method: "POST",
-      body: JSON.stringify({ checks: Array.from({ length: 101 }, (_, i) => ({ type: 1, api: `https://x${i}.com/api` })) }),
+      body: JSON.stringify({
+        checks: Array.from({ length: 101 }, (_, i) => ({ type: 1, api: `https://x${i}.com/api` })),
+      }),
     });
     expect(tooMany.status).toBe(400);
     expect(((await tooMany.json()) as { error: string }).error).toContain("100");
@@ -444,14 +478,12 @@ describe("导入地址判重（地址一致跳过）", () => {
         }),
       })
     ).json()) as Site;
-    const resourceSite = (
-      await (
-        await req("/api/resource-sites", {
-          method: "POST",
-          body: JSON.stringify({ host: "good.example.com", name: "归组站点" }),
-        })
-      ).json()
-    ) as { id: number };
+    const resourceSite = (await (
+      await req("/api/resource-sites", {
+        method: "POST",
+        body: JSON.stringify({ host: "good.example.com", name: "归组站点" }),
+      })
+    ).json()) as { id: number };
     await req(`/api/sites/${created.id}`, {
       method: "PUT",
       body: JSON.stringify({ siteId: resourceSite.id, remark: "手动备注" }),
@@ -461,7 +493,9 @@ describe("导入地址判重（地址一致跳过）", () => {
         "INSERT INTO health_checks (site_id, ok, latency_ms, reason, checked_at) VALUES (?, 1, 42, NULL, ?)",
       )
       .run(resourceSite.id, Date.now());
-    appDb.sqlite.prepare("UPDATE resource_sites SET health_status = 'ok' WHERE id = ?").run(resourceSite.id);
+    appDb.sqlite
+      .prepare("UPDATE resource_sites SET health_status = 'ok' WHERE id = ?")
+      .run(resourceSite.id);
 
     // 1) 不带 overwrite：跳过
     const skipRes = await req("/api/sites/import", {
@@ -470,7 +504,11 @@ describe("导入地址判重（地址一致跳过）", () => {
         sites: [{ name: "新名", type: 1, api: "https://good.example.com/api.php/provide/vod" }],
       }),
     });
-    const skipBody = (await skipRes.json()) as { imported: number; updated: number; skipped: string[] };
+    const skipBody = (await skipRes.json()) as {
+      imported: number;
+      updated: number;
+      skipped: string[];
+    };
     expect(skipBody.imported).toBe(0);
     expect(skipBody.updated).toBe(0);
     expect(skipBody.skipped.some((s) => s.includes("已存在"))).toBe(true);
@@ -480,7 +518,12 @@ describe("导入地址判重（地址一致跳过）", () => {
       method: "POST",
       body: JSON.stringify({
         sites: [
-          { name: "新名", type: 1, api: "https://good.example.com/api.php/provide/vod", overwrite: true },
+          {
+            name: "新名",
+            type: 1,
+            api: "https://good.example.com/api.php/provide/vod",
+            overwrite: true,
+          },
           { name: "全新站", type: 1, api: "https://fresh.example.com/api.php/provide/vod" },
         ],
       }),
@@ -497,7 +540,9 @@ describe("导入地址判重（地址一致跳过）", () => {
 
     const list = (await (await req("/api/sites")).json()) as { items: Site[] };
     expect(list.items).toHaveLength(2);
-    const unchanged = list.items.find((s) => s.url === "https://good.example.com/api.php/provide/vod")!;
+    const unchanged = list.items.find(
+      (s) => s.url === "https://good.example.com/api.php/provide/vod",
+    )!;
     expect(unchanged.name).toBe("旧名");
     expect(unchanged.type).toBe(4);
     expect(unchanged.remark).toBe("手动备注");
@@ -517,8 +562,18 @@ describe("导入地址判重（地址一致跳过）", () => {
       method: "POST",
       body: JSON.stringify({
         sites: [
-          { name: "A", type: 1, api: "https://fresh.example.com/api.php/provide/vod", overwrite: true },
-          { name: "B", type: 1, api: "https://fresh.example.com/api.php/provide/vod", overwrite: true },
+          {
+            name: "A",
+            type: 1,
+            api: "https://fresh.example.com/api.php/provide/vod",
+            overwrite: true,
+          },
+          {
+            name: "B",
+            type: 1,
+            api: "https://fresh.example.com/api.php/provide/vod",
+            overwrite: true,
+          },
         ],
       }),
     });

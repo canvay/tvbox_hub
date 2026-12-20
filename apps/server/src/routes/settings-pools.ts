@@ -187,9 +187,7 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
   /* ---------------- wallpapers ---------------- */
 
   router.post("/wallpapers", async (c) => {
-    const body = await c.req
-      .json<{ name?: unknown; url?: unknown }>()
-      .catch(() => null);
+    const body = await c.req.json<{ name?: unknown; url?: unknown }>().catch(() => null);
     const parsed = parseNamedUrl(body, { name: "壁纸名称", url: "壁纸地址" });
     if (parsed.error) return c.json({ error: parsed.error }, 400);
     const [row] = await db
@@ -202,9 +200,7 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
   router.put("/wallpapers/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的壁纸 id" }, 400);
-    const body = await c.req
-      .json<{ name?: unknown; url?: unknown }>()
-      .catch(() => null);
+    const body = await c.req.json<{ name?: unknown; url?: unknown }>().catch(() => null);
     const parsed = parseNamedUrl(body, { name: "壁纸名称", url: "壁纸地址" });
     if (parsed.error) return c.json({ error: parsed.error }, 400);
     const [row] = await db
@@ -285,10 +281,7 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
     // 表单 md5 留空时回退到地址后缀拆出的值，避免空串覆盖解析结果
     const explicitMd5 = typeof body?.md5 === "string" ? body.md5.trim() : "";
     const md5 = explicitMd5 || split.md5;
-    const [dupe] = await db
-      .select()
-      .from(spiderJars)
-      .where(eq(spiderJars.url, split.url));
+    const [dupe] = await db.select().from(spiderJars).where(eq(spiderJars.url, split.url));
     if (dupe) return c.json({ error: "Jar 包地址已存在" }, 409);
     const [row] = await db
       .insert(spiderJars)

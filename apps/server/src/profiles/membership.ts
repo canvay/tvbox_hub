@@ -9,11 +9,7 @@ import {
 } from "../db/schema.js";
 import type { AppDatabase } from "../db/index.js";
 import type { ProfileRow } from "../db/schema.js";
-import type {
-  ProfileLiveMember,
-  ProfileMembers,
-  SiteMemberOverride,
-} from "@tvbox-hub/shared";
+import type { ProfileLiveMember, ProfileMembers, SiteMemberOverride } from "@tvbox-hub/shared";
 
 /**
  * 方案成员关系的读写（票 13 默认方案 → 票 14 泛化到全部方案）。
@@ -31,7 +27,10 @@ export async function resolveProfile(
     return row ?? null;
   }
   if (/^\d+$/.test(key)) {
-    const [row] = await db.select().from(profiles).where(eq(profiles.id, Number(key)));
+    const [row] = await db
+      .select()
+      .from(profiles)
+      .where(eq(profiles.id, Number(key)));
     if (row) return row;
   }
   const [bySlug] = await db.select().from(profiles).where(eq(profiles.slug, key));
@@ -144,9 +143,7 @@ export async function setProfileMembers(
 ): Promise<void> {
   void (await db.delete(profileSites).where(eq(profileSites.profileId, profileId)));
   if (members.siteIds.length) {
-    const overrideById = new Map(
-      (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
-    );
+    const overrideById = new Map((members.siteOverrides ?? []).map((o) => [o.siteId, o] as const));
     // 按传入顺序重写 sortOrder，整体替换天然消除删除站点留下的序号空洞
     await db.insert(profileSites).values(
       members.siteIds.map((siteId, index) => {
@@ -176,9 +173,7 @@ export async function setProfileMembers(
       .values(members.parseIds.map((parseId) => ({ profileId, parseId })));
   }
 
-  void (
-    await db.delete(profileLiveMembers).where(eq(profileLiveMembers.profileId, profileId))
-  );
+  void (await db.delete(profileLiveMembers).where(eq(profileLiveMembers.profileId, profileId)));
   const liveMembers = members.liveMembers ?? [];
   if (liveMembers.length) {
     await db.insert(profileLiveMembers).values(

@@ -3,7 +3,11 @@ import { X } from "lucide-react";
 import type { Table } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DataTableFacetedFilter, type FacetOption, type FacetRenderContent } from "./faceted-filter";
+import {
+  DataTableFacetedFilter,
+  type FacetOption,
+  type FacetRenderContent,
+} from "./faceted-filter";
 import { DataTableViewOptions } from "./view-options";
 
 export type DataTableFacetConfig = {

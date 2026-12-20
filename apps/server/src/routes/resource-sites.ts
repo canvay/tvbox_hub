@@ -104,7 +104,10 @@ export function registerResourceSiteRoutes(
         .orderBy(asc(sites.id))
         .limit(1),
     ]);
-    const effective = { ...row, defaultInterfaceId: row.defaultInterfaceId ?? firstInterface[0]?.id ?? null };
+    const effective = {
+      ...row,
+      defaultInterfaceId: row.defaultInterfaceId ?? firstInterface[0]?.id ?? null,
+    };
     return toDto(effective, count.get(row.id) ?? 0, lastChecks.get(row.id) ?? null);
   }
 
@@ -389,23 +392,21 @@ export function registerResourceSiteRoutes(
       .orderBy(asc(sites.id));
     const body: ResourceSiteDetail = {
       site: await dto(row),
-      interfaces: interfaceRows.map(
-        (r): Site => ({
-          id: r.id,
-          name: r.name,
-          type: r.type as SiteType,
-          url: r.url,
-          remark: r.remark,
-          ext: r.ext,
-          jarId: r.jarId,
-          spiderType: r.spiderType as SpiderType | null,
-          host: r.host,
-          siteId: r.siteId,
-          siteName: row.name,
-          createdAt: r.createdAt.toISOString(),
-          updatedAt: r.updatedAt.toISOString(),
-        }),
-      ),
+      interfaces: interfaceRows.map((r): Site => ({
+        id: r.id,
+        name: r.name,
+        type: r.type as SiteType,
+        url: r.url,
+        remark: r.remark,
+        ext: r.ext,
+        jarId: r.jarId,
+        spiderType: r.spiderType as SpiderType | null,
+        host: r.host,
+        siteId: r.siteId,
+        siteName: row.name,
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString(),
+      })),
     };
     return c.json(body);
   });
@@ -448,10 +449,7 @@ export function registerResourceSiteRoutes(
 }
 
 /** 供定时器与导入复用：检测全部站点（独立入口，不依赖 HTTP 上下文） */
-export async function checkAllResourceSites(
-  appDb: AppDatabase,
-  fetchFn: typeof fetch = fetch,
-) {
+export async function checkAllResourceSites(appDb: AppDatabase, fetchFn: typeof fetch = fetch) {
   const rows = await appDb.db.select().from(resourceSites);
   const results = await Promise.all(
     rows.map(async (row) => {

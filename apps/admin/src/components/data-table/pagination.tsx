@@ -16,19 +16,14 @@ type DataTablePaginationProps<TData> = {
 };
 
 /** 表格分页：页码跳转 + 每页条数 */
-export function DataTablePagination<TData>({
-  table,
-  className,
-}: DataTablePaginationProps<TData>) {
+export function DataTablePagination<TData>({ table, className }: DataTablePaginationProps<TData>) {
   const currentPage = table.getState().pagination.pageIndex + 1;
   const totalPages = table.getPageCount();
   const pageNumbers = getPageNumbers(currentPage, totalPages);
   const totalRows = table.getFilteredRowModel().rows.length;
 
   return (
-    <div
-      className={cn("flex flex-wrap items-center justify-between gap-3 px-1", className)}
-    >
+    <div className={cn("flex flex-wrap items-center justify-between gap-3 px-1", className)}>
       <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
         <Select
           value={`${table.getState().pagination.pageSize}`}

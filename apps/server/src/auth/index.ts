@@ -32,15 +32,17 @@ export interface SessionPayload {
 }
 
 /** 更新账密的校验与写入结果 */
-export type UpdateCredentialResult =
-  | { ok: true; version: number }
-  | { ok: false; error: string };
+export type UpdateCredentialResult = { ok: true; version: number } | { ok: false; error: string };
 
 export interface AuthService {
   /** 校验用户名密码，成功返回签名的会话 token，失败返回 null */
   login(username: string, password: string): Promise<string | null>;
   /** 校验当前密码后更新账号密码；成功后版本号递增 */
-  updateCredentials(currentPassword: string, username: string, password: string): Promise<UpdateCredentialResult>;
+  updateCredentials(
+    currentPassword: string,
+    username: string,
+    password: string,
+  ): Promise<UpdateCredentialResult>;
   /** 校验会话 token（含过期检查），无效返回 null */
   verifySession(token: string): Promise<SessionPayload | null>;
   /** 当前密码是否仍为默认值 admin123（供登录页提示，不暴露用户名/哈希） */
@@ -105,7 +107,7 @@ export function createAuthService(
 
   async function verifySession(token: string): Promise<SessionPayload | null> {
     try {
-      const payload = await verify(token, secret, "HS256") as unknown as SessionPayload;
+      const payload = (await verify(token, secret, "HS256")) as unknown as SessionPayload;
       // 凭据版本号不一致即视为失效（账密变更后旧会话全部登出）
       const record = await store.get();
       if (!record || payload.ver !== record.version) return null;

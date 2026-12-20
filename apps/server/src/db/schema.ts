@@ -19,10 +19,9 @@ export const resourceSites = sqliteTable("resource_sites", {
   /** 检测时抓取到的站点图标地址（http(s) URL）；null 表示未抓到 */
   iconUrl: text("icon_url"),
   /** 代表该站点的默认接口；未设置时取创建最早的接口，删除该接口时置空 */
-  defaultInterfaceId: integer("default_interface_id").references(
-    (): AnySQLiteColumn => sites.id,
-    { onDelete: "set null" },
-  ),
+  defaultInterfaceId: integer("default_interface_id").references((): AnySQLiteColumn => sites.id, {
+    onDelete: "set null",
+  }),
   remark: text("remark"),
   /** 站点健康状态：unknown | ok | failed（检测只探 host 连通性） */
   healthStatus: text("health_status").notNull().default("unknown"),

@@ -19,11 +19,7 @@ import {
 } from "./auth/credentials.js";
 import { requireAuth } from "./auth/middleware.js";
 import type { AppDatabase } from "./db/index.js";
-import {
-  liveSubscriptionGroups,
-  liveSubscriptions,
-  profiles,
-} from "./db/schema.js";
+import { liveSubscriptionGroups, liveSubscriptions, profiles } from "./db/schema.js";
 import { registerSiteRoutes } from "./routes/sites.js";
 import { registerResourceSiteRoutes } from "./routes/resource-sites.js";
 import { registerConfigVersionRoutes } from "./routes/config-versions.js";
@@ -92,9 +88,7 @@ export function createApp(options: CreateAppOptions = {}) {
     });
 
     app.post("/api/auth/login", async (c) => {
-      const body = await c.req
-        .json<{ username?: string; password?: string }>()
-        .catch(() => null);
+      const body = await c.req.json<{ username?: string; password?: string }>().catch(() => null);
       if (!body?.username || !body?.password) {
         return c.json({ error: "请提供用户名和密码" }, 400);
       }
@@ -198,7 +192,12 @@ export function createApp(options: CreateAppOptions = {}) {
         .from(liveSubscriptionGroups)
         .where(eq(liveSubscriptionGroups.subscriptionId, sub.id))
         .orderBy(asc(liveSubscriptionGroups.sortOrder), asc(liveSubscriptionGroups.groupId));
-      return c.text(await buildTxtFromGroups(db, links.map((l) => l.groupId)));
+      return c.text(
+        await buildTxtFromGroups(
+          db,
+          links.map((l) => l.groupId),
+        ),
+      );
     });
 
     // TVBox 单仓配置输出（公开路径，见鉴权中间件白名单）：

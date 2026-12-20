@@ -58,7 +58,7 @@ async function main() {
     cwd: e2eDir,
     stdio: "inherit",
   });
-  let failed = false;
+  let failed;
   try {
     await waitUntilReady(`http://localhost:${stubPort}/`);
 
@@ -67,20 +67,17 @@ async function main() {
       const apiPort = 3199 + i;
       const uiPort = 5199 + i;
       workers.push(
-        child(
-          ["test", `--shard=${i + 1}/${shards}`, "--reporter=blob"],
-          {
-            E2E_RUN_ID: runId,
-            E2E_API_PORT: String(apiPort),
-            E2E_UI_PORT: String(uiPort),
-            E2E_DB_PATH: join(tmpdir(), `tvbox-hub-e2e-${runId}-${i}.db`),
-            E2E_STORAGE_STATE: join(tmpdir(), `tvbox-hub-e2e-state-${runId}-${i}.json`),
-            E2E_OUTPUT_DIR: join(e2eDir, "test-results", `shard-${i + 1}`),
-            E2E_BLOB_REPORT: "1",
-            // 多个分片写同一个 blob-report 目录，禁止各进程重跑时清空别人的产物
-            PWTEST_BLOB_DO_NOT_REMOVE: "1",
-          },
-        ),
+        child(["test", `--shard=${i + 1}/${shards}`, "--reporter=blob"], {
+          E2E_RUN_ID: runId,
+          E2E_API_PORT: String(apiPort),
+          E2E_UI_PORT: String(uiPort),
+          E2E_DB_PATH: join(tmpdir(), `tvbox-hub-e2e-${runId}-${i}.db`),
+          E2E_STORAGE_STATE: join(tmpdir(), `tvbox-hub-e2e-state-${runId}-${i}.json`),
+          E2E_OUTPUT_DIR: join(e2eDir, "test-results", `shard-${i + 1}`),
+          E2E_BLOB_REPORT: "1",
+          // 多个分片写同一个 blob-report 目录，禁止各进程重跑时清空别人的产物
+          PWTEST_BLOB_DO_NOT_REMOVE: "1",
+        }),
       );
     }
     const codes = await Promise.all(workers.map(waitForExit));

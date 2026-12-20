@@ -25,14 +25,22 @@ async function makeApp() {
 }
 
 async function addGroup(req: (p: string, i?: RequestInit) => Promise<Response>, name: string) {
-  return (await (await req("/api/lives", { method: "POST", body: JSON.stringify({ name }) })).json()) as { id: number };
+  return (await (
+    await req("/api/lives", { method: "POST", body: JSON.stringify({ name }) })
+  ).json()) as { id: number };
 }
 
-async function addChannel(req: (p: string, i?: RequestInit) => Promise<Response>, groupId: number, name: string) {
-  return (await (await req(`/api/lives/${groupId}/channels`, {
-    method: "POST",
-    body: JSON.stringify({ name, urls: [{ url: `http://a.example.com/${name}.m3u8` }] }),
-  })).json()) as { id: number };
+async function addChannel(
+  req: (p: string, i?: RequestInit) => Promise<Response>,
+  groupId: number,
+  name: string,
+) {
+  return (await (
+    await req(`/api/lives/${groupId}/channels`, {
+      method: "POST",
+      body: JSON.stringify({ name, urls: [{ url: `http://a.example.com/${name}.m3u8` }] }),
+    })
+  ).json()) as { id: number };
 }
 
 describe("未分组建频道", () => {
@@ -107,11 +115,15 @@ describe("频道多组归属", () => {
       body: JSON.stringify({ groupIds: [g1.id, g2.id] }),
     });
     expect(put.status).toBe(200);
-    expect(await (await req(`/api/lives/channels/${ch.id}/groups`)).json()).toEqual({ groupIds: [g1.id, g2.id] });
+    expect(await (await req(`/api/lives/channels/${ch.id}/groups`)).json()).toEqual({
+      groupIds: [g1.id, g2.id],
+    });
 
     // 删除 g1：频道应仍在 g2，且频道本身未被删
     expect((await req(`/api/lives/${g1.id}`, { method: "DELETE" })).status).toBe(200);
-    const groups = await (await req("/api/lives")).json() as { items: Array<{ id: number; channels: Array<{ id: number }> }> };
+    const groups = (await (await req("/api/lives")).json()) as {
+      items: Array<{ id: number; channels: Array<{ id: number }> }>;
+    };
     expect(groups.items.find((g) => g.id === g2.id)!.channels.map((c) => c.id)).toContain(ch.id);
     expect(groups.items.find((g) => g.id === g1.id)).toBeUndefined();
   });
@@ -149,13 +161,20 @@ describe("频道多组归属", () => {
       body: JSON.stringify({ text: txt }),
     });
     expect(res.status).toBe(200);
-    const stats = await res.json() as { groupsCreated: number; channelsCreated: number; urlsMerged: number };
+    const stats = (await res.json()) as {
+      groupsCreated: number;
+      channelsCreated: number;
+      urlsMerged: number;
+    };
     expect(stats.groupsCreated).toBe(2);
     expect(stats.channelsCreated).toBe(1);
     expect(stats.urlsMerged).toBe(1);
 
-    const groups = await (await req("/api/lives")).json() as {
-      items: Array<{ name: string; channels: Array<{ name: string; urls: Array<{ url: string }> }> }>;
+    const groups = (await (await req("/api/lives")).json()) as {
+      items: Array<{
+        name: string;
+        channels: Array<{ name: string; urls: Array<{ url: string }> }>;
+      }>;
     };
     const chA = groups.items.find((g) => g.name === "组A")!.channels[0]!;
     const chB = groups.items.find((g) => g.name === "组B")!.channels[0]!;
@@ -206,7 +225,9 @@ describe("频道多组归属", () => {
     // 0035 还引用了旧方案直播频道成员表（已在 0037 收口删除），回放前临时重建。
     s.pragma("foreign_keys=OFF");
     s.exec("DROP TABLE IF EXISTS live_channel_groups; DELETE FROM live_channels;");
-    s.exec("CREATE TABLE IF NOT EXISTS `profile_live_channels` (`profile_id` integer NOT NULL, `channel_id` integer NOT NULL, PRIMARY KEY (`profile_id`, `channel_id`));");
+    s.exec(
+      "CREATE TABLE IF NOT EXISTS `profile_live_channels` (`profile_id` integer NOT NULL, `channel_id` integer NOT NULL, PRIMARY KEY (`profile_id`, `channel_id`));",
+    );
     s.exec(`
       CREATE TABLE lc_old (
         id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -217,7 +238,9 @@ describe("频道多组归属", () => {
         updated_at integer NOT NULL
       );
     `);
-    s.exec("INSERT INTO live_groups (id,name,created_at,updated_at) VALUES (1,'G1',0,0),(2,'G2',0,0);");
+    s.exec(
+      "INSERT INTO live_groups (id,name,created_at,updated_at) VALUES (1,'G1',0,0),(2,'G2',0,0);",
+    );
     s.exec(`INSERT INTO lc_old (id,group_id,name,urls,created_at,updated_at) VALUES
       (1,1,'同名','[{"url":"http://a/1.m3u8"}]',0,0),
       (2,2,'同名','[{"url":"http://b/2.m3u8"}]',0,0);`);
@@ -230,7 +253,12 @@ describe("频道多组归属", () => {
     s.exec("COMMIT;");
     s.pragma("foreign_keys=ON");
 
-    expect((s.prepare("SELECT COUNT(*) n FROM live_channels WHERE name='同名'").get() as { n: number }).n).toBe(1);
-    expect((s.prepare("SELECT COUNT(*) n FROM live_channel_groups").get() as { n: number }).n).toBe(2);
+    expect(
+      (s.prepare("SELECT COUNT(*) n FROM live_channels WHERE name='同名'").get() as { n: number })
+        .n,
+    ).toBe(1);
+    expect((s.prepare("SELECT COUNT(*) n FROM live_channel_groups").get() as { n: number }).n).toBe(
+      2,
+    );
   });
 });

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import { InboxIcon } from 'lucide-react';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { InboxIcon } from "lucide-react";
 import {
   Empty,
   EmptyHeader,
@@ -7,18 +7,20 @@ import {
   EmptyTitle,
   EmptyDescription,
   EmptyContent,
-} from '@/components/ui/empty';
-import { Button } from '@/components/ui/button';
+} from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 
 const meta = {
-  title: 'UI/Empty',
+  title: "UI/Empty",
   component: Empty,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   render: () => (
     <Empty className="max-w-md border">
       <EmptyHeader>
-        <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
+        <EmptyMedia variant="icon">
+          <InboxIcon />
+        </EmptyMedia>
         <EmptyTitle>暂无数据</EmptyTitle>
         <EmptyDescription>当前没有任何内容，点击下方按钮创建第一条记录。</EmptyDescription>
       </EmptyHeader>

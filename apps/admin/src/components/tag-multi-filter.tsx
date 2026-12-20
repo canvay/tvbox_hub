@@ -38,9 +38,16 @@ export function TagMultiFilter({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="secondary" aria-label="标签筛选" className="w-40 justify-between">
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label="标签筛选"
+          className="w-40 justify-between"
+        >
           <span className="truncate">{label}</span>
-          <ChevronDown className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} />
+          <ChevronDown
+            className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")}
+          />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56 p-2">

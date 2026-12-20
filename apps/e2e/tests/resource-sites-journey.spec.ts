@@ -153,15 +153,15 @@ test("配置输出旅程：关联站点的接口以站点名进入方案", async
     const body = (await res.json()) as { items: Array<{ id: number; name: string }> };
     return body.items.find((s) => s.name === "e2e展示接口")!.id;
   });
-  const members = (await (
-    await page.request.get("/api/profiles/default/members")
-  ).json()) as { siteIds: number[] };
+  const members = (await (await page.request.get("/api/profiles/default/members")).json()) as {
+    siteIds: number[];
+  };
   await page.request.put("/api/profiles/default/members", {
     data: { siteIds: [...members.siteIds, apiId], channelIds: [], parseIds: [] },
   });
-  const cfg = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { sites: Array<{ name: string }> };
+  const cfg = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    sites: Array<{ name: string }>;
+  };
   expect(cfg.sites.some((s) => s.name === "e2e展示站")).toBe(true);
 });
 

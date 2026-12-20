@@ -1,0 +1,19 @@
+# 依赖与构建产物
+node_modules/
+dist/
+coverage/
+storybook-static/
+pnpm-lock.yaml
+
+# 第三方静态资源与运行时数据
+apps/admin/public/
+data/
+apps/server/drizzle/
+
+# Playwright 产物
+apps/e2e/playwright-report/
+apps/e2e/blob-report/
+apps/e2e/test-results/
+
+# 日志
+*.log

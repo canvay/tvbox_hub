@@ -35,72 +35,73 @@ test("方案编辑直播：三类成员、内置外链切换、排序与输出�
   });
 
   try {
-  // 新建方案并进入编辑态
-  await clickNavLink(page, "配置方案");
-  await page.getByRole("button", { name: "添加" }).click();
-  const createDialog = page.getByRole("dialog");
-  await createDialog.getByLabel("方案名称").fill("e2e直播成员方案");
-  await createDialog.getByLabel(/slug/).fill("e2e-live-members");
-  const created = page.waitForResponse(
-    (r) => r.request().method() === "POST" && r.url().endsWith("/api/profiles"),
-  );
-  await createDialog.getByRole("button", { name: "添加" }).click();
-  await created;
-  // 新建后 [selectedId] 的异步成员回填会 setMode("view")，等它完成再进编辑态，
-  // 否则刚点开的编辑器会被回填关掉（issue #109）
-  const membersLoaded = page.waitForResponse(
-    (r) => r.request().method() === "GET" && /\/api\/profiles\/\d+\/members/.test(r.url()),
-  );
-  await membersLoaded;
-  await page.getByTestId("edit-profile").click();
+    // 新建方案并进入编辑态
+    await clickNavLink(page, "配置方案");
+    await page.getByRole("button", { name: "添加" }).click();
+    const createDialog = page.getByRole("dialog");
+    await createDialog.getByLabel("方案名称").fill("e2e直播成员方案");
+    await createDialog.getByLabel(/slug/).fill("e2e-live-members");
+    const created = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/api/profiles"),
+    );
+    await createDialog.getByRole("button", { name: "添加" }).click();
+    await created;
+    // 新建后 [selectedId] 的异步成员回填会 setMode("view")，等它完成再进编辑态，
+    // 否则刚点开的编辑器会被回填关掉（issue #109）
+    const membersLoaded = page.waitForResponse(
+      (r) => r.request().method() === "GET" && /\/api\/profiles\/\d+\/members/.test(r.url()),
+    );
+    await membersLoaded;
+    await page.getByTestId("edit-profile").click();
 
-  // 依次添加三类成员
-  await page.getByTestId("add-live-group").click();
-  await page.getByTestId(`add-option-${group.id}`).check();
-  await page.getByTestId("add-options-confirm").click();
-  await page.getByTestId("add-external-live-source").click();
-  await page.getByTestId(`add-option-${external.id}`).check();
-  await page.getByTestId("add-options-confirm").click();
-  await page.getByTestId("add-subscription").click();
-  await page.getByTestId(`add-option-${sub.id}`).check();
-  await page.getByTestId("add-options-confirm").click();
+    // 依次添加三类成员
+    await page.getByTestId("add-live-group").click();
+    await page.getByTestId(`add-option-${group.id}`).check();
+    await page.getByTestId("add-options-confirm").click();
+    await page.getByTestId("add-external-live-source").click();
+    await page.getByTestId(`add-option-${external.id}`).check();
+    await page.getByTestId("add-options-confirm").click();
+    await page.getByTestId("add-subscription").click();
+    await page.getByTestId(`add-option-${sub.id}`).check();
+    await page.getByTestId("add-options-confirm").click();
 
-  const list = page.getByTestId("live-members-list");
-  await expect(list.getByText("频道组", { exact: true })).toBeVisible();
-  await expect(list.getByText("外部直播源", { exact: true })).toBeVisible();
-  await expect(list.getByText("直播方案", { exact: true })).toBeVisible();
+    const list = page.getByTestId("live-members-list");
+    await expect(list.getByText("频道组", { exact: true })).toBeVisible();
+    await expect(list.getByText("外部直播源", { exact: true })).toBeVisible();
+    await expect(list.getByText("直播方案", { exact: true })).toBeVisible();
 
-  // 订阅切到内置 → 保存后频道进入 live.txt
-  await page.getByTestId(`live-member-form-subscription-${sub.id}`).click();
-  await page.getByRole("option", { name: "内置" }).click();
-  await page.getByRole("button", { name: "保存方案" }).click();
-  await expect(page.getByText("方案详情：e2e直播成员方案")).toBeVisible();
-  expect(await (await page.request.get("/api/config/p/e2e-live-members.txt")).text()).toContain(
-    "e2e方案成员频道",
-  );
+    // 订阅切到内置 → 保存后频道进入 live.txt
+    await page.getByTestId(`live-member-form-subscription-${sub.id}`).click();
+    await page.getByRole("option", { name: "内置" }).click();
+    await page.getByRole("button", { name: "保存方案" }).click();
+    await expect(page.getByText("方案详情：e2e直播成员方案")).toBeVisible();
+    expect(await (await page.request.get("/api/config/p/e2e-live-members.txt")).text()).toContain(
+      "e2e方案成员频道",
+    );
 
-  // 再进编辑态：订阅切回外链，并把第 3 项（订阅）拖到第 1 项
-  await page.getByTestId("edit-profile").click();
-  const currentList = page.getByTestId("live-members-list");
-  await page.getByTestId(`live-member-form-subscription-${sub.id}`).click();
-  await page.getByRole("option", { name: "外链" }).click();
-  await currentList.getByLabel("拖拽排序").nth(2).dragTo(currentList.getByLabel("拖拽排序").nth(0));
-  await page.getByRole("button", { name: "保存方案" }).click();
-  await expect(page.getByText("方案详情：e2e直播成员方案")).toBeVisible();
+    // 再进编辑态：订阅切回外链，并把第 3 项（订阅）拖到第 1 项
+    await page.getByTestId("edit-profile").click();
+    const currentList = page.getByTestId("live-members-list");
+    await page.getByTestId(`live-member-form-subscription-${sub.id}`).click();
+    await page.getByRole("option", { name: "外链" }).click();
+    await currentList
+      .getByLabel("拖拽排序")
+      .nth(2)
+      .dragTo(currentList.getByLabel("拖拽排序").nth(0));
+    await page.getByRole("button", { name: "保存方案" }).click();
+    await expect(page.getByText("方案详情：e2e直播成员方案")).toBeVisible();
 
-  const cfg = (await (
-    await page.request.get("/api/config/p/e2e-live-members.json")
-  ).json()) as {
-    lives: Array<{ name?: string; group?: string; url?: string }>;
-  };
-  expect(cfg.lives).toHaveLength(3);
-  expect(cfg.lives[0]!.url).toContain("/api/live/s/e2e-profile-member-sub.txt");
-  expect(cfg.lives[1]!.group).toBe("e2e方案成员组");
-  expect(cfg.lives[2]!.url).toBe("http://localhost:3198/e2e-ext.txt");
-  // 外链订阅与外部直播源都不进 live.txt
-  expect(await (await page.request.get("/api/config/p/e2e-live-members.txt")).text()).toContain(
-    "e2e方案成员频道",
-  );
+    const cfg = (await (await page.request.get("/api/config/p/e2e-live-members.json")).json()) as {
+      lives: Array<{ name?: string; group?: string; url?: string }>;
+    };
+    expect(cfg.lives).toHaveLength(3);
+    expect(cfg.lives[0]!.url).toContain("/api/live/s/e2e-profile-member-sub.txt");
+    expect(cfg.lives[1]!.group).toBe("e2e方案成员组");
+    expect(cfg.lives[2]!.url).toBe("http://localhost:3198/e2e-ext.txt");
+    // 外链订阅与外部直播源都不进 live.txt
+    expect(await (await page.request.get("/api/config/p/e2e-live-members.txt")).text()).toContain(
+      "e2e方案成员频道",
+    );
   } finally {
     // 清理临时方案与候选，避免污染后续旅程（共享同一个测试库）。
     // 单项失败不能阻断其余清理，否则残留实体会级联污染后续用例。

@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Database, Film, Radio, RefreshCw, Tv, type LucideIcon } from "lucide-react";
 import {
   SITE_TYPES,
@@ -22,13 +15,7 @@ import { PageHeader, StateLoading } from "@/components/common";
 import { PageShell } from "@/components/layout/page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 interface ChartDatum {
   name: string;
@@ -123,10 +110,11 @@ function OverviewPage() {
         name: SITE_TYPE_LABELS[type],
         value: siteTypeCounts.get(type) ?? 0,
       })),
-      liveGroups: lives?.items.map((group) => ({
-        name: group.name,
-        value: group.channels.length,
-      })) ?? [],
+      liveGroups:
+        lives?.items.map((group) => ({
+          name: group.name,
+          value: group.channels.length,
+        })) ?? [],
     });
     setErrors(failed);
     setRefreshedAt(new Date());
@@ -143,9 +131,7 @@ function OverviewPage() {
       <PageHeader
         title="概览"
         description={
-          refreshedAt
-            ? `数据时间：${refreshedAt.toLocaleString("zh-CN")}`
-            : "正在读取数据…"
+          refreshedAt ? `数据时间：${refreshedAt.toLocaleString("zh-CN")}` : "正在读取数据…"
         }
         actions={
           <Button variant="secondary" disabled={loading} onClick={() => void load()}>

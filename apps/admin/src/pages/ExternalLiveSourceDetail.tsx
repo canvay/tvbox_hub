@@ -2,7 +2,12 @@ import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CollapsibleSection, notify, PageHeader, StateEmpty } from "@/components/common";
-import { DataTableRowActions, DataTableView, useDataTable, columnWidth } from "@/components/data-table";
+import {
+  DataTableRowActions,
+  DataTableView,
+  useDataTable,
+  columnWidth,
+} from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, AlertTriangle, ArrowLeft, ChevronDown, Pencil, RefreshCw } from "lucide-react";
 import {
@@ -16,11 +21,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -351,8 +352,7 @@ function ExternalLiveSourceDetailPage({
   };
 
   /** 分组表头全选只作用于频道行，但连带勾选其下全部线路 */
-  const groupKeys = (gi: number) =>
-    viewGroups[gi]?.channels.map((_, ci) => keyOf(gi, ci)) ?? [];
+  const groupKeys = (gi: number) => viewGroups[gi]?.channels.map((_, ci) => keyOf(gi, ci)) ?? [];
 
   const toggleGroup = (gi: number, checked: boolean) => {
     const channels = viewGroups[gi]?.channels ?? [];
@@ -386,23 +386,20 @@ function ExternalLiveSourceDetailPage({
       .filter((r): r is LiveLineCheckResult => r !== undefined);
 
   const renameGroup = (gi: number, name: string) => {
-    setDraft((prev) =>
-      prev?.map((g, i) => (i === gi ? { ...g, name } : g)) ?? null,
-    );
+    setDraft((prev) => prev?.map((g, i) => (i === gi ? { ...g, name } : g)) ?? null);
   };
 
   const renameChannel = (gi: number, ci: number, name: string) => {
-    setDraft((prev) =>
-      prev?.map((g, i) =>
-        i === gi
-          ? {
-              ...g,
-              channels: g.channels.map((ch, j) =>
-                j === ci ? { ...ch, name } : ch,
-              ),
-            }
-          : g,
-      ) ?? null,
+    setDraft(
+      (prev) =>
+        prev?.map((g, i) =>
+          i === gi
+            ? {
+                ...g,
+                channels: g.channels.map((ch, j) => (j === ci ? { ...ch, name } : ch)),
+              }
+            : g,
+        ) ?? null,
     );
   };
 
@@ -575,10 +572,7 @@ function ExternalLiveSourceDetailPage({
           return <span className="text-xs text-muted-foreground">未检测</span>;
         }
         return (
-          <Badge
-            variant={results.every((r) => r.ok) ? "ok" : "danger"}
-            className="tabular-nums"
-          >
+          <Badge variant={results.every((r) => r.ok) ? "ok" : "danger"} className="tabular-nums">
             {results.filter((r) => r.ok).length}/{results.length} 通
           </Badge>
         );
@@ -702,7 +696,10 @@ function ExternalLiveSourceDetailPage({
                   className="group/collapsible"
                 >
                   <CollapsibleTrigger asChild>
-                    <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left">
+                    <button
+                      type="button"
+                      className="flex w-full cursor-pointer items-center gap-2 text-left"
+                    >
                       <span className="font-medium">跳过 {parsed.warnings.length} 条</span>
                       <ChevronDown className="ml-auto size-4 shrink-0 -rotate-90 transition-transform group-data-[state=open]/collapsible:rotate-0" />
                     </button>
@@ -811,12 +808,13 @@ function ExternalLiveSourceDetailPage({
           </Button>
         </div>
       )}
-
     </div>
   );
 }
 
-export default function ExternalLiveSourceDetail(props: ComponentProps<typeof ExternalLiveSourceDetailPage>) {
+export default function ExternalLiveSourceDetail(
+  props: ComponentProps<typeof ExternalLiveSourceDetailPage>,
+) {
   return (
     <PageShell>
       <ExternalLiveSourceDetailPage {...props} />

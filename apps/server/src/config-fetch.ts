@@ -48,7 +48,8 @@ export async function fetchRemoteText(
         continue;
       }
       let text = await res.text();
-      if (options.maxBytes && text.length > options.maxBytes) text = text.slice(0, options.maxBytes);
+      if (options.maxBytes && text.length > options.maxBytes)
+        text = text.slice(0, options.maxBytes);
       return { text, via: attempt.label };
     } catch (err) {
       const name = (err as { name?: string }).name;

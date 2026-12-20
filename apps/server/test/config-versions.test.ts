@@ -174,16 +174,14 @@ describe("配置版本端点（仅默认方案）", () => {
 
     // 最旧的两个已被挤出（详情与回滚一并 404）
     expect((await req(`/api/config-versions/${ids[0]}`)).status).toBe(404);
-    expect(
-      (await req(`/api/config-versions/${ids[0]}/rollback`, { method: "POST" })).status,
-    ).toBe(404);
+    expect((await req(`/api/config-versions/${ids[0]}/rollback`, { method: "POST" })).status).toBe(
+      404,
+    );
     expect((await req(`/api/config-versions/${ids[2]}`)).status).toBe(200);
   });
 
   it("不存在的版本返回 404", async () => {
     expect((await req("/api/config-versions/99999")).status).toBe(404);
-    expect(
-      (await req("/api/config-versions/99999/rollback", { method: "POST" })).status,
-    ).toBe(404);
+    expect((await req("/api/config-versions/99999/rollback", { method: "POST" })).status).toBe(404);
   });
 });

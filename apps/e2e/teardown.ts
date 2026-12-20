@@ -6,8 +6,8 @@ import { unlink } from "node:fs/promises";
  * 历史残留由 run-e2e.mjs 在整轮开始前统一清扫。
  */
 export default async function globalTeardown() {
-  const files = [process.env.E2E_DB_PATH, process.env.E2E_STORAGE_STATE].filter(
-    (f): f is string => Boolean(f),
+  const files = [process.env.E2E_DB_PATH, process.env.E2E_STORAGE_STATE].filter((f): f is string =>
+    Boolean(f),
   );
   await Promise.all(files.map((f) => unlink(f).catch(() => {})));
 }

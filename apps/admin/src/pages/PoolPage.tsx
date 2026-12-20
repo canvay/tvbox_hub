@@ -1,12 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import {
-  ConfirmDialog,
-  notify,
-  PageHeader,
-  StateEmpty,
-} from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -183,13 +178,21 @@ function makeJarColumns({
       accessorKey: "url",
       header: "地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} />,
-      meta: { label: "地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
+      meta: {
+        label: "地址",
+        className: columnWidth.address,
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+      },
     },
     {
       accessorKey: "md5",
       header: ({ column }) => <DataTableColumnHeader column={column} title="md5" />,
       cell: ({ row }) => row.original.md5 || "—",
-      meta: { label: "md5", className: columnWidth.wide, tdClassName: "truncate font-mono text-xs" },
+      meta: {
+        label: "md5",
+        className: columnWidth.wide,
+        tdClassName: "truncate font-mono text-xs",
+      },
     },
     {
       id: "interfaces",
@@ -320,9 +323,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          kind === "spider-jars"
-            ? { name, url, md5: form.md5.trim() }
-            : { name, url },
+          kind === "spider-jars" ? { name, url, md5: form.md5.trim() } : { name, url },
         ),
       });
       if (!res.ok) return handleError(res, isEdit ? "保存失败" : "添加失败");
@@ -361,8 +362,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         url: item.url,
         md5: item.md5 ?? "",
       }),
-    onDelete: (item) =>
-      setDeleting({ id: item.id, label: item.name, profiles: item.profiles }),
+    onDelete: (item) => setDeleting({ id: item.id, label: item.name, profiles: item.profiles }),
   });
   const { table: jarTable } = useDataTable({
     data: jarRows,
@@ -390,8 +390,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         return;
       }
       notify.success(
-        `已删除 ${body.deleted ?? 0} 个爬虫包` +
-          (body.missing ? `，${body.missing} 个不存在` : ""),
+        `已删除 ${body.deleted ?? 0} 个爬虫包` + (body.missing ? `，${body.missing} 个不存在` : ""),
       );
       setBatchDeleteOpen(false);
       jarTable.resetRowSelection();
@@ -415,56 +414,63 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
           </Button>
         }
       />
-      <div className={kind === "spider-jars" ? "flex flex-col gap-3" : "flex max-w-3xl flex-col gap-3"}>
-          {items.length === 0 ? (
-            <StateEmpty description={meta.emptyHint} />
-          ) : kind === "spider-jars" ? (
-            <DataTableView
-              table={jarTable}
-              toolbar={<DataTableToolbar table={jarTable} />}
-              empty={<StateEmpty description={meta.emptyHint} />}
-            >
-              <DataTableBulkActions table={jarTable} entityName="爬虫包">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={batchDeleting}
-                  onClick={() => setBatchDeleteOpen(true)}
-                >
-                  <Trash2 className="size-4" />
-                  批量删除
-                </Button>
-              </DataTableBulkActions>
-            </DataTableView>
-          ) : (
-            <ul className="divide-y divide-border rounded-base border border-border">
-              {items.map((item) => (
-                <PoolRow
-                  key={item.id}
-                  label={item.name}
-                  sub={<ExternalLink href={item.url} className="text-subtle" />}
-                  editLabel={`${meta.kindLabel} ${item.name}`}
-                  onEdit={() =>
-                    setForm({
-                      mode: "edit",
-                      id: item.id,
-                      name: item.name,
-                      url: item.url,
-                      md5: "md5" in item ? (item.md5 ?? "") : "",
-                    })
-                  }
-                  onDelete={() => setDeleting({ id: item.id, label: item.name, profiles: item.profiles })}
-                />
-              ))}
-            </ul>
-          )}
+      <div
+        className={kind === "spider-jars" ? "flex flex-col gap-3" : "flex max-w-3xl flex-col gap-3"}
+      >
+        {items.length === 0 ? (
+          <StateEmpty description={meta.emptyHint} />
+        ) : kind === "spider-jars" ? (
+          <DataTableView
+            table={jarTable}
+            toolbar={<DataTableToolbar table={jarTable} />}
+            empty={<StateEmpty description={meta.emptyHint} />}
+          >
+            <DataTableBulkActions table={jarTable} entityName="爬虫包">
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={batchDeleting}
+                onClick={() => setBatchDeleteOpen(true)}
+              >
+                <Trash2 className="size-4" />
+                批量删除
+              </Button>
+            </DataTableBulkActions>
+          </DataTableView>
+        ) : (
+          <ul className="divide-y divide-border rounded-base border border-border">
+            {items.map((item) => (
+              <PoolRow
+                key={item.id}
+                label={item.name}
+                sub={<ExternalLink href={item.url} className="text-subtle" />}
+                editLabel={`${meta.kindLabel} ${item.name}`}
+                onEdit={() =>
+                  setForm({
+                    mode: "edit",
+                    id: item.id,
+                    name: item.name,
+                    url: item.url,
+                    md5: "md5" in item ? (item.md5 ?? "") : "",
+                  })
+                }
+                onDelete={() =>
+                  setDeleting({ id: item.id, label: item.name, profiles: item.profiles })
+                }
+              />
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{form?.mode === "edit" ? "编辑" : "新增"}{meta.kindLabel}</DialogTitle>
+            <DialogTitle>
+              {form?.mode === "edit" ? "编辑" : "新增"}
+              {meta.kindLabel}
+            </DialogTitle>
           </DialogHeader>
           {form && (
             <form onSubmit={(e) => void submitForm(e)} className="flex flex-col gap-4">
@@ -567,7 +573,8 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         title="确认批量删除？"
         description={
           <>
-            将删除已选的 {jarTable.getFilteredSelectedRowModel().rows.length} 个爬虫包；引用它们的方案 spider 将回退为空，绑定它们的 Java 接口将解除绑定。
+            将删除已选的 {jarTable.getFilteredSelectedRowModel().rows.length}{" "}
+            个爬虫包；引用它们的方案 spider 将回退为空，绑定它们的 Java 接口将解除绑定。
           </>
         }
         busy={batchDeleting}
@@ -576,7 +583,6 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     </div>
   );
 }
-
 
 export default function PoolPage(props: ComponentProps<typeof PoolPagePage>) {
   return (

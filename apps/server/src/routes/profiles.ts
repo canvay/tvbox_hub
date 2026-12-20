@@ -263,7 +263,8 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
           .where(inArray(externalLiveSources.id, idsByKind.external));
         const found = new Set(rows.map((r) => r.id));
         const missing = idsByKind.external.filter((id) => !found.has(id));
-        if (missing.length) return c.json({ error: `外部直播源不存在：${missing.join("、")}` }, 400);
+        if (missing.length)
+          return c.json({ error: `外部直播源不存在：${missing.join("、")}` }, 400);
       }
       if (idsByKind.subscription.length) {
         const rows = await db
@@ -332,7 +333,11 @@ export function registerProfileRoutes(app: Hono, { db }: AppDatabase) {
         if (o.categories.length > CATEGORY_MAX_COUNT) {
           return c.json({ error: `分类最多 ${CATEGORY_MAX_COUNT} 个` }, 400);
         }
-        if (o.categories.some((v) => typeof v !== "string" || v.trim().length === 0 || v.length > CATEGORY_MAX_LENGTH)) {
+        if (
+          o.categories.some(
+            (v) => typeof v !== "string" || v.trim().length === 0 || v.length > CATEGORY_MAX_LENGTH,
+          )
+        ) {
           return c.json({ error: `分类必须是 1~${CATEGORY_MAX_LENGTH} 字的非空字符串` }, 400);
         }
       }

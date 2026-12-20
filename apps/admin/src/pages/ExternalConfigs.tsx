@@ -20,7 +20,6 @@ import {
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   Activity,
-  Braces,
   CircleAlert,
   Download,
   Eye,
@@ -29,31 +28,20 @@ import {
   Plus,
   Save,
   Trash2,
-  TriangleAlert,
-  Zap,
 } from "lucide-react";
 import type {
-  BatchSiteCheckResultItem,
   ExternalConfig,
   ParsedLiveEntry,
   ParsedLiveGroup,
   ParsedParseEntry,
   ParsedSiteEntry,
   ParsedSpiderEntry,
-  SpiderType,
 } from "@tvbox-hub/shared";
-import {
-  PARSE_TYPES,
-  PARSE_TYPE_LABELS,
-  SITE_TYPE_LABELS,
-  SPIDER_TYPE_SHORT_LABELS,
-  parseLooseJson,
-} from "@tvbox-hub/shared";
+import { parseLooseJson } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -63,16 +51,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
-import { TypeTreeFilter } from "@/components/type-tree-filter";
 import { ParsedBlocks, submitParsedImport, type ParsedSelection } from "@/components/parsed-blocks";
 import ExternalConfigDetail from "@/pages/ExternalConfigDetail";
 
@@ -100,19 +80,15 @@ const EMPTY_SOURCE_FORM: SourceFormState = { name: "", url: "", remark: "" };
 
 function ImportView({
   initialUrl,
-  initialSourceName,
   onBack,
   onSourcesChanged,
 }: {
   initialUrl: string;
-  initialSourceName?: string;
   onBack: () => void;
   onSourcesChanged: () => void;
 }) {
   // 子页每次进入都是全新挂载，状态天然重置
   const [url, setUrl] = useState(initialUrl);
-  // 外部数据源名称：导入时作为标签打到站点上；解析页内保存为外部数据源后也会回填
-  const [sourceName, setSourceName] = useState(initialSourceName ?? "");
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewEntry[] | null>(null);
@@ -253,7 +229,6 @@ function ImportView({
         return;
       }
       notify.success("已保存为外部数据源");
-      setSourceName(saveForm.name.trim());
       setSaveOpen(false);
       setSaveForm(EMPTY_SOURCE_FORM);
       onSourcesChanged();
@@ -310,30 +285,30 @@ function ImportView({
             onOpenChange={setOpenConfigJson}
           >
             {(() => {
-                try {
-                  const parsed = parseLooseJson(configText) as object;
-                  return (
-                    <div
-                      data-testid="parse-config-json"
-                      className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
-                    >
-                      <JsonViewThemed
-                        value={parsed}
-                        displayDataTypes={false}
-                        shortenTextAfterLength={80}
-                      />
-                    </div>
-                  );
-                } catch {
-                  return (
-                    <CodeBlock data-testid="parse-config-json">
-                      <CodeBlockContent className="max-h-[26rem]">
-                        {configText.slice(0, 20_000)}
-                      </CodeBlockContent>
-                    </CodeBlock>
-                  );
-                }
-              })()}
+              try {
+                const parsed = parseLooseJson(configText) as object;
+                return (
+                  <div
+                    data-testid="parse-config-json"
+                    className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
+                  >
+                    <JsonViewThemed
+                      value={parsed}
+                      displayDataTypes={false}
+                      shortenTextAfterLength={80}
+                    />
+                  </div>
+                );
+              } catch {
+                return (
+                  <CodeBlock data-testid="parse-config-json">
+                    <CodeBlockContent className="max-h-[26rem]">
+                      {configText.slice(0, 20_000)}
+                    </CodeBlockContent>
+                  </CodeBlock>
+                );
+              }
+            })()}
           </CollapsibleSection>
         )}
         <ParsedBlocks
@@ -349,59 +324,59 @@ function ImportView({
           rawText={configText}
         />
 
-      {/* 保存为外部数据源弹窗 */}
-      <Dialog
-        open={saveOpen}
-        onOpenChange={(open) => {
-          setSaveOpen(open);
-          if (!open) setSaveForm(EMPTY_SOURCE_FORM);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>保存为外部数据源</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSaveSource} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="import-save-name">名称</Label>
-              <Input
-                id="import-save-name"
-                placeholder="如：儿童模式源"
-                maxLength={50}
-                value={saveForm.name}
-                onChange={(e) => setSaveForm({ ...saveForm, name: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="import-save-url">配置地址</Label>
-              <Input
-                id="import-save-url"
-                placeholder="https://example.com/config.json"
-                value={saveForm.url}
-                onChange={(e) => setSaveForm({ ...saveForm, url: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="import-save-remark">备注</Label>
-              <Input
-                id="import-save-remark"
-                placeholder="选填"
-                maxLength={200}
-                value={saveForm.remark}
-                onChange={(e) => setSaveForm({ ...saveForm, remark: e.target.value })}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setSaveOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit" disabled={savingSource}>
-                保存
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        {/* 保存为外部数据源弹窗 */}
+        <Dialog
+          open={saveOpen}
+          onOpenChange={(open) => {
+            setSaveOpen(open);
+            if (!open) setSaveForm(EMPTY_SOURCE_FORM);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>保存为外部数据源</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleSaveSource} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="import-save-name">名称</Label>
+                <Input
+                  id="import-save-name"
+                  placeholder="如：儿童模式源"
+                  maxLength={50}
+                  value={saveForm.name}
+                  onChange={(e) => setSaveForm({ ...saveForm, name: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="import-save-url">配置地址</Label>
+                <Input
+                  id="import-save-url"
+                  placeholder="https://example.com/config.json"
+                  value={saveForm.url}
+                  onChange={(e) => setSaveForm({ ...saveForm, url: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="import-save-remark">备注</Label>
+                <Input
+                  id="import-save-remark"
+                  placeholder="选填"
+                  maxLength={200}
+                  value={saveForm.remark}
+                  onChange={(e) => setSaveForm({ ...saveForm, remark: e.target.value })}
+                />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setSaveOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit" disabled={savingSource}>
+                  保存
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
@@ -409,10 +384,9 @@ function ImportView({
 
 /* ---------------- 外部配置源页 ---------------- */
 
-/** 解析子页的入口参数：地址 + 可选外部数据源名称（用于导入打标签） */
+/** 解析子页的入口参数：地址 */
 interface ImportViewState {
   url: string;
-  sourceName?: string;
 }
 
 function ExternalConfigsPage({
@@ -443,7 +417,11 @@ function ExternalConfigsPage({
       accessorKey: "url",
       header: "配置地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
-      meta: { label: "配置地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
+      meta: {
+        label: "配置地址",
+        className: columnWidth.address,
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+      },
     },
     {
       id: "health",
@@ -466,7 +444,11 @@ function ExternalConfigsPage({
       accessorKey: "remark",
       header: "备注",
       cell: ({ row }) => row.original.remark ?? "-",
-      meta: { label: "备注", className: columnWidth.remark, tdClassName: "truncate text-muted-foreground" },
+      meta: {
+        label: "备注",
+        className: columnWidth.remark,
+        tdClassName: "truncate text-muted-foreground",
+      },
     },
     {
       id: "actions",
@@ -481,7 +463,9 @@ function ExternalConfigsPage({
               {
                 label: "查看详情",
                 icon: Eye,
-                onSelect: () => { window.location.hash = `#/external/${rec.id}`; },
+                onSelect: () => {
+                  window.location.hash = `#/external/${rec.id}`;
+                },
               },
               {
                 label: "检测",
@@ -549,15 +533,18 @@ function ExternalConfigsPage({
     }
     setSaving(true);
     try {
-      const res = await fetch(editing ? `/api/external-configs/${editing.id}` : "/api/external-configs", {
-        method: editing ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name.trim(),
-          url: form.url.trim(),
-          remark: form.remark.trim() || undefined,
-        }),
-      });
+      const res = await fetch(
+        editing ? `/api/external-configs/${editing.id}` : "/api/external-configs",
+        {
+          method: editing ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: form.name.trim(),
+            url: form.url.trim(),
+            remark: form.remark.trim() || undefined,
+          }),
+        },
+      );
       const body = (await res.json().catch(() => ({}))) as {
         error?: string;
         hasConfigJson?: boolean;
@@ -622,7 +609,9 @@ function ExternalConfigsPage({
     const latency = rec.lastCheckLatencyMs == null ? "" : `${rec.lastCheckLatencyMs}ms`;
     return (
       <div className="flex items-center gap-2">
-        <Badge variant={ok ? "ok" : "danger"} className="w-fit">{ok ? "可达" : "失败"}</Badge>
+        <Badge variant={ok ? "ok" : "danger"} className="w-fit">
+          {ok ? "可达" : "失败"}
+        </Badge>
         {latency && (
           <span className="text-xs text-muted-foreground whitespace-nowrap">{latency}</span>
         )}
@@ -648,7 +637,6 @@ function ExternalConfigsPage({
     return (
       <ImportView
         initialUrl={importView.url}
-        initialSourceName={importView.sourceName}
         onBack={() => {
           window.location.hash = "#/external";
         }}
@@ -664,14 +652,19 @@ function ExternalConfigsPage({
         description="保存 TVBox 配置地址，可随时检测、解析、挑站点导入；不被接口方案引用。"
         actions={
           <>
-          <Button variant="ghost" onClick={() => { window.location.hash = "#/parse"; }}>
-            <Download />
-            从地址解析
-          </Button>
-          <Button onClick={openCreate}>
-            <Plus />
-            添加
-          </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                window.location.hash = "#/parse";
+              }}
+            >
+              <Download />
+              从地址解析
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus />
+              添加
+            </Button>
           </>
         }
       />
@@ -679,11 +672,19 @@ function ExternalConfigsPage({
         table={table}
         loading={loading}
         toolbar={<DataTableToolbar table={table} />}
-        empty={<StateEmpty description="还没有外部数据源——点右上角「添加」，或直接「从地址解析」用完即走" />}
+        empty={
+          <StateEmpty description="还没有外部数据源——点右上角「添加」，或直接「从地址解析」用完即走" />
+        }
       />
 
       {/* 新增 / 编辑弹窗 */}
-      <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setEditing(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "编辑外部数据源" : "新增外部数据源"}</DialogTitle>
@@ -741,7 +742,6 @@ function ExternalConfigsPage({
     </div>
   );
 }
-
 
 export default function ExternalConfigs(props: ComponentProps<typeof ExternalConfigsPage>) {
   return (

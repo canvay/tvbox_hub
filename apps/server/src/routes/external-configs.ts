@@ -280,7 +280,14 @@ export function registerExternalConfigRoutes(
     const now = new Date();
     await db
       .update(externalConfigs)
-      .set({ lastCheckStatus: ok ? "ok" : "fail", lastCheckSiteCount: siteCount, lastCheckReason: reason, lastCheckedAt: now, lastCheckLatencyMs: latencyMs, updatedAt: now })
+      .set({
+        lastCheckStatus: ok ? "ok" : "fail",
+        lastCheckSiteCount: siteCount,
+        lastCheckReason: reason,
+        lastCheckedAt: now,
+        lastCheckLatencyMs: latencyMs,
+        updatedAt: now,
+      })
       .where(eq(externalConfigs.id, id));
 
     return c.json({ ok, siteCount, reason, latencyMs, ...(via ? { via } : {}) });

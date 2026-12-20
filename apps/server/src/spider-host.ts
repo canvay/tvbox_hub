@@ -266,7 +266,10 @@ export function parseRuleMeta(text: string, scriptUrl = "", kind: ScriptKind = "
   else if (/(['"])一级\1\s*:\s*(['"])js:/.test(clean) || /(['"])搜索\1\s*:\s*(['"])js:/.test(clean))
     style = "js: 代码块";
   else if (/\b(home|search|detail)\s*\(/i.test(clean)) style = "函数式";
-  else if ((clean.includes("一级") && clean.includes(";")) || (clean.includes("搜索") && clean.includes(";")))
+  else if (
+    (clean.includes("一级") && clean.includes(";")) ||
+    (clean.includes("搜索") && clean.includes(";"))
+  )
     style = "选择器";
   else style = "接口型";
   return {
@@ -274,8 +277,7 @@ export function parseRuleMeta(text: string, scriptUrl = "", kind: ScriptKind = "
     title: titleMatch?.[1] ?? null,
     style,
     isDrpy:
-      kind === "js" &&
-      /var\s+rule\s*=|let\s+rule\s*=|const\s+rule\s*=|module\.exports/.test(text),
+      kind === "js" && /var\s+rule\s*=|let\s+rule\s*=|const\s+rule\s*=|module\.exports/.test(text),
   };
 }
 

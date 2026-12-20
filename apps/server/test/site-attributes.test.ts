@@ -159,7 +159,9 @@ describe("配置输出中的方案级覆盖", () => {
         siteIds: [a.id],
         channelIds: [],
         parseIds: [],
-        siteOverrides: [{ siteId: a.id, categories: ["电影"], style: "poster", hide: 1, playerType: 10 }],
+        siteOverrides: [
+          { siteId: a.id, categories: ["电影"], style: "poster", hide: 1, playerType: 10 },
+        ],
       }),
     });
     expect(res.status).toBe(200);
@@ -265,14 +267,18 @@ describe("配置导入保留站点属性", () => {
       }),
     });
     expect(res.status).toBe(200);
-    const sites = appDb.sqlite.prepare("SELECT * FROM sites WHERE url = ?").all("https://example.com/import-api") as Array<Record<string, unknown>>;
+    const sites = appDb.sqlite
+      .prepare("SELECT * FROM sites WHERE url = ?")
+      .all("https://example.com/import-api") as Array<Record<string, unknown>>;
     expect(sites).toHaveLength(1);
     expect(sites[0]!.ext).toBe("imported-ext");
     expect(sites[0]!).not.toHaveProperty("jar");
     expect(sites[0]!).not.toHaveProperty("categories");
     expect(sites[0]!).not.toHaveProperty("style");
 
-    const javaRows = appDb.sqlite.prepare("SELECT * FROM sites WHERE url = ?").all("csp_IMPORT_ATTR") as Array<Record<string, unknown>>;
+    const javaRows = appDb.sqlite
+      .prepare("SELECT * FROM sites WHERE url = ?")
+      .all("csp_IMPORT_ATTR") as Array<Record<string, unknown>>;
     expect(javaRows).toHaveLength(1);
     expect(javaRows[0]!.ext).toBe("java-ext");
     expect(javaRows[0]!.jar_id).toBeTruthy();

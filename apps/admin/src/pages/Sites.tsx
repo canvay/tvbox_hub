@@ -14,12 +14,7 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import {
-  ConfirmDialog,
-  notify,
-  PageHeader,
-  StateEmpty,
-} from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -356,7 +351,11 @@ function SitesPage() {
           </div>
         );
       },
-      meta: { label: "接口地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
+      meta: {
+        label: "接口地址",
+        className: columnWidth.address,
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+      },
     },
     {
       id: "site",
@@ -389,7 +388,11 @@ function SitesPage() {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
       cell: ({ row }) => row.original.remark ?? "-",
-      meta: { label: "备注", className: columnWidth.remark, tdClassName: "truncate text-muted-foreground" },
+      meta: {
+        label: "备注",
+        className: columnWidth.remark,
+        tdClassName: "truncate text-muted-foreground",
+      },
     },
     {
       id: "actions",
@@ -530,7 +533,13 @@ function SitesPage() {
         </DataTableBulkActions>
       </DataTableView>
 
-      <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setEditing(null);
+        }}
+      >
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "编辑站点接口" : "添加站点接口"}</DialogTitle>
@@ -645,10 +654,7 @@ function SitesPage() {
             {isJavaSite && (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="site-jar">绑定的 Jar 包（Java 爬虫源）</Label>
-                <Select
-                  value={form.jarId}
-                  onValueChange={(v) => setForm({ ...form, jarId: v })}
-                >
+                <Select value={form.jarId} onValueChange={(v) => setForm({ ...form, jarId: v })}>
                   <SelectTrigger id="site-jar">
                     <SelectValue placeholder="不绑定" />
                   </SelectTrigger>
@@ -688,7 +694,10 @@ function SitesPage() {
         onOpenChange={setBatchDeleteOpen}
         title="确认批量删除？"
         description={
-          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个站点接口，并从所有方案中移除。</>
+          <>
+            将删除已选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
+            个站点接口，并从所有方案中移除。
+          </>
         }
         busy={batchBusy}
         onConfirm={() => void handleBatchDelete()}
@@ -698,7 +707,6 @@ function SitesPage() {
     </div>
   );
 }
-
 
 export default function Sites() {
   return (

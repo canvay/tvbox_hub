@@ -1,34 +1,34 @@
-import type { ReactNode } from 'react';
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { ColumnDef } from '@tanstack/react-table';
-import { DataTableToolbar, DataTableView, useDataTable } from '@/components/data-table';
-import { StateEmpty } from '@/components/common/states';
-import { HealthBadge } from '@/components/common/status-badge';
+import type { ReactNode } from "react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ColumnDef } from "@tanstack/react-table";
+import { DataTableToolbar, DataTableView, useDataTable } from "@/components/data-table";
+import { StateEmpty } from "@/components/common/states";
+import { HealthBadge } from "@/components/common/status-badge";
 
 interface Row {
   id: number;
   name: string;
-  status: 'unknown' | 'ok' | 'failed';
+  status: "unknown" | "ok" | "failed";
   delay: number;
 }
 
 const rows: Row[] = [
-  { id: 1, name: '线路 A', status: 'ok', delay: 120 },
-  { id: 2, name: '线路 B', status: 'failed', delay: 0 },
-  { id: 3, name: '线路 C', status: 'unknown', delay: 0 },
-  { id: 4, name: '线路 D', status: 'ok', delay: 85 },
+  { id: 1, name: "线路 A", status: "ok", delay: 120 },
+  { id: 2, name: "线路 B", status: "failed", delay: 0 },
+  { id: 3, name: "线路 C", status: "unknown", delay: 0 },
+  { id: 4, name: "线路 D", status: "ok", delay: 85 },
 ];
 
 const columns: ColumnDef<Row>[] = [
-  { accessorKey: 'name', header: '名称', cell: ({ row }) => row.original.name },
+  { accessorKey: "name", header: "名称", cell: ({ row }) => row.original.name },
   {
-    accessorKey: 'status',
-    header: '状态',
+    accessorKey: "status",
+    header: "状态",
     cell: ({ row }) => <HealthBadge status={row.original.status} />,
   },
   {
-    accessorKey: 'delay',
-    header: '延迟(ms)',
+    accessorKey: "delay",
+    header: "延迟(ms)",
     cell: ({ row }) => <span className="tabular-nums">{row.original.delay}</span>,
   },
 ];
@@ -58,10 +58,10 @@ function DemoTable({
 }
 
 const meta = {
-  title: 'Common/DataTable',
+  title: "Common/DataTable",
   component: DemoTable,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   args: { data: rows },
 } satisfies Meta<typeof DemoTable>;
 

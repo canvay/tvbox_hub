@@ -14,13 +14,7 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import {
-  ConfirmDialog,
-  notify,
-  PageHeader,
-  StateEmpty,
-  HealthBadge,
-} from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty, HealthBadge } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -326,7 +320,11 @@ function ExternalLiveSourcesPage() {
       accessorKey: "url",
       header: "订阅地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
-      meta: { label: "订阅地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
+      meta: {
+        label: "订阅地址",
+        className: columnWidth.address,
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+      },
     },
     {
       id: "health",
@@ -349,7 +347,9 @@ function ExternalLiveSourcesPage() {
               {
                 label: "查看详情",
                 icon: Eye,
-                onSelect: () => { window.location.hash = `#/external-live/${item.id}`; },
+                onSelect: () => {
+                  window.location.hash = `#/external-live/${item.id}`;
+                },
               },
               {
                 label: "检测",
@@ -436,8 +436,7 @@ function ExternalLiveSourcesPage() {
                   value: cat,
                 })),
                 counts: table.getColumn("category")?.getFacetedUniqueValues() as
-                  | Map<string, number>
-                  | undefined,
+                  Map<string, number> | undefined,
               },
               {
                 columnId: "health",
@@ -448,8 +447,7 @@ function ExternalLiveSourcesPage() {
                   { label: "未测", value: "unknown" },
                 ],
                 counts: table.getColumn("health")?.getFacetedUniqueValues() as
-                  | Map<string, number>
-                  | undefined,
+                  Map<string, number> | undefined,
               },
             ]}
           />
@@ -477,7 +475,13 @@ function ExternalLiveSourcesPage() {
         </DataTableBulkActions>
       </DataTableView>
 
-      <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setEditing(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "编辑外部直播源" : "添加外部直播源"}</DialogTitle>
@@ -511,7 +515,11 @@ function ExternalLiveSourcesPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="els-epg">epg</Label>
-              <Input id="els-epg" value={form.epg} onChange={(e) => setForm({ ...form, epg: e.target.value })} />
+              <Input
+                id="els-epg"
+                value={form.epg}
+                onChange={(e) => setForm({ ...form, epg: e.target.value })}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="els-player">播放类型</Label>
@@ -557,7 +565,10 @@ function ExternalLiveSourcesPage() {
         onOpenChange={setBatchDeleteOpen}
         title="批量删除已勾选的外部直播源？"
         description={
-          <>将删除已勾选的 {table.getFilteredSelectedRowModel().rows.length} 个外部直播源；快照与解析结果一并删除，已导入的频道不受影响。</>
+          <>
+            将删除已勾选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
+            个外部直播源；快照与解析结果一并删除，已导入的频道不受影响。
+          </>
         }
         confirmLabel="确定删除"
         busy={batchBusy !== null}
@@ -566,7 +577,6 @@ function ExternalLiveSourcesPage() {
     </div>
   );
 }
-
 
 export default function ExternalLiveSources() {
   return (

@@ -6,11 +6,7 @@ import { cn } from "@/lib/utils";
  * 只负责布局，内部控件由页面按 FilterSelect / FilterInput 组合。
  */
 export function FilterBar({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn("flex flex-wrap items-center gap-2", className)}>{children}</div>;
 }
 
 /** 筛选栏中的搜索框宽度统一（避免各页手写宽度） */

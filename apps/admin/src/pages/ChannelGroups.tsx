@@ -1,11 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import {
-  notify,
-  PageHeader,
-  StateEmpty,
-  ConfirmDialog,
-} from "@/components/common";
+import { notify, PageHeader, StateEmpty, ConfirmDialog } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -238,12 +233,16 @@ function ChannelGroupsPage() {
               {
                 label: "查看详情",
                 icon: Eye,
-                onSelect: () => { window.location.hash = `#/liveGroups/${g.id}`; },
+                onSelect: () => {
+                  window.location.hash = `#/liveGroups/${g.id}`;
+                },
               },
               {
                 label: "编辑",
                 icon: Pencil,
-                onSelect: () => { window.location.hash = `#/liveGroups/${g.id}/edit`; },
+                onSelect: () => {
+                  window.location.hash = `#/liveGroups/${g.id}/edit`;
+                },
               },
               {
                 label: "删除",
@@ -269,14 +268,19 @@ function ChannelGroupsPage() {
         description="对应 TXT「组名,#genre#」行，可设密码；点「频道数」看组内频道，查看/编辑进详情页。"
         actions={
           <>
-          <Button onClick={() => openGroupModal()}><Plus />添加</Button>
+            <Button onClick={() => openGroupModal()}>
+              <Plus />
+              添加
+            </Button>
           </>
         }
       />
       <DataTableView
         table={table}
         loading={loading}
-        toolbar={<DataTableToolbar table={table} searchKey="name" searchPlaceholder="按分组名称搜索" />}
+        toolbar={
+          <DataTableToolbar table={table} searchKey="name" searchPlaceholder="按分组名称搜索" />
+        }
         empty={
           groups.length === 0 ? (
             <StateEmpty description="还没有频道分组" />
@@ -286,11 +290,7 @@ function ChannelGroupsPage() {
         }
       >
         <DataTableBulkActions table={table} entityName="分组">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => openExport(selectedIds())}
-          >
+          <Button variant="secondary" size="sm" onClick={() => openExport(selectedIds())}>
             <Download className="size-4" />
             导出所选
           </Button>
@@ -309,17 +309,32 @@ function ChannelGroupsPage() {
       {/* 新建分组弹窗 */}
       <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>添加分组</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>添加分组</DialogTitle>
+          </DialogHeader>
           <form onSubmit={handleSaveGroup} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="group-name">分组名称</Label>
-              <Input id="group-name" placeholder="如：央视频道" maxLength={50} value={groupName} onChange={(e) => setGroupName(e.target.value)} />
+              <Input
+                id="group-name"
+                placeholder="如：央视频道"
+                maxLength={50}
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+              />
               <Label htmlFor="group-password">分组密码（可选）</Label>
-              <Input id="group-password" placeholder="填写后该分组需密码，TXT 中写作「组名_密码」" value={groupPassword} onChange={(e) => setGroupPassword(e.target.value)} />
+              <Input
+                id="group-password"
+                placeholder="填写后该分组需密码，TXT 中写作「组名_密码」"
+                value={groupPassword}
+                onChange={(e) => setGroupPassword(e.target.value)}
+              />
               {groupError && <p className="text-xs text-danger">{groupError}</p>}
             </div>
             <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setGroupModalOpen(false)}>取消</Button>
+              <Button type="button" variant="secondary" onClick={() => setGroupModalOpen(false)}>
+                取消
+              </Button>
               <Button type="submit">确定</Button>
             </DialogFooter>
           </form>
@@ -329,7 +344,9 @@ function ChannelGroupsPage() {
       {/* TXT / M3U 导出 */}
       <Dialog open={txtModalOpen} onOpenChange={setTxtModalOpen}>
         <DialogContent className="w-[min(92vw,40rem)]">
-          <DialogHeader><DialogTitle>导出直播源</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>导出直播源</DialogTitle>
+          </DialogHeader>
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <Select
@@ -344,33 +361,55 @@ function ChannelGroupsPage() {
                   <SelectItem value="m3u">M3U</SelectItem>
                 </SelectContent>
               </Select>
-              <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard.writeText(exportText); notify.success("已复制全部内容"); }}><Copy />复制</Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard.writeText(exportText);
+                  notify.success("已复制全部内容");
+                }}
+              >
+                <Copy />
+                复制
+              </Button>
             </div>
-            <p className="text-sm text-muted-foreground">仅含已选的 {exportIds?.length ?? 0} 个分组</p>
+            <p className="text-sm text-muted-foreground">
+              仅含已选的 {exportIds?.length ?? 0} 个分组
+            </p>
             <CodeBlock>
-              <CodeBlockContent wrap className="max-h-96">{exportText}</CodeBlockContent>
+              <CodeBlockContent wrap className="max-h-96">
+                {exportText}
+              </CodeBlockContent>
             </CodeBlock>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* 频道数：只读清单 */}
-      <Dialog open={channelsGroup !== null} onOpenChange={(open) => !open && setChannelsGroupId(null)}>
+      <Dialog
+        open={channelsGroup !== null}
+        onOpenChange={(open) => !open && setChannelsGroupId(null)}
+      >
         <DialogContent className="w-[min(92vw,44rem)]">
           <DialogHeader>
             <DialogTitle>
               {channelsGroup?.name} 的频道
-              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">{channelsGroup?.channels.length ?? 0} 个</span>
+              <span className="ml-2 text-sm font-normal tabular-nums text-muted-foreground">
+                {channelsGroup?.channels.length ?? 0} 个
+              </span>
             </DialogTitle>
           </DialogHeader>
           <div className="flex max-h-96 flex-col gap-2 overflow-y-auto">
-            {channelsGroup?.channels.length === 0 && (
-              <StateEmpty description="该组还没有频道。" />
-            )}
+            {channelsGroup?.channels.length === 0 && <StateEmpty description="该组还没有频道。" />}
             {channelsGroup?.channels.map((ch) => (
-              <div key={ch.id} className="flex items-center gap-2 rounded-base border border-border bg-muted px-3 py-2 text-sm">
+              <div
+                key={ch.id}
+                className="flex items-center gap-2 rounded-base border border-border bg-muted px-3 py-2 text-sm"
+              >
                 <span className="min-w-0 flex-1 truncate font-medium">{ch.name}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{ch.urls.length} 路</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {ch.urls.length} 路
+                </span>
               </div>
             ))}
           </div>
@@ -393,7 +432,10 @@ function ChannelGroupsPage() {
         onOpenChange={setBatchDeleteOpen}
         title="确认批量删除？"
         description={
-          <>将删除已选的 {table.getFilteredSelectedRowModel().rows.length} 个分组，频道本身与其他组的归属均保留。</>
+          <>
+            将删除已选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
+            个分组，频道本身与其他组的归属均保留。
+          </>
         }
         busy={batchDeleting}
         onConfirm={() => void handleBatchDelete()}
@@ -401,7 +443,6 @@ function ChannelGroupsPage() {
     </div>
   );
 }
-
 
 export default function ChannelGroups() {
   return (

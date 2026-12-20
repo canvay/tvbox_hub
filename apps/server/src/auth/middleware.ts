@@ -17,8 +17,7 @@ const PUBLIC_PATHS = ["/api/config/repo.json", "/api/config/live.txt"];
 
 function isPublic(path: string): boolean {
   return (
-    PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p)) ||
-    PUBLIC_PATHS.includes(path)
+    PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(p)) || PUBLIC_PATHS.includes(path)
   );
 }
 

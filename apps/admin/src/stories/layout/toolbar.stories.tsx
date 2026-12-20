@@ -1,13 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Search } from '@/components/search';
-import { ThemeSwitch } from '@/components/theme-switch';
-import { ShellProviders } from './providers';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Search } from "@/components/search";
+import { ThemeSwitch } from "@/components/theme-switch";
+import { ShellProviders } from "./providers";
 
 const meta = {
-  title: 'Layout/Toolbar',
+  title: "Layout/Toolbar",
   component: Search,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   decorators: [
     (Story) => (
       <ShellProviders>
@@ -27,5 +27,5 @@ type Story = StoryObj<typeof meta>;
 export const Light: Story = {};
 
 export const Dark: Story = {
-  parameters: { theme: 'dark' },
+  parameters: { theme: "dark" },
 };

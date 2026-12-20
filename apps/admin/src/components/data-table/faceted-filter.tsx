@@ -108,61 +108,59 @@ export function DataTableFacetedFilter<TData, TValue>({
         {renderContent ? (
           renderContent({ selected, applyValues })
         ) : (
-        <Command>
-          <CommandInput placeholder={title} />
-          <CommandList>
-            <CommandEmpty>无匹配结果</CommandEmpty>
-            <CommandGroup>
-              {options.map((option) => {
-                const isSelected = selected.has(option.value);
-                return (
-                  <CommandItem
-                    key={option.value}
-                    onSelect={() => {
-                      const next = new Set(selected);
-                      if (isSelected) next.delete(option.value);
-                      else next.add(option.value);
-                      applyValues(Array.from(next));
-                    }}
-                  >
-                    <div
-                      className={cn(
-                        "flex size-4 items-center justify-center rounded-sm border border-primary",
-                        isSelected
-                          ? "bg-primary text-primary-foreground"
-                          : "opacity-50 [&_svg]:invisible",
-                      )}
+          <Command>
+            <CommandInput placeholder={title} />
+            <CommandList>
+              <CommandEmpty>无匹配结果</CommandEmpty>
+              <CommandGroup>
+                {options.map((option) => {
+                  const isSelected = selected.has(option.value);
+                  return (
+                    <CommandItem
+                      key={option.value}
+                      onSelect={() => {
+                        const next = new Set(selected);
+                        if (isSelected) next.delete(option.value);
+                        else next.add(option.value);
+                        applyValues(Array.from(next));
+                      }}
                     >
-                      <Check className="size-4 text-background" />
-                    </div>
-                    {option.icon && (
-                      <option.icon className="size-4 text-muted-foreground" />
-                    )}
-                    <span>{option.label}</span>
-                    {counts?.get(option.value) !== undefined && (
-                      <span className="ms-auto flex h-4 w-4 items-center justify-center font-mono text-xs">
-                        {counts.get(option.value)}
-                      </span>
-                    )}
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-            {selected.size > 0 && (
-              <>
-                <CommandSeparator />
-                <CommandGroup>
-                  <CommandItem
-                    onSelect={() => applyValues([])}
-                    className="justify-center text-center"
-                  >
-                    清除筛选
-                  </CommandItem>
-                </CommandGroup>
-              </>
-            )}
-          </CommandList>
-        </Command>
+                      <div
+                        className={cn(
+                          "flex size-4 items-center justify-center rounded-sm border border-primary",
+                          isSelected
+                            ? "bg-primary text-primary-foreground"
+                            : "opacity-50 [&_svg]:invisible",
+                        )}
+                      >
+                        <Check className="size-4 text-background" />
+                      </div>
+                      {option.icon && <option.icon className="size-4 text-muted-foreground" />}
+                      <span>{option.label}</span>
+                      {counts?.get(option.value) !== undefined && (
+                        <span className="ms-auto flex h-4 w-4 items-center justify-center font-mono text-xs">
+                          {counts.get(option.value)}
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+              {selected.size > 0 && (
+                <>
+                  <CommandSeparator />
+                  <CommandGroup>
+                    <CommandItem
+                      onSelect={() => applyValues([])}
+                      className="justify-center text-center"
+                    >
+                      清除筛选
+                    </CommandItem>
+                  </CommandGroup>
+                </>
+              )}
+            </CommandList>
+          </Command>
         )}
       </PopoverContent>
     </Popover>

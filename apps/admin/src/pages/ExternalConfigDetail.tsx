@@ -177,7 +177,7 @@ function ExternalConfigDetailPage({
             </Button>
           }
         />
-            <StateError message={error ?? "外部数据源不存在"} />
+        <StateError message={error ?? "外部数据源不存在"} />
       </div>
     );
   }
@@ -188,14 +188,14 @@ function ExternalConfigDetailPage({
         title={`外部数据源详情 · ${record.name}`}
         actions={
           <>
-          <Button variant="ghost" onClick={onBack}>
-            <ArrowLeft />
-            返回
-          </Button>
-          <Button disabled={refreshing} onClick={() => setRefreshOpen(true)}>
-            <RefreshCw />
-            更新
-          </Button>
+            <Button variant="ghost" onClick={onBack}>
+              <ArrowLeft />
+              返回
+            </Button>
+            <Button disabled={refreshing} onClick={() => setRefreshOpen(true)}>
+              <RefreshCw />
+              更新
+            </Button>
           </>
         }
       />
@@ -204,7 +204,9 @@ function ExternalConfigDetailPage({
           <span>配置地址：</span>
           <ExternalLink href={record.url} />
           {jsonVia && <Badge variant="outline">来源：{jsonVia}</Badge>}
-          {jsonFetchedAt && <span>最近拉取：{new Date(jsonFetchedAt).toLocaleString("zh-CN")}</span>}
+          {jsonFetchedAt && (
+            <span>最近拉取：{new Date(jsonFetchedAt).toLocaleString("zh-CN")}</span>
+          )}
         </div>
 
         {/* 查看原文：默认收起的折叠区，与「外部直播源」详情一致 */}
@@ -215,39 +217,43 @@ function ExternalConfigDetailPage({
           onOpenChange={setOpenJson}
         >
           {jsonText === null ? (
-              <p className="px-3 py-4 text-sm text-subtle">还没有拉取过配置原文，点「重新拉取」获取</p>
-            ) : (
-              (() => {
-                try {
-                  const value = parseLooseJson(jsonText) as object;
-                  return (
-                    <div
-                      data-testid="detail-config-json"
-                      className="max-h-[26rem] overflow-auto rounded-none bg-muted p-4 text-xs"
-                    >
-                      <JsonViewThemed
-                        value={value}
-                        displayDataTypes={false}
-                        shortenTextAfterLength={80}
-                      />
-                    </div>
-                  );
-                } catch {
-                  return (
-                    <CodeBlock data-testid="detail-config-json" className="rounded-none border-0">
-                      <CodeBlockContent className="max-h-[26rem]">
-                        {jsonText.slice(0, 20_000)}
-                      </CodeBlockContent>
-                    </CodeBlock>
-                  );
-                }
+            <p className="px-3 py-4 text-sm text-subtle">
+              还没有拉取过配置原文，点「重新拉取」获取
+            </p>
+          ) : (
+            (() => {
+              try {
+                const value = parseLooseJson(jsonText) as object;
+                return (
+                  <div
+                    data-testid="detail-config-json"
+                    className="max-h-[26rem] overflow-auto rounded-none bg-muted p-4 text-xs"
+                  >
+                    <JsonViewThemed
+                      value={value}
+                      displayDataTypes={false}
+                      shortenTextAfterLength={80}
+                    />
+                  </div>
+                );
+              } catch {
+                return (
+                  <CodeBlock data-testid="detail-config-json" className="rounded-none border-0">
+                    <CodeBlockContent className="max-h-[26rem]">
+                      {jsonText.slice(0, 20_000)}
+                    </CodeBlockContent>
+                  </CodeBlock>
+                );
+              }
             })()
           )}
         </CollapsibleSection>
 
         {jsonText === null ? (
           <Alert variant="info">
-            <AlertDescription>该外部数据源还没有配置原文，点右上角「重新拉取」后即可查看解析内容。</AlertDescription>
+            <AlertDescription>
+              该外部数据源还没有配置原文，点右上角「重新拉取」后即可查看解析内容。
+            </AlertDescription>
           </Alert>
         ) : parsed ? (
           <>
@@ -268,21 +274,22 @@ function ExternalConfigDetailPage({
           </>
         ) : null}
 
-      <ConfirmDialog
-        open={refreshOpen}
-        onOpenChange={setRefreshOpen}
-        title="重新拉取配置原文？"
-        description={`将按「${record.name}」的地址重新抓取配置，并覆盖已保存的快照与解析结果。此操作不会改动已导入的站点。`}
-        confirmLabel="确认拉取"
-        destructive={false}
-        onConfirm={() => void refresh()}
-      />
+        <ConfirmDialog
+          open={refreshOpen}
+          onOpenChange={setRefreshOpen}
+          title="重新拉取配置原文？"
+          description={`将按「${record.name}」的地址重新抓取配置，并覆盖已保存的快照与解析结果。此操作不会改动已导入的站点。`}
+          confirmLabel="确认拉取"
+          destructive={false}
+          onConfirm={() => void refresh()}
+        />
       </div>
     </div>
   );
 }
 
-
-export default function ExternalConfigDetail(props: ComponentProps<typeof ExternalConfigDetailPage>) {
+export default function ExternalConfigDetail(
+  props: ComponentProps<typeof ExternalConfigDetailPage>,
+) {
   return <ExternalConfigDetailPage {...props} />;
 }
