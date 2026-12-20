@@ -9,7 +9,7 @@ test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并
   await page.goto("/");
 
   // 无效 Java 接口：无自带 jar 且配置无顶层 spider
-  await clickNavLink(page, "配置接口");
+  await clickNavLink(page, "配置源");
   await page.getByRole("button", { name: /从地址解析/ }).click();
   await page
     .getByPlaceholder(/粘贴 TVBox 配置地址/)
