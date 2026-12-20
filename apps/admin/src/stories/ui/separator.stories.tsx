@@ -1,13 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Separator } from '@/components/ui/separator';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Separator } from "@/components/ui/separator";
 
 const meta = {
-  title: 'UI/Separator',
+  title: "UI/Separator",
   component: Separator,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   argTypes: {
-    orientation: { control: 'select', options: ['horizontal', 'vertical'] },
+    orientation: { control: "select", options: ["horizontal", "vertical"] },
   },
 } satisfies Meta<typeof Separator>;
 
@@ -15,7 +15,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Horizontal: Story = {
-  args: { orientation: 'horizontal' },
+  args: { orientation: "horizontal" },
   render: (args) => (
     <div className="w-64">
       <p className="text-sm">上方内容</p>
@@ -26,7 +26,7 @@ export const Horizontal: Story = {
 };
 
 export const Vertical: Story = {
-  args: { orientation: 'vertical' },
+  args: { orientation: "vertical" },
   render: (args) => (
     <div className="flex h-6 items-center gap-3">
       <span className="text-sm">左侧</span>

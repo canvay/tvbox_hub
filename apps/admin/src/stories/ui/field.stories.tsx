@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   FieldSet,
   FieldLegend,
@@ -6,19 +6,17 @@ import {
   Field,
   FieldContent,
   FieldLabel,
-  FieldTitle,
   FieldDescription,
-  FieldError,
-} from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 
 const meta = {
-  title: 'UI/Field',
+  title: "UI/Field",
   component: Field,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   argTypes: {
-    orientation: { control: 'select', options: ['vertical', 'horizontal', 'responsive'] },
+    orientation: { control: "select", options: ["vertical", "horizontal", "responsive"] },
   },
   render: (args) => (
     <FieldSet className="max-w-md">
@@ -39,5 +37,5 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Vertical: Story = { args: { orientation: 'vertical' } };
-export const Horizontal: Story = { args: { orientation: 'horizontal' } };
+export const Vertical: Story = { args: { orientation: "vertical" } };
+export const Horizontal: Story = { args: { orientation: "horizontal" } };

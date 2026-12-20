@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   Table,
   TableHeader,
@@ -6,13 +6,13 @@ import {
   TableRow,
   TableHead,
   TableCell,
-} from '@/components/ui/table';
+} from "@/components/ui/table";
 
 const meta = {
-  title: 'UI/Table',
+  title: "UI/Table",
   component: Table,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   render: () => (
     <Table className="max-w-lg">
       <TableHeader>

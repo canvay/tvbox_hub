@@ -14,10 +14,13 @@ export async function loadJarAddresses(
   const uniqueIds = [...new Set(ids.filter((id): id is number => id !== null))];
   if (uniqueIds.length === 0) return new Map();
   const rows = await db
-    .select({ id: spiderJars.id, url: spiderJars.url, md5: spiderJars.md5, suffix: spiderJars.urlSuffix })
+    .select({
+      id: spiderJars.id,
+      url: spiderJars.url,
+      md5: spiderJars.md5,
+      suffix: spiderJars.urlSuffix,
+    })
     .from(spiderJars)
     .where(inArray(spiderJars.id, uniqueIds));
-  return new Map(
-    rows.map((r) => [r.id, formatJarAddress(r.url, r.md5, r.suffix)] as const),
-  );
+  return new Map(rows.map((r) => [r.id, formatJarAddress(r.url, r.md5, r.suffix)] as const));
 }

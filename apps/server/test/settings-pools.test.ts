@@ -27,7 +27,8 @@ async function makeApp() {
       headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
     });
   const rawApp = (path: string, init?: RequestInit) => app.request(path, init);
-  const overview = async () => (await (await req("/api/settings-pools")).json()) as SettingsPoolsResponse;
+  const overview = async () =>
+    (await (await req("/api/settings-pools")).json()) as SettingsPoolsResponse;
   const createProfile = async (slug: string) => {
     const res = await req("/api/profiles", {
       method: "POST",
@@ -44,22 +45,28 @@ describe("设置项池鉴权", () => {
     const { rawApp } = await makeApp();
     expect((await rawApp("/api/settings-pools")).status).toBe(401);
     expect(
-      (await rawApp("/api/settings-pools/flags", {
-        method: "POST",
-        body: JSON.stringify({ value: "x" }),
-      })).status,
+      (
+        await rawApp("/api/settings-pools/flags", {
+          method: "POST",
+          body: JSON.stringify({ value: "x" }),
+        })
+      ).status,
     ).toBe(401);
     expect(
-      (await rawApp("/api/settings-pools/wallpapers", {
-        method: "POST",
-        body: JSON.stringify({ name: "x", url: "https://x.com/a.jpg" }),
-      })).status,
+      (
+        await rawApp("/api/settings-pools/wallpapers", {
+          method: "POST",
+          body: JSON.stringify({ name: "x", url: "https://x.com/a.jpg" }),
+        })
+      ).status,
     ).toBe(401);
     expect(
-      (await rawApp("/api/settings-pools/spider-jars", {
-        method: "POST",
-        body: JSON.stringify({ name: "x", url: "https://x.com/a.jar" }),
-      })).status,
+      (
+        await rawApp("/api/settings-pools/spider-jars", {
+          method: "POST",
+          body: JSON.stringify({ name: "x", url: "https://x.com/a.jar" }),
+        })
+      ).status,
     ).toBe(401);
     expect((await rawApp("/api/settings-pools/spider-jars/1/interfaces")).status).toBe(401);
   });
@@ -118,9 +125,7 @@ describe("flags 池 CRUD 与引用清理", () => {
       body: JSON.stringify({ value: "renamed" }),
     });
     expect(renamed.status).toBe(200);
-    const cfg = (await (
-      await req("/api/config/p/pool-test.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg = (await (await req("/api/config/p/pool-test.json")).json()) as TvboxRepoConfig;
     expect(cfg.flags).toEqual(["renamed"]);
 
     // 改名撞已有 value → 409
@@ -134,23 +139,23 @@ describe("flags 池 CRUD 与引用清理", () => {
     const del = await req(`/api/settings-pools/flags/${flag.id}`, { method: "DELETE" });
     expect(del.status).toBe(200);
     expect((await overview()).flags.some((f) => f.id === flag.id)).toBe(false);
-    const members = (await (
-      await req(`/api/profiles/${profile.id}/members`)
-    ).json()) as { flagValues: string[] };
+    const members = (await (await req(`/api/profiles/${profile.id}/members`)).json()) as {
+      flagValues: string[];
+    };
     expect(members.flagValues).toEqual([]);
-    const cfg2 = (await (
-      await req("/api/config/p/pool-test.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg2 = (await (await req("/api/config/p/pool-test.json")).json()) as TvboxRepoConfig;
     expect(cfg2.flags).toEqual([]);
   });
 
   it("更新/删除不存在的 flag → 404", async () => {
     const { req } = await makeApp();
     expect(
-      (await req("/api/settings-pools/flags/999", {
-        method: "PUT",
-        body: JSON.stringify({ value: "x" }),
-      })).status,
+      (
+        await req("/api/settings-pools/flags/999", {
+          method: "PUT",
+          body: JSON.stringify({ value: "x" }),
+        })
+      ).status,
     ).toBe(404);
     expect((await req("/api/settings-pools/flags/999", { method: "DELETE" })).status).toBe(404);
   });
@@ -198,9 +203,7 @@ describe("wallpapers 池 CRUD 与引用清理", () => {
       method: "PUT",
       body: JSON.stringify({ wallpaperId: wp.id }),
     });
-    const cfg = (await (
-      await req("/api/config/p/wp-test.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg = (await (await req("/api/config/p/wp-test.json")).json()) as TvboxRepoConfig;
     expect(cfg.wallpaper).toBe("https://img.example.com/night.jpg");
     expect(
       (await overview()).wallpapers.find((w) => w.id === wp.id)!.profiles.map((p) => p.id),
@@ -214,19 +217,21 @@ describe("wallpapers 池 CRUD 与引用清理", () => {
       items: Array<{ id: number; wallpaperId: number | null }>;
     };
     expect(profilesRes.items.find((p) => p.id === profile.id)!.wallpaperId).toBeNull();
-    const cfg2 = (await (
-      await req("/api/config/p/wp-test.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg2 = (await (await req("/api/config/p/wp-test.json")).json()) as TvboxRepoConfig;
     expect("wallpaper" in cfg2).toBe(false);
 
     // 更新/删除不存在 → 404
     expect(
-      (await req("/api/settings-pools/wallpapers/999", {
-        method: "PUT",
-        body: JSON.stringify({ name: "x", url: "https://x.com/a.jpg" }),
-      })).status,
+      (
+        await req("/api/settings-pools/wallpapers/999", {
+          method: "PUT",
+          body: JSON.stringify({ name: "x", url: "https://x.com/a.jpg" }),
+        })
+      ).status,
     ).toBe(404);
-    expect((await req("/api/settings-pools/wallpapers/999", { method: "DELETE" })).status).toBe(404);
+    expect((await req("/api/settings-pools/wallpapers/999", { method: "DELETE" })).status).toBe(
+      404,
+    );
   });
 });
 
@@ -257,9 +262,7 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
       method: "PUT",
       body: JSON.stringify({ spiderId: jar.id }),
     });
-    const cfg = (await (
-      await req("/api/config/p/jar-test.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg = (await (await req("/api/config/p/jar-test.json")).json()) as TvboxRepoConfig;
     expect(cfg.spider).toBe("https://jar.example.com/spider2.jar");
     expect(
       (await overview()).spiderJars.find((j) => j.id === jar.id)!.profiles.map((p) => p.id),
@@ -268,9 +271,7 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
     expect(
       (await req(`/api/settings-pools/spider-jars/${jar.id}`, { method: "DELETE" })).status,
     ).toBe(200);
-    const cfg2 = (await (
-      await req("/api/config/p/jar-test.json")
-    ).json()) as TvboxRepoConfig;
+    const cfg2 = (await (await req("/api/config/p/jar-test.json")).json()) as TvboxRepoConfig;
     expect(cfg2.spider).toBe("");
     expect((await overview()).spiderJars.some((j) => j.id === jar.id)).toBe(false);
   });
@@ -359,12 +360,16 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
       body: JSON.stringify({ siteIds: [site.id], channelIds: [], parseIds: [] }),
     });
 
-    const before = (await (await req("/api/config/p/fallback-test.json")).json()) as TvboxRepoConfig;
+    const before = (await (
+      await req("/api/config/p/fallback-test.json")
+    ).json()) as TvboxRepoConfig;
     expect(before.sites[0]!.jar).toBe("https://jar.example.com/site.jar");
     expect(before.spider).toBe("https://jar.example.com/global.jar");
 
     // 删除接口绑定的包：外键置 null，接口输出 jar 变为空（客户端回退到全局 spider）
-    expect((await req(`/api/settings-pools/spider-jars/${siteJar.id}`, { method: "DELETE" })).status).toBe(200);
+    expect(
+      (await req(`/api/settings-pools/spider-jars/${siteJar.id}`, { method: "DELETE" })).status,
+    ).toBe(200);
     const sites = (await (await req("/api/sites")).json()) as {
       items: Array<{ id: number; jarId: number | null }>;
     };
@@ -372,7 +377,9 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
     const after = (await (await req("/api/config/p/fallback-test.json")).json()) as TvboxRepoConfig;
     expect(after.sites[0]!.jar == null || after.sites[0]!.jar === "").toBe(true);
     expect(after.spider).toBe("https://jar.example.com/global.jar");
-    expect((await overview()).spiderJars.find((j) => j.id === globalJar.id)!.interfaceCount).toBe(0);
+    expect((await overview()).spiderJars.find((j) => j.id === globalJar.id)!.interfaceCount).toBe(
+      0,
+    );
   });
 
   it("查询某 Jar 包绑定的 Java 接口列表：只返回 java 且已绑定的站点接口", async () => {
@@ -399,7 +406,12 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
     });
     await req("/api/sites", {
       method: "POST",
-      body: JSON.stringify({ name: "普通站", type: 1, url: "https://x.example.com/api", jarId: jar.id }),
+      body: JSON.stringify({
+        name: "普通站",
+        type: 1,
+        url: "https://x.example.com/api",
+        jarId: jar.id,
+      }),
     });
     await req("/api/sites", {
       method: "POST",
@@ -437,18 +449,32 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
     const a = (await (
       await req("/api/sites", {
         method: "POST",
-        body: JSON.stringify({ name: "同包接口", type: 3, url: "csp_TOP", spiderType: "java", jarId: top.id }),
+        body: JSON.stringify({
+          name: "同包接口",
+          type: 3,
+          url: "csp_TOP",
+          spiderType: "java",
+          jarId: top.id,
+        }),
       })
     ).json()) as { id: number };
     await req("/api/sites", {
       method: "POST",
-      body: JSON.stringify({ name: "异包接口", type: 3, url: "csp_OTHER", spiderType: "java", jarId: other.id }),
+      body: JSON.stringify({
+        name: "异包接口",
+        type: 3,
+        url: "csp_OTHER",
+        spiderType: "java",
+        jarId: other.id,
+      }),
     });
     await req(`/api/profiles/${profile.id}/members`, {
       method: "PUT",
       body: JSON.stringify({ siteIds: [a.id], channelIds: [], parseIds: [] }),
     });
-    const cfgA = (await (await req("/api/config/p/top-spider-test.json")).json()) as TvboxRepoConfig;
+    const cfgA = (await (
+      await req("/api/config/p/top-spider-test.json")
+    ).json()) as TvboxRepoConfig;
     expect(cfgA.spider).toBe("https://jar.example.com/top.jar;md5;aaa");
     expect(cfgA.sites[0]).not.toHaveProperty("jar");
 
@@ -461,7 +487,9 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
       method: "PUT",
       body: JSON.stringify({ siteIds: [otherId], channelIds: [], parseIds: [] }),
     });
-    const cfgB = (await (await req("/api/config/p/top-spider-test.json")).json()) as TvboxRepoConfig;
+    const cfgB = (await (
+      await req("/api/config/p/top-spider-test.json")
+    ).json()) as TvboxRepoConfig;
     expect(cfgB.sites[0]!.jar).toBe("https://jar.example.com/other.jar");
   });
 
@@ -486,7 +514,13 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
     });
     const siteRes = await req("/api/sites", {
       method: "POST",
-      body: JSON.stringify({ name: "批量绑定接口", type: 3, url: "csp_BATCH", spiderType: "java", jarId: jarB.id }),
+      body: JSON.stringify({
+        name: "批量绑定接口",
+        type: 3,
+        url: "csp_BATCH",
+        spiderType: "java",
+        jarId: jarB.id,
+      }),
     });
     const site = (await siteRes.json()) as { id: number };
 

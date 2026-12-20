@@ -59,7 +59,13 @@ describe("播放线路连通性探测端点", () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      results: Array<{ url: string; name?: string; ok: boolean; latencyMs: number; reason: string | null }>;
+      results: Array<{
+        url: string;
+        name?: string;
+        ok: boolean;
+        latencyMs: number;
+        reason: string | null;
+      }>;
     };
     expect(body.results.map((r) => r.url)).toEqual([
       "http://a.example.com/1.m3u8",

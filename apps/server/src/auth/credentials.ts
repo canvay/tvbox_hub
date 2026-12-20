@@ -48,10 +48,7 @@ export function verifyPassword(password: string, stored: string): boolean {
 }
 
 /** 无数据库时的内存凭据（测试接缝）：播种值与环境变量一致，密码先做哈希 */
-export function createStaticCredentialStore(
-  username?: string,
-  password?: string,
-): CredentialStore {
+export function createStaticCredentialStore(username?: string, password?: string): CredentialStore {
   const user = username?.trim() || DEFAULT_ADMIN_USERNAME;
   // 空字符串（compose 未填时传入）等同未配置，回退到默认密码
   const pass = password || DEFAULT_ADMIN_PASSWORD;
@@ -77,11 +74,7 @@ export function createStaticCredentialStore(
 export function createDbCredentialStore(db: AppDatabase["db"]): CredentialStore {
   return {
     get: async () => {
-      const row = db
-        .select()
-        .from(adminCredentials)
-        .where(eq(adminCredentials.id, 1))
-        .get();
+      const row = db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
       if (!row) return null;
       return {
         username: row.username,
@@ -91,11 +84,7 @@ export function createDbCredentialStore(db: AppDatabase["db"]): CredentialStore 
       };
     },
     update: async (next) => {
-      const row = db
-        .select()
-        .from(adminCredentials)
-        .where(eq(adminCredentials.id, 1))
-        .get();
+      const row = db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
       const version = (row?.version ?? 0) + 1;
       db.update(adminCredentials)
         .set({
@@ -121,11 +110,7 @@ export function seedAdminCredentials(
   db: AppDatabase["db"],
   opts: { username?: string; password?: string },
 ): void {
-  const existing = db
-    .select()
-    .from(adminCredentials)
-    .where(eq(adminCredentials.id, 1))
-    .get();
+  const existing = db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
   if (existing) return;
 
   const username = opts.username?.trim() || DEFAULT_ADMIN_USERNAME;
@@ -156,11 +141,7 @@ export function resetAdminCredentials(
   const password = opts.password;
   if (!username || !password) return false;
 
-  const row = db
-    .select()
-    .from(adminCredentials)
-    .where(eq(adminCredentials.id, 1))
-    .get();
+  const row = db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
   const version = (row?.version ?? 0) + 1;
   const values = {
     username,

@@ -153,7 +153,11 @@ test("设置页改账密：旧会话失效，需用新账密重新登录", async
     });
     if (relogin.ok()) {
       const restore = await page.request.put("/api/settings/account", {
-        data: { currentPassword: NEW_PASS, username: E2E_ADMIN.username, password: E2E_ADMIN.password },
+        data: {
+          currentPassword: NEW_PASS,
+          username: E2E_ADMIN.username,
+          password: E2E_ADMIN.password,
+        },
       });
       expect(restore.ok()).toBeTruthy();
       // 账密变更会递增凭据版本，预登录 cookie 随之失效；重写本分片的 storageState，

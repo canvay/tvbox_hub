@@ -92,13 +92,9 @@ describe("performCheck 探测逻辑", () => {
   });
 
   it("网络错误/超时判失效并记录原因", async () => {
-    const r = await performCheck(
-      1,
-      "https://a.com/api.php/provide/vod",
-      async () => {
-        throw new DOMException("The operation was aborted.", "AbortError");
-      },
-    );
+    const r = await performCheck(1, "https://a.com/api.php/provide/vod", async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    });
     expect(r.ok).toBe(false);
     expect(r.reason).toContain("超时");
   });
@@ -109,9 +105,9 @@ describe("performCheck 探测逻辑", () => {
     const ok = await performCheck(0, "https://a.com/api.php/provide/vod/at/xml", xml);
     expect(ok.ok).toBe(true);
     expect(ok.targetHosts?.map((t) => t.host)).toEqual(["a.com"]);
-    expect(
-      (await performCheck(0, "https://a.com/api.php/provide/vod/at/xml", okFetch)).ok,
-    ).toBe(false);
+    expect((await performCheck(0, "https://a.com/api.php/provide/vod/at/xml", okFetch)).ok).toBe(
+      false,
+    );
   });
 
   it("type 3：非 URL 接口直接跳过", async () => {
@@ -205,12 +201,10 @@ describe("performCheck 探测逻辑", () => {
       new Response("", { status: 404 }),
     ];
     for (const res of responses) {
-      const r = await performCheck(
-        3,
-        "https://script.example.com/spider.js",
-        async () => res,
-        { spiderType: "js", host: "res.example.com" },
-      );
+      const r = await performCheck(3, "https://script.example.com/spider.js", async () => res, {
+        spiderType: "js",
+        host: "res.example.com",
+      });
       expect(r.ok).toBe(true);
       expect(r.reason).toBeUndefined();
       expect(r.host).toBe("res.example.com");
@@ -277,7 +271,10 @@ describe("检测端点", () => {
     expect(body.latencyMs).toBeGreaterThanOrEqual(0);
 
     const list = (await (await req("/api/resource-sites?health=ok")).json()) as {
-      items: Array<{ id: number; lastCheck: { ok: boolean; latencyMs: number; checkedAt: string } | null }>;
+      items: Array<{
+        id: number;
+        lastCheck: { ok: boolean; latencyMs: number; checkedAt: string } | null;
+      }>;
     };
     const listed = list.items.find((s) => s.id === site.id);
     expect(listed).toBeTruthy();
@@ -306,7 +303,9 @@ describe("检测端点", () => {
       items: Array<{ id: number }>;
     };
     expect(list.items.some((s) => s.id === site.id)).toBe(true);
-    const all = (await (await req2("/api/resource-sites")).json()) as { items: Array<{ id: number }> };
+    const all = (await (await req2("/api/resource-sites")).json()) as {
+      items: Array<{ id: number }>;
+    };
     expect(all.items.some((s) => s.id === site.id)).toBe(true);
   });
 
@@ -327,7 +326,9 @@ describe("检测端点", () => {
       const res = await req4(`/api/resource-sites/${site.id}/check`, { method: "POST" });
       expect(res.status).toBe(200);
     }
-    const records = (await (await req4(`/api/resource-sites/${site.id}/health-records`)).json()) as {
+    const records = (await (
+      await req4(`/api/resource-sites/${site.id}/health-records`)
+    ).json()) as {
       items: Array<{ ok: boolean }>;
     };
     expect(records.items).toHaveLength(10);

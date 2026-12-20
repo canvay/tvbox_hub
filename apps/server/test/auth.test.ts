@@ -187,7 +187,10 @@ describe("凭据播种（数据库为真相源）", () => {
     const appDb = createDb(":memory:");
     migrateDb(appDb);
     // 首次播种 boss/s3cret-pass
-    createApp({ db: appDb, auth: { secret: "test-secret", ttlHours: 1, username: "boss", password: "s3cret-pass" } });
+    createApp({
+      db: appDb,
+      auth: { secret: "test-secret", ttlHours: 1, username: "boss", password: "s3cret-pass" },
+    });
     // 换一套环境变量重新组装应用，凭据不应被改写
     const app2 = createApp({
       db: appDb,
@@ -311,7 +314,11 @@ describe("账号设置（设置页接口）", () => {
       (
         await req("/api/settings/account", {
           method: "PUT",
-          body: JSON.stringify({ currentPassword: "admin123", username: "admin", password: "new-password" }),
+          body: JSON.stringify({
+            currentPassword: "admin123",
+            username: "admin",
+            password: "new-password",
+          }),
         })
       ).status,
     ).toBe(401);
@@ -329,7 +336,11 @@ describe("账号设置（设置页接口）", () => {
     const { authReq, login } = await loggedInApp();
     const res = await authReq("/api/settings/account", {
       method: "PUT",
-      body: JSON.stringify({ currentPassword: "wrong", username: "admin", password: "new-password" }),
+      body: JSON.stringify({
+        currentPassword: "wrong",
+        username: "admin",
+        password: "new-password",
+      }),
     });
     expect(res.status).toBe(401);
     expect((await res.json()).error).toContain("当前密码");
@@ -354,7 +365,11 @@ describe("账号设置（设置页接口）", () => {
     const { authReq, login, req } = await loggedInApp();
     const res = await authReq("/api/settings/account", {
       method: "PUT",
-      body: JSON.stringify({ currentPassword: "admin123", username: "boss", password: "s3cret-pass" }),
+      body: JSON.stringify({
+        currentPassword: "admin123",
+        username: "boss",
+        password: "s3cret-pass",
+      }),
     });
     expect(res.status).toBe(200);
     expect((await res.json()).version).toBe(2);
@@ -402,7 +417,12 @@ describe("RESET_ADMIN 重置", () => {
     // RESET_ADMIN=1 + env 账密组装，覆盖
     const app2 = createApp({
       db: appDb,
-      auth: { secret: "test-secret", ttlHours: 1, username: "reset-user", password: "reset-pass-2026" },
+      auth: {
+        secret: "test-secret",
+        ttlHours: 1,
+        username: "reset-user",
+        password: "reset-pass-2026",
+      },
       resetAdmin: true,
     });
     const row = appDb.db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
@@ -425,7 +445,12 @@ describe("RESET_ADMIN 重置", () => {
     migrateDb(appDb);
     createApp({
       db: appDb,
-      auth: { secret: "test-secret", ttlHours: 1, username: "keep-user", password: "keep-pass-2026" },
+      auth: {
+        secret: "test-secret",
+        ttlHours: 1,
+        username: "keep-user",
+        password: "keep-pass-2026",
+      },
     });
     const app2 = createApp({
       db: appDb,
@@ -450,10 +475,14 @@ describe("RESET_ADMIN 重置", () => {
     const row = appDb.db.select().from(adminCredentials).where(eq(adminCredentials.id, 1)).get();
     expect(row?.username).toBe("admin");
     expect(row?.version).toBe(1);
-    expect((await app2.request("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ username: "admin", password: "admin123" }),
-      headers: { "Content-Type": "application/json" },
-    })).status).toBe(200);
+    expect(
+      (
+        await app2.request("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username: "admin", password: "admin123" }),
+          headers: { "Content-Type": "application/json" },
+        })
+      ).status,
+    ).toBe(200);
   });
 });

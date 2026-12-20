@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CollapsibleSection, JsonViewThemed, notify } from "@/components/common";
 import {
   DataTableRowActions,
@@ -31,19 +31,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -161,7 +150,11 @@ const PARSE_TYPE_OPTIONS = PARSE_TYPES.map((t) => ({
   label: `${t} · ${PARSE_TYPE_LABELS[t]}`,
 }));
 
-function toggleIn(setter: React.Dispatch<React.SetStateAction<Set<number>>>, index: number, checked: boolean) {
+function toggleIn(
+  setter: React.Dispatch<React.SetStateAction<Set<number>>>,
+  index: number,
+  checked: boolean,
+) {
   setter((prev) => {
     const next = new Set(prev);
     if (checked) next.add(index);
@@ -218,11 +211,6 @@ export function ParsedBlocks({
   const [openParses, setOpenParses] = useState(false);
   const [openSpiders, setOpenSpiders] = useState(false);
   const [openWarnings, setOpenWarnings] = useState(false);
-  const [previewPageSize, setPreviewPageSize] = useState(20);
-  const [pageSites, setPageSites] = useState(1);
-  const [pageLives, setPageLives] = useState(1);
-  const [pageParses, setPageParses] = useState(1);
-  const [pageSpiders, setPageSpiders] = useState(1);
   const [checks, setChecks] = useState<Record<number, BatchSiteCheckResultItem>>({});
   const [rawJsonFor, setRawJsonFor] = useState<number | null>(null);
   const [rawLiveFor, setRawLiveFor] = useState<number | null>(null);
@@ -299,11 +287,7 @@ export function ParsedBlocks({
     if (!effectiveSelectMode) return "选择";
     const count = visible.filter((i) => selectedSet.has(i)).length;
     const checked =
-      visible.length > 0 && count === visible.length
-        ? true
-        : count > 0
-          ? "indeterminate"
-          : false;
+      visible.length > 0 && count === visible.length ? true : count > 0 ? "indeterminate" : false;
     return (
       <Checkbox
         checked={checked}
@@ -348,57 +332,49 @@ export function ParsedBlocks({
     });
   }
 
-  const visibleIndexes = sites.map((_, i) => i).filter((i) => {
-    const entry = sites[i]!;
-    if (selectedSiteTypes.length && !selectedSiteTypes.includes(entry.type)) return false;
-    if (
-      entry.type === 3 &&
-      selectedSpiderTypes.length &&
-      (!entry.spiderType || !selectedSpiderTypes.includes(entry.spiderType))
-    )
-      return false;
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return entry.name.toLowerCase().includes(q) || entry.api.toLowerCase().includes(q);
-  });
+  const visibleIndexes = sites
+    .map((_, i) => i)
+    .filter((i) => {
+      const entry = sites[i]!;
+      if (selectedSiteTypes.length && !selectedSiteTypes.includes(entry.type)) return false;
+      if (
+        entry.type === 3 &&
+        selectedSpiderTypes.length &&
+        (!entry.spiderType || !selectedSpiderTypes.includes(entry.spiderType))
+      )
+        return false;
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      return entry.name.toLowerCase().includes(q) || entry.api.toLowerCase().includes(q);
+    });
 
-  const visibleLiveIndexes = lives.map((_, i) => i).filter((i) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    const entry = lives[i]!;
-    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
-  });
+  const visibleLiveIndexes = lives
+    .map((_, i) => i)
+    .filter((i) => {
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      const entry = lives[i]!;
+      return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+    });
 
-  const visibleParseIndexes = parses.map((_, i) => i).filter((i) => {
-    const entry = parses[i]!;
-    if (parseTypeFilter !== "all" && String(entry.type) !== parseTypeFilter) return false;
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
-  });
+  const visibleParseIndexes = parses
+    .map((_, i) => i)
+    .filter((i) => {
+      const entry = parses[i]!;
+      if (parseTypeFilter !== "all" && String(entry.type) !== parseTypeFilter) return false;
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+    });
 
-  const visibleSpiderIndexes = spiders.map((_, i) => i).filter((i) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    const entry = spiders[i]!;
-    return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
-  });
-
-  // 筛选条件变化时回到第一页（各区块独立分页）
-  useEffect(() => {
-    setPageSites(1);
-    setPageLives(1);
-    setPageParses(1);
-    setPageSpiders(1);
-  }, [search, selectedSiteTypes, selectedSpiderTypes, parseTypeFilter]);
-
-  function changePreviewPageSize(size: number) {
-    setPreviewPageSize(size);
-    setPageSites(1);
-    setPageLives(1);
-    setPageParses(1);
-    setPageSpiders(1);
-  }
+  const visibleSpiderIndexes = spiders
+    .map((_, i) => i)
+    .filter((i) => {
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      const entry = spiders[i]!;
+      return entry.name.toLowerCase().includes(q) || entry.url.toLowerCase().includes(q);
+    });
 
   type IndexedRow<T> = { index: number; entry: T };
 
@@ -422,9 +398,7 @@ export function ParsedBlocks({
                   disabled={entry.spiderType === "java" && !entry.jarBinding}
                   onCheckedChange={(checked) => toggleSiteWithJar(row.index, checked === true)}
                   aria-label={`选择 ${entry.name}${
-                    entry.spiderType === "java" && !entry.jarBinding
-                      ? "（无效：缺少 Jar 包）"
-                      : ""
+                    entry.spiderType === "java" && !entry.jarBinding ? "（无效：缺少 Jar 包）" : ""
                   }`}
                 />
               );
@@ -543,7 +517,9 @@ export function ParsedBlocks({
             cell: (row: IndexedRow<PreviewLive>) => (
               <Checkbox
                 checked={selectedLives.has(row.index)}
-                onCheckedChange={(checked) => toggleIn(setSelectedLives, row.index, checked === true)}
+                onCheckedChange={(checked) =>
+                  toggleIn(setSelectedLives, row.index, checked === true)
+                }
                 aria-label={`选择直播 ${row.entry.name}`}
               />
             ),
@@ -569,9 +545,7 @@ export function ParsedBlocks({
       header: "标记",
       className: columnWidth.medium,
       cell: (row) =>
-        row.entry.sourceExists && (
-          <Badge variant="warning">外部直播源已存在 · 导入将更新</Badge>
-        ),
+        row.entry.sourceExists && <Badge variant="warning">外部直播源已存在 · 导入将更新</Badge>,
     },
     {
       key: "actions",
@@ -606,7 +580,9 @@ export function ParsedBlocks({
             cell: (row: IndexedRow<PreviewLiveGroup>) => (
               <Checkbox
                 checked={selectedBuiltin.has(row.index)}
-                onCheckedChange={(checked) => toggleIn(setSelectedBuiltin, row.index, checked === true)}
+                onCheckedChange={(checked) =>
+                  toggleIn(setSelectedBuiltin, row.index, checked === true)
+                }
                 aria-label={`选择内置分组 ${row.entry.name}`}
               />
             ),
@@ -670,7 +646,9 @@ export function ParsedBlocks({
             cell: (row: IndexedRow<PreviewParse>) => (
               <Checkbox
                 checked={selectedParses.has(row.index)}
-                onCheckedChange={(checked) => toggleIn(setSelectedParses, row.index, checked === true)}
+                onCheckedChange={(checked) =>
+                  toggleIn(setSelectedParses, row.index, checked === true)
+                }
                 aria-label={`选择解析器 ${row.entry.name}`}
               />
             ),
@@ -705,8 +683,7 @@ export function ParsedBlocks({
       key: "flags",
       header: "标记",
       className: columnWidth.medium,
-      cell: (row) =>
-        row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
+      cell: (row) => row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
     },
   ];
 
@@ -720,7 +697,9 @@ export function ParsedBlocks({
             cell: (row: IndexedRow<PreviewSpider>) => (
               <Checkbox
                 checked={selectedSpiders.has(row.index)}
-                onCheckedChange={(checked) => toggleIn(setSelectedSpiders, row.index, checked === true)}
+                onCheckedChange={(checked) =>
+                  toggleIn(setSelectedSpiders, row.index, checked === true)
+                }
                 aria-label={`选择 spider ${row.entry.name}`}
               />
             ),
@@ -759,13 +738,16 @@ export function ParsedBlocks({
       key: "flags",
       header: "标记",
       className: columnWidth.medium,
-      cell: (row) =>
-        row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
+      cell: (row) => row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
     },
   ];
 
   const totalSelected =
-    selected.size + selectedLives.size + selectedBuiltin.size + selectedParses.size + selectedSpiders.size;
+    selected.size +
+    selectedLives.size +
+    selectedBuiltin.size +
+    selectedParses.size +
+    selectedSpiders.size;
   const totalEntries =
     sites.length + lives.length + builtinLiveGroups.length + parses.length + spiders.length;
 
@@ -878,7 +860,10 @@ export function ParsedBlocks({
               className="group/collapsible"
             >
               <CollapsibleTrigger asChild>
-                <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left">
+                <button
+                  type="button"
+                  className="flex w-full cursor-pointer items-center gap-2 text-left"
+                >
                   <span className="font-medium">已跳过 {warnings.length} 条</span>
                   <ChevronDown className="ml-auto size-4 shrink-0 -rotate-90 transition-transform group-data-[state=open]/collapsible:rotate-0" />
                 </button>
@@ -943,69 +928,69 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <div className="border-b border-border px-3 py-2">
-                      <DataTableToolbar
-                        table={siteTable}
-                        searchPlaceholder="按名称或地址搜索"
-                        searchValue={search}
-                        onSearchChange={setSearch}
-                        filters={[
-                          siteTypeFacetConfig({
-                            selectedTypes: selectedSiteTypes,
-                            selectedSpiderTypes: selectedSpiderTypes,
-                            onChange: (types, spiderTypes) => {
-                              setSelectedSiteTypes(types);
-                              setSelectedSpiderTypes(spiderTypes);
-                            },
-                          }),
-                        ]}
-                      />
+                  <div className="border-b border-border px-3 py-2">
+                    <DataTableToolbar
+                      table={siteTable}
+                      searchPlaceholder="按名称或地址搜索"
+                      searchValue={search}
+                      onSearchChange={setSearch}
+                      filters={[
+                        siteTypeFacetConfig({
+                          selectedTypes: selectedSiteTypes,
+                          selectedSpiderTypes: selectedSpiderTypes,
+                          onChange: (types, spiderTypes) => {
+                            setSelectedSiteTypes(types);
+                            setSelectedSpiderTypes(spiderTypes);
+                          },
+                        }),
+                      ]}
+                    />
+                  </div>
+                  {!isDetail && (
+                    <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={checkingAll || visibleIndexes.length === 0}
+                        onClick={() => void runChecks(visibleIndexes)}
+                      >
+                        <Zap />
+                        站点检测
+                      </Button>
                     </div>
-                    {!isDetail && (
-                      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={checkingAll || visibleIndexes.length === 0}
-                          onClick={() => void runChecks(visibleIndexes)}
-                        >
-                          <Zap />
-                          站点检测
-                        </Button>
-                      </div>
-                    )}
-                    <DataTableView table={siteTable} bordered={!isDetail} />
-                    <Dialog
-                      open={rawJsonFor !== null}
-                      onOpenChange={(open) => {
-                        if (!open) setRawJsonFor(null);
-                      }}
-                    >
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>
-                            原始 JSON · {rawJsonFor !== null ? sites[rawJsonFor]?.name : ""}
-                          </DialogTitle>
-                        </DialogHeader>
-                        {(() => {
-                          const raw =
-                            rawJsonFor !== null
-                              ? rawSiteByName.get(sites[rawJsonFor]?.name ?? "")
-                              : undefined;
-                          return raw ? (
-                            <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
-                              <JsonViewThemed
-                                value={raw}
-                                displayDataTypes={false}
-                                shortenTextAfterLength={80}
-                              />
-                            </div>
-                          ) : (
-                            <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
-                          );
-                        })()}
-                      </DialogContent>
-                    </Dialog>
+                  )}
+                  <DataTableView table={siteTable} bordered={!isDetail} />
+                  <Dialog
+                    open={rawJsonFor !== null}
+                    onOpenChange={(open) => {
+                      if (!open) setRawJsonFor(null);
+                    }}
+                  >
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>
+                          原始 JSON · {rawJsonFor !== null ? sites[rawJsonFor]?.name : ""}
+                        </DialogTitle>
+                      </DialogHeader>
+                      {(() => {
+                        const raw =
+                          rawJsonFor !== null
+                            ? rawSiteByName.get(sites[rawJsonFor]?.name ?? "")
+                            : undefined;
+                        return raw ? (
+                          <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                            <JsonViewThemed
+                              value={raw}
+                              displayDataTypes={false}
+                              shortenTextAfterLength={80}
+                            />
+                          </div>
+                        ) : (
+                          <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                        );
+                      })()}
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CollapsibleSection>
             )}
@@ -1021,38 +1006,38 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <DataTableView table={liveTable} bordered={!isDetail} showPagination={false} />
-                    <Dialog
-                      open={rawLiveFor !== null}
-                      onOpenChange={(open) => {
-                        if (!open) setRawLiveFor(null);
-                      }}
-                    >
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>
-                            原始配置 · {rawLiveFor !== null ? lives[rawLiveFor]?.name : ""}
-                          </DialogTitle>
-                        </DialogHeader>
-                        {(() => {
-                          const raw =
-                            rawLiveFor !== null
-                              ? rawLiveIndexes.byName.get(lives[rawLiveFor]?.name ?? "")
-                              : undefined;
-                          return raw ? (
-                            <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
-                              <JsonViewThemed
-                                value={raw}
-                                displayDataTypes={false}
-                                shortenTextAfterLength={80}
-                              />
-                            </div>
-                          ) : (
-                            <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
-                          );
-                        })()}
-                      </DialogContent>
-                    </Dialog>
+                  <DataTableView table={liveTable} bordered={!isDetail} showPagination={false} />
+                  <Dialog
+                    open={rawLiveFor !== null}
+                    onOpenChange={(open) => {
+                      if (!open) setRawLiveFor(null);
+                    }}
+                  >
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>
+                          原始配置 · {rawLiveFor !== null ? lives[rawLiveFor]?.name : ""}
+                        </DialogTitle>
+                      </DialogHeader>
+                      {(() => {
+                        const raw =
+                          rawLiveFor !== null
+                            ? rawLiveIndexes.byName.get(lives[rawLiveFor]?.name ?? "")
+                            : undefined;
+                        return raw ? (
+                          <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                            <JsonViewThemed
+                              value={raw}
+                              displayDataTypes={false}
+                              shortenTextAfterLength={80}
+                            />
+                          </div>
+                        ) : (
+                          <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                        );
+                      })()}
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CollapsibleSection>
             )}
@@ -1068,40 +1053,40 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <DataTableView table={builtinTable} bordered={!isDetail} showPagination={false} />
-                    <Dialog
-                      open={rawBuiltinFor !== null}
-                      onOpenChange={(open) => {
-                        if (!open) setRawBuiltinFor(null);
-                      }}
-                    >
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>
-                            原始配置 · 内置分组{" "}
-                            {rawBuiltinFor !== null ? builtinLiveGroups?.[rawBuiltinFor]?.name : ""}
-                          </DialogTitle>
-                        </DialogHeader>
-                        {(() => {
-                          const g =
-                            rawBuiltinFor !== null ? builtinLiveGroups?.[rawBuiltinFor] : undefined;
-                          const raw = g
-                            ? rawLiveIndexes.byGroup.get(joinGroupName(g.name, g.password))
-                            : undefined;
-                          return raw ? (
-                            <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
-                              <JsonViewThemed
-                                value={raw}
-                                displayDataTypes={false}
-                                shortenTextAfterLength={80}
-                              />
-                            </div>
-                          ) : (
-                            <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
-                          );
-                        })()}
-                      </DialogContent>
-                    </Dialog>
+                  <DataTableView table={builtinTable} bordered={!isDetail} showPagination={false} />
+                  <Dialog
+                    open={rawBuiltinFor !== null}
+                    onOpenChange={(open) => {
+                      if (!open) setRawBuiltinFor(null);
+                    }}
+                  >
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>
+                          原始配置 · 内置分组{" "}
+                          {rawBuiltinFor !== null ? builtinLiveGroups?.[rawBuiltinFor]?.name : ""}
+                        </DialogTitle>
+                      </DialogHeader>
+                      {(() => {
+                        const g =
+                          rawBuiltinFor !== null ? builtinLiveGroups?.[rawBuiltinFor] : undefined;
+                        const raw = g
+                          ? rawLiveIndexes.byGroup.get(joinGroupName(g.name, g.password))
+                          : undefined;
+                        return raw ? (
+                          <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                            <JsonViewThemed
+                              value={raw}
+                              displayDataTypes={false}
+                              shortenTextAfterLength={80}
+                            />
+                          </div>
+                        ) : (
+                          <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                        );
+                      })()}
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CollapsibleSection>
             )}
@@ -1117,22 +1102,22 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                      <Select value={parseTypeFilter} onValueChange={setParseTypeFilter}>
-                        <SelectTrigger className="w-40" aria-label="解析器类型筛选">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">全部解析器类型</SelectItem>
-                          {PARSE_TYPE_OPTIONS.map((o) => (
-                            <SelectItem key={o.value} value={o.value}>
-                              {o.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <DataTableView table={parseTable} bordered={!isDetail} showPagination={false} />
+                  <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                    <Select value={parseTypeFilter} onValueChange={setParseTypeFilter}>
+                      <SelectTrigger className="w-40" aria-label="解析器类型筛选">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">全部解析器类型</SelectItem>
+                        {PARSE_TYPE_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <DataTableView table={parseTable} bordered={!isDetail} showPagination={false} />
                 </div>
               </CollapsibleSection>
             )}
@@ -1148,7 +1133,7 @@ export function ParsedBlocks({
                 detail={isDetail}
               >
                 <div className={cn("border-t border-border", isDetail && "px-2 py-2")}>
-                    <DataTableView table={spiderTable} bordered={!isDetail} showPagination={false} />
+                  <DataTableView table={spiderTable} bordered={!isDetail} showPagination={false} />
                 </div>
               </CollapsibleSection>
             )}

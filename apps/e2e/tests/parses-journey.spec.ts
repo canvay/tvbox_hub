@@ -23,21 +23,21 @@ test("解析器旅程：添加、成员关系、配置输出与排除、删除",
   });
 
   // 入池未入方案 → repo.json 不含
-  const cfg1 = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { parses: Array<{ name: string }> };
+  const cfg1 = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    parses: Array<{ name: string }>;
+  };
   expect(cfg1.parses.some((p) => p.name === "e2e解析器")).toBe(false);
 
   // 加入默认方案成员 → repo.json 含
-  const members = (await (
-    await page.request.get("/api/profiles/default/members")
-  ).json()) as { parseIds: number[] };
+  const members = (await (await page.request.get("/api/profiles/default/members")).json()) as {
+    parseIds: number[];
+  };
   await page.request.put("/api/profiles/default/members", {
     data: { siteIds: [], channelIds: [], parseIds: [...members.parseIds, parseId] },
   });
-  const cfg2 = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { parses: Array<{ name: string }> };
+  const cfg2 = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    parses: Array<{ name: string }>;
+  };
   expect(cfg2.parses.some((p) => p.name === "e2e解析器")).toBe(true);
 
   // 移出成员 → 排除出配置
@@ -48,9 +48,9 @@ test("解析器旅程：添加、成员关系、配置输出与排除、删除",
       parseIds: members.parseIds.filter((id) => id !== parseId),
     },
   });
-  const cfg3 = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { parses: Array<{ name: string }> };
+  const cfg3 = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    parses: Array<{ name: string }>;
+  };
   expect(cfg3.parses.some((p) => p.name === "e2e解析器")).toBe(false);
 
   // 删除

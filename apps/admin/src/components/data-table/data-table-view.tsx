@@ -47,10 +47,7 @@ export function DataTableView<TData>({
   return (
     <div
       data-slot="data-table-view"
-      className={cn(
-        "flex flex-1 flex-col gap-4 max-sm:has-[div[role='toolbar']]:mb-16",
-        className,
-      )}
+      className={cn("flex flex-1 flex-col gap-4 max-sm:has-[div[role='toolbar']]:mb-16", className)}
     >
       {toolbar}
       <div className={cn("overflow-hidden", bordered && "rounded-md border")}>

@@ -52,9 +52,10 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案已保存")).toBeVisible();
 
-  const cfg1 = (await (
-    await page.request.get("/api/config/p/e2e-plan.json")
-  ).json()) as { sites: Array<{ name: string }>; flags: string[] };
+  const cfg1 = (await (await page.request.get("/api/config/p/e2e-plan.json")).json()) as {
+    sites: Array<{ name: string }>;
+    flags: string[];
+  };
   // 注意：JS sort 按 Unicode 码点，乙(U+4E59) < 甲(U+7532)
   expect(cfg1.sites.map((s) => s.name).sort()).toEqual(["e2e方案站乙", "e2e方案站甲"]);
   expect(cfg1.flags).toEqual(["youku"]);
@@ -64,7 +65,9 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   await page.getByTestId("edit-profile").click();
   await page.getByRole("tab", { name: "影视站点" }).click();
   const handle = page.getByLabel(`拖动排序 ${before[1]}`);
-  const targetRow = page.getByRole("checkbox", { name: `选择 ${before[0]}` }).locator("xpath=../..");
+  const targetRow = page
+    .getByRole("checkbox", { name: `选择 ${before[0]}` })
+    .locator("xpath=../..");
   await handle.scrollIntoViewIfNeeded();
   const from = await handle.boundingBox();
   const to = await targetRow.boundingBox();
@@ -75,14 +78,10 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   await page.getByRole("button", { name: "保存方案" }).click();
   // 回到只读态意味着两个保存请求都已返回，避免与配置读取竞态
   await expect(page.getByText("方案详情：e2e方案")).toBeVisible();
-  const reordered = (await (
-    await page.request.get("/api/config/p/e2e-plan.json")
-  ).json()) as { sites: Array<{ name: string }> };
-  expect(reordered.sites.map((s) => s.name)).toEqual([
-    before[1],
-    before[0],
-    ...before.slice(2),
-  ]);
+  const reordered = (await (await page.request.get("/api/config/p/e2e-plan.json")).json()) as {
+    sites: Array<{ name: string }>;
+  };
+  expect(reordered.sites.map((s) => s.name)).toEqual([before[1], before[0], ...before.slice(2)]);
 
   // 移出一个站点成员 → 输出立即排除（保存后回到只读，需再次进入编辑）
   await page.getByTestId("edit-profile").click();
@@ -90,9 +89,9 @@ test("方案旅程：新建方案、按名称勾选、输出一致、原文视�
   await page.getByRole("checkbox", { name: "选择 e2e方案站甲" }).click();
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案详情：e2e方案")).toBeVisible();
-  const cfg2 = (await (
-    await page.request.get("/api/config/p/e2e-plan.json")
-  ).json()) as { sites: Array<{ name: string }> };
+  const cfg2 = (await (await page.request.get("/api/config/p/e2e-plan.json")).json()) as {
+    sites: Array<{ name: string }>;
+  };
   expect(cfg2.sites.map((s) => s.name)).toEqual(["e2e方案站乙"]);
 
   // 右上角「查看内容」：内容区切换为原文 JSON 视图

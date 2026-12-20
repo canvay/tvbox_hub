@@ -9,11 +9,7 @@ async function gotoResourceSitesPage(page: import("@playwright/test").Page) {
   await expect(page.getByRole("button", { name: "添加" })).toBeVisible();
 }
 
-async function addResourceSite(
-  page: import("@playwright/test").Page,
-  host: string,
-  name: string,
-) {
+async function addResourceSite(page: import("@playwright/test").Page, host: string, name: string) {
   await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Host").fill(host);

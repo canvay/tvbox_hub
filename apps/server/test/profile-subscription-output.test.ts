@@ -31,12 +31,14 @@ async function makeApp() {
 }
 
 async function seed(req: (p: string, i?: RequestInit) => Promise<Response>) {
-  const group = ((await (
-    await req("/api/lives", {
-      method: "POST",
-      body: JSON.stringify({ name: "央视频道", password: "1234" }),
-    })
-  ).json()) as { id: number }).id;
+  const group = (
+    (await (
+      await req("/api/lives", {
+        method: "POST",
+        body: JSON.stringify({ name: "央视频道", password: "1234" }),
+      })
+    ).json()) as { id: number }
+  ).id;
   await req(`/api/lives/${group}/channels`, {
     method: "POST",
     body: JSON.stringify({
@@ -131,8 +133,6 @@ describe("方案引用直播订阅的输出", () => {
     const members = (await (await req("/api/profiles/default/members")).json()) as {
       liveMembers: Array<{ kind: string; id: number; form?: string }>;
     };
-    expect(members.liveMembers).toEqual([
-      { kind: "subscription", id: sub.id, form: "external" },
-    ]);
+    expect(members.liveMembers).toEqual([{ kind: "subscription", id: sub.id, form: "external" }]);
   });
 });

@@ -25,9 +25,7 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   await clickNavLink(page, "直播频道");
   await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("频道名称").fill("e2e频道甲");
-  await page
-    .getByLabel("线路 1 地址")
-    .fill("http://localhost:3198/live-a.m3u8");
+  await page.getByLabel("线路 1 地址").fill("http://localhost:3198/live-a.m3u8");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const channelItem = page.getByRole("row", { name: /e2e频道甲/ });
   await expect(channelItem).toBeVisible();
@@ -77,9 +75,7 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   const txt1 = await page.request.get("/api/config/live.txt");
   expect(txt1.status()).toBe(200);
   expect(await txt1.text()).toContain("e2e频道甲");
-  const repo = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as {
+  const repo = (await (await page.request.get("/api/config/repo.json")).json()) as {
     lives: Array<{ type: number; url: string }>;
   };
   expect(repo.lives.length).toBeGreaterThan(0);
@@ -165,7 +161,10 @@ test("频道分组/直播频道：勾选批量操作与导出格式选择", asyn
   const channelRow = page.getByRole("row", { name: /e2e批量频道/ });
   await expect(channelRow).toBeVisible();
   await channelRow.getByRole("checkbox").check();
-  await page.getByRole("toolbar", { name: /批量操作/ }).getByRole("button", { name: "批量删除" }).click();
+  await page
+    .getByRole("toolbar", { name: /批量操作/ })
+    .getByRole("button", { name: "批量删除" })
+    .click();
   await page.getByRole("alertdialog").getByRole("button", { name: "确定" }).click();
   await expect(channelRow).toHaveCount(0);
 });

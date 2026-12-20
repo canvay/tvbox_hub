@@ -37,10 +37,9 @@ async function makeApp(fetchFn?: typeof fetch) {
 }
 
 let req: (path: string, init?: RequestInit) => Promise<Response>;
-let appDb: ReturnType<typeof createDb>;
 
 beforeAll(async () => {
-  ({ req, appDb } = await makeApp());
+  ({ req } = await makeApp());
 });
 
 const validSite = {
@@ -201,7 +200,7 @@ describe("鉴权边界", () => {
   });
 
   it("成员端点：读取默认方案成员（迁移种子语义）", async () => {
-    const { req, appDb } = await makeApp();
+    const { req } = await makeApp();
     const members = (await (await req("/api/profiles/default/members")).json()) as {
       siteIds: number[];
       channelIds: number[];
@@ -209,13 +208,16 @@ describe("鉴权边界", () => {
       flagValues: string[];
     };
     expect(members.flagValues).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
-    void appDb;
   });
 
   it("成员端点：set-replace 语义与非法参数", async () => {
-    const { req, addSite, appDb } = await makeApp();
-    const s = await addSite({ name: "成员站", type: 1, url: "https://m.example.com/api.php/provide/vod" });
-    const a = await addSite({ name: "非成员站", type: 1, url: "https://n.example.com/api.php/provide/vod" });
+    const { req, addSite } = await makeApp();
+    const s = await addSite({
+      name: "成员站",
+      type: 1,
+      url: "https://m.example.com/api.php/provide/vod",
+    });
+    await addSite({ name: "非成员站", type: 1, url: "https://n.example.com/api.php/provide/vod" });
 
     const put = await req("/api/profiles/default/members", {
       method: "PUT",
@@ -230,12 +232,15 @@ describe("鉴权边界", () => {
       body: JSON.stringify({ siteIds: ["x"], channelIds: [], parseIds: [] }),
     });
     expect(bad.status).toBe(400);
-    void appDb;
   });
 
   it("站点删除后自动从成员关系中消失（级联）", async () => {
     const { req, addSite, appDb } = await makeApp();
-    const s = await addSite({ name: "将删站", type: 1, url: "https://del.example.com/api.php/provide/vod" });
+    const s = await addSite({
+      name: "将删站",
+      type: 1,
+      url: "https://del.example.com/api.php/provide/vod",
+    });
     await setDefaultMembers(appDb.db, { siteIds: [s.id], channelIds: [], parseIds: [] });
     await req(`/api/sites/${s.id}`, { method: "DELETE" });
     const members = (await (await req("/api/profiles/default/members")).json()) as {
@@ -357,10 +362,12 @@ describe("站点批量操作", () => {
     expect(list.items.map((s) => s.id)).not.toContain(a.id);
     expect(list.items.map((s) => s.id)).toContain(b.id);
     expect(
-      (await reqDel("/api/sites/batch/delete", {
-        method: "POST",
-        body: JSON.stringify({ ids: "bad" }),
-      })).status,
+      (
+        await reqDel("/api/sites/batch/delete", {
+          method: "POST",
+          body: JSON.stringify({ ids: "bad" }),
+        })
+      ).status,
     ).toBe(400);
   });
 });

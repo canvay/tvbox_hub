@@ -156,7 +156,9 @@ base_url = host
       spider: "./jar/fan.txt;md5;260ed9feb9da3e76147be7ee9e017005",
     });
     // 有 baseUrl：补全为绝对地址，md5 拆出独立字段、原始后缀留在 suffix
-    const withBase = parseTvboxConfig(relative, { baseUrl: "https://q.example.com/master/fty.json" });
+    const withBase = parseTvboxConfig(relative, {
+      baseUrl: "https://q.example.com/master/fty.json",
+    });
     expect(withBase.spiders).toHaveLength(1);
     expect(withBase.spiders[0]).toMatchObject({
       name: "fan.txt",
@@ -231,7 +233,13 @@ base_url = host
       spider: "https://q.example.com/master/global.jar,https://q.example.com/master/global.jar",
       sites: [
         { key: "a", name: "甲站", type: 3, api: "csp_A", jar: "./jars/a.jar;md5;123" },
-        { key: "b", name: "乙站", type: 3, api: "csp_B", jar: "https://q.example.com/master/global.jar" },
+        {
+          key: "b",
+          name: "乙站",
+          type: 3,
+          api: "csp_B",
+          jar: "https://q.example.com/master/global.jar",
+        },
         { key: "c", name: "丙站", type: 1, api: "https://x.example.com/api" },
       ],
       lives: [
@@ -455,7 +463,12 @@ describe("导入端点", () => {
       method: "POST",
       body: JSON.stringify({
         sites: [
-          { name: "导入接口甲新名", type: 1, api: "https://tagged.example.com/api.php", overwrite: true },
+          {
+            name: "导入接口甲新名",
+            type: 1,
+            api: "https://tagged.example.com/api.php",
+            overwrite: true,
+          },
         ],
       }),
     });
@@ -488,7 +501,9 @@ describe("导入端点", () => {
     });
     const again = await req("/api/sites/import", {
       method: "POST",
-      body: JSON.stringify({ sites: [{ name: "改名爬虫", type: 3, api: newApi, overwrite: true }] }),
+      body: JSON.stringify({
+        sites: [{ name: "改名爬虫", type: 3, api: newApi, overwrite: true }],
+      }),
     });
     expect(again.status).toBe(200);
     list = (await (await req("/api/sites")).json()) as { items: Site[] };
@@ -508,9 +523,24 @@ describe("导入端点", () => {
       method: "POST",
       body: JSON.stringify({
         sites: [
-          { name: "站甲", type: 1, api: "https://auto1.example.com/api.php", host: "auto1.example.com" },
-          { name: "站乙", type: 1, api: "https://auto1.example.com/detail.php", host: "auto1.example.com" },
-          { name: "站丙", type: 1, api: "https://existing.example.com/api.php", host: "existing.example.com" },
+          {
+            name: "站甲",
+            type: 1,
+            api: "https://auto1.example.com/api.php",
+            host: "auto1.example.com",
+          },
+          {
+            name: "站乙",
+            type: 1,
+            api: "https://auto1.example.com/detail.php",
+            host: "auto1.example.com",
+          },
+          {
+            name: "站丙",
+            type: 1,
+            api: "https://existing.example.com/api.php",
+            host: "existing.example.com",
+          },
         ],
       }),
     });
@@ -718,7 +748,13 @@ describe("直播与解析器导入（票 21）", () => {
 
     // 外部直播源列表出现两条，保留 type/epg
     const sources = (await (await req("/api/external-live-sources")).json()) as {
-      items: Array<{ name: string; url: string; type?: string; epg?: string; hasSnapshot: boolean }>;
+      items: Array<{
+        name: string;
+        url: string;
+        type?: string;
+        epg?: string;
+        hasSnapshot: boolean;
+      }>;
     };
     expect(sources.items).toHaveLength(2);
     expect(sources.items[0]).toMatchObject({
@@ -759,11 +795,16 @@ describe("直播与解析器导入（票 21）", () => {
     });
     expect(res.status).toBe(200);
     const lives = (await (await req("/api/lives")).json()) as {
-      items: Array<{ name: string; channels: Array<{ name: string; urls: Array<{ url: string; name?: string }> }> }>;
+      items: Array<{
+        name: string;
+        channels: Array<{ name: string; urls: Array<{ url: string; name?: string }> }>;
+      }>;
     };
     const group = lives.items.find((g) => g.name === "内置组");
     expect(group).toBeTruthy();
-    expect(group!.channels[0]!.urls).toEqual([{ url: "http://a.example.com/in.m3u8", name: "高清" }]);
+    expect(group!.channels[0]!.urls).toEqual([
+      { url: "http://a.example.com/in.m3u8", name: "高清" },
+    ]);
   });
 
   it("解析器条目导入；重复跳过；overwrite 覆盖更新 name/type", async () => {
@@ -781,7 +822,9 @@ describe("直播与解析器导入（票 21）", () => {
     // 不带 overwrite：跳过
     const skipRes = await req("/api/sites/import", {
       method: "POST",
-      body: JSON.stringify({ parses: [{ name: "新名", type: 0, url: "https://p.example.com/jx.php" }] }),
+      body: JSON.stringify({
+        parses: [{ name: "新名", type: 0, url: "https://p.example.com/jx.php" }],
+      }),
     });
     const skipBody = (await skipRes.json()) as { parsesImported: number; skipped: string[] };
     expect(skipBody.parsesImported).toBe(0);
@@ -844,9 +887,7 @@ describe("直播与解析器导入（票 21）", () => {
     const pools = (await (await req("/api/settings-pools")).json()) as {
       spiderJars: Array<{ name: string; url: string }>;
     };
-    const updated = pools.spiderJars.find(
-      (j) => j.url === "https://s.example.com/spider.jar",
-    )!;
+    const updated = pools.spiderJars.find((j) => j.url === "https://s.example.com/spider.jar")!;
     expect(updated).toBeTruthy();
     expect(updated.name).toBe("新名.jar");
   });
@@ -854,7 +895,9 @@ describe("直播与解析器导入（票 21）", () => {
   it("只导直播/解析器时不需要 sites；全空仍然 400", async () => {
     const onlyLive = await req("/api/sites/import", {
       method: "POST",
-      body: JSON.stringify({ lives: [{ name: "纯直播组", url: "https://live-c.example.com/tv.txt" }] }),
+      body: JSON.stringify({
+        lives: [{ name: "纯直播组", url: "https://live-c.example.com/tv.txt" }],
+      }),
     });
     expect(onlyLive.status).toBe(200);
 

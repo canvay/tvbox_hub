@@ -37,7 +37,9 @@ migrateDb(appDb);
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 if (!ADMIN_USERNAME || !ADMIN_PASSWORD) {
-  console.warn("[auth] 未配置 ADMIN_USERNAME / ADMIN_PASSWORD，首次启动将使用默认 admin/admin123，请登录后到设置页修改");
+  console.warn(
+    "[auth] 未配置 ADMIN_USERNAME / ADMIN_PASSWORD，首次启动将使用默认 admin/admin123，请登录后到设置页修改",
+  );
 }
 
 // 显式重置开关：只有 RESET_ADMIN=1 且账密齐全时才覆盖库中凭据
@@ -48,8 +50,7 @@ if (RESET_ADMIN && (!ADMIN_USERNAME || !ADMIN_PASSWORD)) {
 
 // 会话签名密钥：未配置时每次启动随机生成（重启后旧会话全部失效），
 // 配置后可跨重启保持会话
-const SESSION_SECRET =
-  process.env.SESSION_SECRET ?? randomBytes(32).toString("hex");
+const SESSION_SECRET = process.env.SESSION_SECRET ?? randomBytes(32).toString("hex");
 if (!process.env.SESSION_SECRET) {
   console.warn("[auth] 未配置 SESSION_SECRET，服务重启后所有会话将失效");
 }
@@ -75,11 +76,14 @@ const app = createApp({
 // 站点定时检测：只探 host 连通性。默认 6 小时，可用 HEALTH_CHECK_INTERVAL_HOURS 调整。
 const CHECK_INTERVAL_HOURS = Number(process.env.HEALTH_CHECK_INTERVAL_HOURS ?? 6);
 if (Number.isFinite(CHECK_INTERVAL_HOURS) && CHECK_INTERVAL_HOURS > 0) {
-  const timer = setInterval(() => {
-    void checkAllResourceSites(appDb).catch((err) => {
-      console.error("[health] 定时检测失败", err);
-    });
-  }, CHECK_INTERVAL_HOURS * 60 * 60 * 1000);
+  const timer = setInterval(
+    () => {
+      void checkAllResourceSites(appDb).catch((err) => {
+        console.error("[health] 定时检测失败", err);
+      });
+    },
+    CHECK_INTERVAL_HOURS * 60 * 60 * 1000,
+  );
   timer.unref();
   console.log(`站点定时检测间隔: ${CHECK_INTERVAL_HOURS} 小时`);
 }

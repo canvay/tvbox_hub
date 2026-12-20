@@ -1,24 +1,10 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import {
-  notify,
-  PageHeader,
-  StateEmpty,
-  ConfirmDialog,
-} from "@/components/common";
-import {
-  DataTableView,
-  useDataTable,
-  columnWidth,
-} from "@/components/data-table";
+import { notify, PageHeader, StateEmpty, ConfirmDialog } from "@/components/common";
+import { DataTableView, useDataTable, columnWidth } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Server, Tag, Trash2, X } from "lucide-react";
-import type {
-  FlagPoolItem,
-  Parse,
-  PoolReference,
-  SettingsPoolsResponse,
-} from "@tvbox-hub/shared";
+import type { FlagPoolItem, Parse, PoolReference, SettingsPoolsResponse } from "@tvbox-hub/shared";
 import { PARSE_TYPES, PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -139,7 +125,11 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
     const res = await fetch(url, {
       method: editing ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: form.name.trim(), type: Number(form.type), url: form.url.trim() }),
+      body: JSON.stringify({
+        name: form.name.trim(),
+        type: Number(form.type),
+        url: form.url.trim(),
+      }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
@@ -183,7 +173,11 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
       accessorKey: "url",
       header: "解析地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
-      meta: { label: "解析地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
+      meta: {
+        label: "解析地址",
+        className: columnWidth.address,
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+      },
     },
     {
       id: "actions",
@@ -305,7 +299,9 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                   className={cn(
                     buttonVariants({ variant: "ghost" }),
                     "shrink-0 justify-start",
-                    tab === item.value ? "bg-muted hover:bg-accent" : "hover:bg-accent hover:underline",
+                    tab === item.value
+                      ? "bg-muted hover:bg-accent"
+                      : "hover:bg-accent hover:underline",
                   )}
                 >
                   <Icon />
@@ -352,7 +348,10 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                 <Spinner text="加载解析标记…" />
               ) : (
                 <>
-                  <form onSubmit={(e) => void handleFlagAdd(e)} className="flex max-w-sm items-center gap-2">
+                  <form
+                    onSubmit={(e) => void handleFlagAdd(e)}
+                    className="flex max-w-sm items-center gap-2"
+                  >
                     <Input
                       id="flag-add-input"
                       aria-label="新增标记"
@@ -371,7 +370,9 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                   </form>
                   <div className="flex min-h-20 flex-wrap items-start gap-2 rounded-base border border-border p-3">
                     {flags.length === 0 ? (
-                      <span className="text-sm text-subtle">还没有解析标记，添加一个后方案编辑器即可勾选</span>
+                      <span className="text-sm text-subtle">
+                        还没有解析标记，添加一个后方案编辑器即可勾选
+                      </span>
                     ) : (
                       flags.map((flag) => (
                         <span
@@ -385,7 +386,11 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                             title="删除"
                             disabled={flagBusy}
                             onClick={() =>
-                              setFlagDeleting({ id: flag.id, label: flag.value, profiles: flag.profiles })
+                              setFlagDeleting({
+                                id: flag.id,
+                                label: flag.value,
+                                profiles: flag.profiles,
+                              })
                             }
                             className="inline-flex size-4 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
                           >
@@ -403,7 +408,13 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
       </div>
 
       {/* 解析接口新增 / 编辑弹窗 */}
-      <Dialog open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open) setEditing(null); }}>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) setEditing(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "编辑解析接口" : "添加解析接口"}</DialogTitle>

@@ -1,17 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from '@/components/ui/card';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 
 const meta = {
-  title: 'UI/Card',
+  title: "UI/Card",
   component: Card,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   render: () => (
     <Card className="max-w-sm">
       <CardHeader>

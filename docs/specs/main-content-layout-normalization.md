@@ -48,14 +48,14 @@
 
 ### 六类骨架
 
-| 类别 | 页面 | 骨架 |
-| --- | --- | --- |
-| ① 概览 | Overview | PageHeader + KPI 卡 `grid gap-4 sm:grid-cols-2 lg:grid-cols-3`（列数不变） |
-| ② 表格管理 | Sites / ResourceSites / ChannelGroups / Parses / LiveChannels / ExternalConfigs / ExternalLiveSources | PageHeader(标题+描述+主操作) + Card(筛选工具条 + Table + 分页) |
-| ③ 卡片网格 | 暂无 | PageHeader + `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` |
-| ④ 主从双栏 | Profiles / LiveSubscriptions | PageHeader + `grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]`，左 Card `self-start` |
-| ⑤ 表单/设置 | Settings / PoolPage | PageHeader + 限宽 Card（`max-w-xl` / `max-w-3xl`），限宽不变 |
-| ⑥ 详情页（新增） | ExternalConfigDetail / ExternalLiveSourceDetail / LiveGroupDetail / Versions | PageHeader + 单/多 Card 纵向 `gap-4 sm:gap-6`，长文本 `max-w-3xl` |
+| 类别             | 页面                                                                                                  | 骨架                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| ① 概览           | Overview                                                                                              | PageHeader + KPI 卡 `grid gap-4 sm:grid-cols-2 lg:grid-cols-3`（列数不变）                 |
+| ② 表格管理       | Sites / ResourceSites / ChannelGroups / Parses / LiveChannels / ExternalConfigs / ExternalLiveSources | PageHeader(标题+描述+主操作) + Card(筛选工具条 + Table + 分页)                             |
+| ③ 卡片网格       | 暂无                                                                                                  | PageHeader + `grid gap-4 sm:grid-cols-2 lg:grid-cols-3`                                    |
+| ④ 主从双栏       | Profiles / LiveSubscriptions                                                                          | PageHeader + `grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]`，左 Card `self-start` |
+| ⑤ 表单/设置      | Settings / PoolPage                                                                                   | PageHeader + 限宽 Card（`max-w-xl` / `max-w-3xl`），限宽不变                               |
+| ⑥ 详情页（新增） | ExternalConfigDetail / ExternalLiveSourceDetail / LiveGroupDetail / Versions                          | PageHeader + 单/多 Card 纵向 `gap-4 sm:gap-6`，长文本 `max-w-3xl`                          |
 
 ### 标题归属约定
 

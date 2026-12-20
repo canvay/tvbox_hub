@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Skeleton } from '@/components/ui/skeleton';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const meta = {
-  title: 'UI/Skeleton',
+  title: "UI/Skeleton",
   component: Skeleton,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   render: () => (
     <div className="flex max-w-sm items-center gap-4">
       <Skeleton className="size-10 rounded-full" />

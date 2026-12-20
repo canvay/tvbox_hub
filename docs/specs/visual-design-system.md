@@ -41,16 +41,16 @@
 
 ### 共享模式（`components/common/`）
 
-| 模式 | 职责 | 复用点 |
-| --- | --- | --- |
-| PageHeader | 标题 + 描述 + 右侧操作区 | 全部 17 页 |
-| FilterBar / Toolbar | 搜索、筛选、批量操作、刷新 | 列表页 |
-| DataTable 封装 | 列定义、排序、空态、分页（接 `table-pagination`） | 列表页 |
-| DetailSection | 详情页查看/编辑分区布局 | 详情页 |
-| StatusBadge | 健康/连通性等状态标签一致化 | 列表与详情 |
-| Empty / Loading / Error 状态 | 统一空态、加载骨架、错误反馈 | 全站 |
-| ConfirmDialog | 危险操作确认（`alert-dialog` 用法统一） | 删除/批量操作 |
-| Toast 规范 | `sonner` 成功/失败格式统一 | 全站 |
+| 模式                         | 职责                                              | 复用点        |
+| ---------------------------- | ------------------------------------------------- | ------------- |
+| PageHeader                   | 标题 + 描述 + 右侧操作区                          | 全部 17 页    |
+| FilterBar / Toolbar          | 搜索、筛选、批量操作、刷新                        | 列表页        |
+| DataTable 封装               | 列定义、排序、空态、分页（接 `table-pagination`） | 列表页        |
+| DetailSection                | 详情页查看/编辑分区布局                           | 详情页        |
+| StatusBadge                  | 健康/连通性等状态标签一致化                       | 列表与详情    |
+| Empty / Loading / Error 状态 | 统一空态、加载骨架、错误反馈                      | 全站          |
+| ConfirmDialog                | 危险操作确认（`alert-dialog` 用法统一）           | 删除/批量操作 |
+| Toast 规范                   | `sonner` 成功/失败格式统一                        | 全站          |
 
 ### 交互与样式规则（遵循 shadcn skill 的 critical rules）
 

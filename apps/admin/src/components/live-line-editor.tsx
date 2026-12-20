@@ -25,9 +25,7 @@ export function LiveLineEditor({
         getKey={(_, i) => String(i)}
         onReorder={(from, to) => onChange(reorder(lines, from, to))}
         onRemove={
-          lines.length > 1
-            ? (i) => onChange(lines.filter((_, idx) => idx !== i))
-            : undefined
+          lines.length > 1 ? (i) => onChange(lines.filter((_, idx) => idx !== i)) : undefined
         }
         renderItem={(line, i) => (
           <div className="flex flex-col gap-1.5 sm:flex-row">

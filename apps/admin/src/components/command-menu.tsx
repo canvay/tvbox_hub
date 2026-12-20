@@ -43,9 +43,11 @@ export function CommandMenu() {
                 <CommandItem
                   key={item.url}
                   value={item.title}
-                  onSelect={() => runCommand(() => {
-                    window.location.hash = hrefFor(item.url);
-                  })}
+                  onSelect={() =>
+                    runCommand(() => {
+                      window.location.hash = hrefFor(item.url);
+                    })
+                  }
                 >
                   <ArrowRight className="size-2 text-muted-foreground/80" />
                   {item.title}

@@ -664,11 +664,7 @@ export function parseJarAddress(raw: string): {
 }
 
 /** 把干净 URL 与 md5/原始后缀回拼成 TVBox 可识别的 jar 地址 */
-export function formatJarAddress(
-  url: string,
-  md5: string | null,
-  suffix?: string | null,
-): string {
+export function formatJarAddress(url: string, md5: string | null, suffix?: string | null): string {
   if (suffix) return url + suffix;
   if (md5) return `${url};md5;${md5}`;
   return url;
@@ -728,7 +724,12 @@ export function parseTvboxConfig(
       ext?: unknown;
       jar?: unknown;
     };
-    const label = typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : `第 ${index + 1} 条`;
+    const label =
+      typeof s.name === "string"
+        ? s.name
+        : typeof s.key === "string"
+          ? s.key
+          : `第 ${index + 1} 条`;
 
     if (!SITE_TYPES.includes(s.type as SiteType)) {
       warnings.push(`${label}：type 必须是 ${SITE_TYPES.join("/")}，已跳过`);
@@ -862,7 +863,8 @@ export function parseTvboxConfig(
   if (Array.isArray(obj.parses)) {
     obj.parses.forEach((entry, index) => {
       const p = entry as { name?: unknown; type?: unknown; url?: unknown };
-      const label = typeof p.name === "string" && p.name.trim() ? p.name.trim() : `解析器第 ${index + 1} 条`;
+      const label =
+        typeof p.name === "string" && p.name.trim() ? p.name.trim() : `解析器第 ${index + 1} 条`;
       if (!PARSE_TYPES.includes(p.type as ParseType)) {
         warnings.push(`${label}：解析器 type 必须是 ${PARSE_TYPES.join("/")}，已跳过`);
         return;
@@ -890,11 +892,7 @@ export function parseTvboxConfig(
   const seenSpiderUrls = new Set<string>();
   const baseUrl = options.baseUrl?.trim();
 
-  function addSpiderJar(
-    item: string,
-    source: ParsedSpiderEntry["source"],
-    detail?: string,
-  ): void {
+  function addSpiderJar(item: string, source: ParsedSpiderEntry["source"], detail?: string): void {
     const raw = item.trim();
     if (!raw) return;
     // 拆出干净地址、md5 与原始后缀；后缀仍参与去重与回拼，但不进 url
@@ -941,7 +939,8 @@ export function parseTvboxConfig(
     obj.sites.forEach((entry) => {
       const s = entry as { name?: unknown; key?: unknown; jar?: unknown };
       if (typeof s.jar === "string" && s.jar.trim()) {
-        const label = typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : "站点";
+        const label =
+          typeof s.name === "string" ? s.name : typeof s.key === "string" ? s.key : "站点";
         s.jar.split(",").forEach((seg) => addSpiderJar(seg, "site", label));
       }
     });
@@ -1078,8 +1077,7 @@ export function parseLiveTxt(text: string): ParseLiveTxtResult {
     const genre = line.match(/^(.+?)\s*,\s*#genre#\s*$/i);
     if (genre) {
       const { name, password } = splitGroupName(genre[1]!.trim());
-      current =
-        groups.find((g) => g.name === name && g.password === password) ?? null;
+      current = groups.find((g) => g.name === name && g.password === password) ?? null;
       if (!current) {
         current = { name, ...(password ? { password } : {}), channels: [] };
         groups.push(current);
@@ -1180,7 +1178,11 @@ export function parseLiveM3u(text: string): ParseLiveTxtResult {
 
 /** 自动识别 TXT / M3U 后解析 */
 export function parseLiveFile(text: string): ParseLiveTxtResult {
-  const first = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+  const first =
+    text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0) ?? "";
   return /^#EXTM3U/i.test(first) ? parseLiveM3u(text) : parseLiveTxt(text);
 }
 
@@ -1315,7 +1317,11 @@ export const EXTERNAL_LIVE_CATEGORY_LABELS: Record<ExternalLiveCategory, string>
 
 /** 按订阅原文识别格式：首行 #EXTM3U 为 m3u，否则 txt */
 export function detectExternalLiveCategory(text: string): ExternalLiveCategory {
-  const first = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+  const first =
+    text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0) ?? "";
   return /^#EXTM3U/i.test(first) ? "m3u" : "txt";
 }
 

@@ -31,9 +31,9 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   await dialog.getByLabel(/slug/).fill("e2e-combo-plan");
   await dialog.getByRole("button", { name: "添加" }).click();
   // 记下方案 id，结束时清理，避免影响后续旅程的通用「删除」选择器
-  const profiles = (await (
-    await page.request.get("/api/profiles")
-  ).json()) as { items: Array<{ id: number; slug: string }> };
+  const profiles = (await (await page.request.get("/api/profiles")).json()) as {
+    items: Array<{ id: number; slug: string }>;
+  };
   const comboProfileId = profiles.items.find((p) => p.slug === "e2e-combo-plan")!.id;
   await page.getByTestId("edit-profile").click();
   await expect(page.getByText("编辑方案：e2e组合方案")).toBeVisible();

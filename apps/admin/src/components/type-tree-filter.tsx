@@ -54,76 +54,80 @@ export function TypeTreeFilter({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="secondary" aria-label="类型筛选" className="w-44 justify-between">
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label="类型筛选"
+          className="w-44 justify-between"
+        >
           <span className="truncate">{label}</span>
-          <ChevronDown className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} />
+          <ChevronDown
+            className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")}
+          />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-2">
-          <div className="flex flex-col gap-0.5">
-            {SITE_TYPES.map((type) => {
-              const selected = selectedTypes.includes(type);
-              const partial =
-                type === 3 && selected && selectedSpiderTypes.length > 0;
-              return (
-                <div key={type}>
-                  <div className="flex items-center gap-2 rounded-base px-1 py-1 hover:bg-muted">
-                    <Checkbox
-                      checked={partial ? "indeterminate" : selected}
-                      onCheckedChange={(checked) => toggleType(type, checked === true)}
-                      aria-label={`全选类型：${type} · ${SITE_TYPE_LABELS[type]}`}
-                    />
-                    {type === 3 ? (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={expanded ? "收起爬虫类型" : "展开爬虫类型"}
-                        className="size-4 p-0 text-muted-foreground"
-                        onClick={() => setExpanded((v) => !v)}
-                      >
-                        {expanded ? <ChevronDown /> : <ChevronRight />}
-                      </Button>
-                    ) : (
-                      <span className="w-4" />
-                    )}
-                    <span className="text-sm">
-                      {type} · {SITE_TYPE_LABELS[type]}
-                    </span>
-                  </div>
-                  {type === 3 && expanded && (
-                    <div className="ml-6 flex flex-col gap-0.5 border-l border-border pl-2">
-                      {SPIDER_TYPES.map((spiderType) => (
-                        <label
-                          key={spiderType}
-                          className="flex cursor-pointer items-center gap-2 rounded-base px-1 py-1 hover:bg-muted"
-                        >
-                          <Checkbox
-                            checked={selectedSpiderTypes.includes(spiderType)}
-                            onCheckedChange={(checked) => toggleSpider(spiderType, checked === true)}
-                            aria-label={`选择 ${SPIDER_TYPE_SHORT_LABELS[spiderType]}`}
-                          />
-                          <span className="text-sm">
-                            {SPIDER_TYPE_SHORT_LABELS[spiderType]}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
+        <div className="flex flex-col gap-0.5">
+          {SITE_TYPES.map((type) => {
+            const selected = selectedTypes.includes(type);
+            const partial = type === 3 && selected && selectedSpiderTypes.length > 0;
+            return (
+              <div key={type}>
+                <div className="flex items-center gap-2 rounded-base px-1 py-1 hover:bg-muted">
+                  <Checkbox
+                    checked={partial ? "indeterminate" : selected}
+                    onCheckedChange={(checked) => toggleType(type, checked === true)}
+                    aria-label={`全选类型：${type} · ${SITE_TYPE_LABELS[type]}`}
+                  />
+                  {type === 3 ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={expanded ? "收起爬虫类型" : "展开爬虫类型"}
+                      className="size-4 p-0 text-muted-foreground"
+                      onClick={() => setExpanded((v) => !v)}
+                    >
+                      {expanded ? <ChevronDown /> : <ChevronRight />}
+                    </Button>
+                  ) : (
+                    <span className="w-4" />
                   )}
+                  <span className="text-sm">
+                    {type} · {SITE_TYPE_LABELS[type]}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-          <div className="mt-1 border-t border-border pt-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start"
-              onClick={() => onChange([], [])}
-            >
-              清除筛选
-            </Button>
-          </div>
+                {type === 3 && expanded && (
+                  <div className="ml-6 flex flex-col gap-0.5 border-l border-border pl-2">
+                    {SPIDER_TYPES.map((spiderType) => (
+                      <label
+                        key={spiderType}
+                        className="flex cursor-pointer items-center gap-2 rounded-base px-1 py-1 hover:bg-muted"
+                      >
+                        <Checkbox
+                          checked={selectedSpiderTypes.includes(spiderType)}
+                          onCheckedChange={(checked) => toggleSpider(spiderType, checked === true)}
+                          aria-label={`选择 ${SPIDER_TYPE_SHORT_LABELS[spiderType]}`}
+                        />
+                        <span className="text-sm">{SPIDER_TYPE_SHORT_LABELS[spiderType]}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-1 border-t border-border pt-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            onClick={() => onChange([], [])}
+          >
+            清除筛选
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );

@@ -23,9 +23,7 @@ test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并
   await expect(page.getByRole("checkbox", { name: /选择 e2e无效Java接口/ })).toBeDisabled();
 
   // 有效接口：自带 jar 优先、顶层全局 jar 回退
-  await page
-    .getByPlaceholder(/粘贴 TVBox 配置地址/)
-    .fill("http://localhost:3198/java-config.json");
+  await page.getByPlaceholder(/粘贴 TVBox 配置地址/).fill("http://localhost:3198/java-config.json");
   await page.getByRole("button", { name: "解析", exact: true }).click();
   await page.getByRole("button", { name: "批量导入" }).click();
   const ownRow = page.getByRole("row", { name: /e2e自带jar接口/ });

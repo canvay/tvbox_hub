@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,12 +22,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { checkIsActive, hrefFor } from "./data/sidebar-data";
-import type {
-  NavCollapsible,
-  NavGroup as NavGroupProps,
-  NavItem,
-  NavLink,
-} from "./types";
+import type { NavCollapsible, NavGroup as NavGroupProps, NavItem, NavLink } from "./types";
 
 function NavBadge({ children }: { children: ReactNode }) {
   return <Badge className="rounded-full px-1 py-0 text-xs">{children}</Badge>;
@@ -68,7 +59,11 @@ function SidebarMenuLink({ item }: { item: NavLink }) {
   const { setOpenMobile } = useSidebar();
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={checkIsActive(item.url, item.aliases)} tooltip={item.title}>
+      <SidebarMenuButton
+        asChild
+        isActive={checkIsActive(item.url, item.aliases)}
+        tooltip={item.title}
+      >
         <a
           href={hrefFor(item.url)}
           target={item.external ? "_blank" : undefined}

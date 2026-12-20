@@ -96,7 +96,9 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await expect(page.getByRole("button", { name: "退出导入" })).toBeVisible();
   await page.getByRole("textbox", { name: "频道组名 1" }).fill("e2e改名直播组");
   await page.getByRole("textbox", { name: "频道名 1-1" }).fill("e2e改名频道");
-  await expect(page.getByRole("checkbox", { name: "选择分组 e2e改名直播组 全部频道" })).toBeVisible();
+  await expect(
+    page.getByRole("checkbox", { name: "选择分组 e2e改名直播组 全部频道" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "退出导入" }).click();
   await expect(page.getByRole("button", { name: "开始导入" })).toBeVisible();
   await expect(page.getByRole("button", { name: "切换频道组 e2e直播组" })).toBeVisible();
@@ -126,7 +128,9 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   const listedRow = page.locator("tbody tr", { hasText: "e2e外部直播" });
   await expect(listedRow.locator("td").nth(4).getByText("可用")).toBeVisible();
   await page.reload();
-  await expect(page.locator("tbody tr", { hasText: "e2e外部直播" }).locator("td").nth(4).getByText("可用")).toBeVisible();
+  await expect(
+    page.locator("tbody tr", { hasText: "e2e外部直播" }).locator("td").nth(4).getByText("可用"),
+  ).toBeVisible();
 
   // 健康筛选：按状态过滤（分面多选），与格式筛选叠加
   await pickFacet(page, "状态", "失效");

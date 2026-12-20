@@ -1,17 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import {
-  TooltipProvider,
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from '@/components/ui/tooltip';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 
 const meta = {
-  title: 'UI/Tooltip',
+  title: "UI/Tooltip",
   component: Tooltip,
-  parameters: { layout: 'centered' },
-  tags: ['autodocs'],
+  parameters: { layout: "centered" },
+  tags: ["autodocs"],
   render: () => (
     <TooltipProvider>
       <Tooltip>

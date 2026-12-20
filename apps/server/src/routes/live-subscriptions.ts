@@ -1,15 +1,8 @@
 import { Hono } from "hono";
 import { asc, eq, inArray } from "drizzle-orm";
-import {
-  validateLiveSubscriptionSlug,
-  type LiveSubscription,
-} from "@tvbox-hub/shared";
+import { validateLiveSubscriptionSlug, type LiveSubscription } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
-import {
-  liveGroups,
-  liveSubscriptionGroups,
-  liveSubscriptions,
-} from "../db/schema.js";
+import { liveGroups, liveSubscriptionGroups, liveSubscriptions } from "../db/schema.js";
 
 async function loadAll(db: AppDatabase["db"]): Promise<LiveSubscription[]> {
   const rows = await db.select().from(liveSubscriptions).orderBy(asc(liveSubscriptions.id));
@@ -82,7 +75,10 @@ export function registerLiveSubscriptionRoutes(app: Hono, { db }: AppDatabase) {
     if (body?.playerType != null && !Number.isInteger(body.playerType)) {
       return c.json({ error: "playerType 必须是整数" }, 400);
     }
-    const [dupe] = await db.select().from(liveSubscriptions).where(eq(liveSubscriptions.slug, slug!));
+    const [dupe] = await db
+      .select()
+      .from(liveSubscriptions)
+      .where(eq(liveSubscriptions.slug, slug!));
     if (dupe) return c.json({ error: `slug "${slug}" 已被其他订阅使用` }, 409);
 
     const [row] = await db
@@ -180,7 +176,10 @@ export function registerLiveSubscriptionRoutes(app: Hono, { db }: AppDatabase) {
       return c.json({ error: "groupIds 必须是不重复的正整数数组" }, 400);
     }
     if (groupIds.length) {
-      const rows = await db.select({ id: liveGroups.id }).from(liveGroups).where(inArray(liveGroups.id, groupIds));
+      const rows = await db
+        .select({ id: liveGroups.id })
+        .from(liveGroups)
+        .where(inArray(liveGroups.id, groupIds));
       const found = new Set(rows.map((r) => r.id));
       const missing = groupIds.filter((gid) => !found.has(gid));
       if (missing.length) return c.json({ error: `频道组不存在：${missing.join("、")}` }, 400);

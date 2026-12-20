@@ -27,3 +27,9 @@ Single-context 布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents
 ## 工具链约定
 
 - 依赖一律用 **pnpm** 管理（`pnpm run` / `pnpm exec`，不用 npx），`package.json` 中 `packageManager` 锁版本
+
+## 质量检查
+
+- 提交前会由 husky + lint-staged 自动对暂存文件运行 ESLint / Stylelint / Prettier（并自动修复）。
+- 完整检查：`pnpm check`（ESLint + Stylelint + Prettier 格式检查）。
+- 自动修复全仓库：`pnpm lint:fix`、`pnpm stylelint:fix`、`pnpm format`。

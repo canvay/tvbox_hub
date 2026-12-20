@@ -163,21 +163,35 @@ function LiveGroupDetailPage({
         title={`频道组：${group?.name ?? "加载中"}`}
         actions={
           <>
-          <Button variant="ghost" onClick={() => { window.location.hash = "#/liveGroups"; }}>
-            <ArrowLeft />
-            返回
-          </Button>
-          <Badge variant={isEdit ? "warning" : "outline"}>{isEdit ? "编辑态" : "查看态"}</Badge>
-          {isEdit ? (
-            <Button variant="secondary" onClick={() => { window.location.hash = detailHash; }}>
-              完成查看
+            <Button
+              variant="ghost"
+              onClick={() => {
+                window.location.hash = "#/liveGroups";
+              }}
+            >
+              <ArrowLeft />
+              返回
             </Button>
-          ) : (
-            <Button onClick={() => { window.location.hash = `${detailHash}/edit`; }}>
-              <Pencil />
-              编辑
-            </Button>
-          )}
+            <Badge variant={isEdit ? "warning" : "outline"}>{isEdit ? "编辑态" : "查看态"}</Badge>
+            {isEdit ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  window.location.hash = detailHash;
+                }}
+              >
+                完成查看
+              </Button>
+            ) : (
+              <Button
+                onClick={() => {
+                  window.location.hash = `${detailHash}/edit`;
+                }}
+              >
+                <Pencil />
+                编辑
+              </Button>
+            )}
           </>
         }
       />
@@ -191,24 +205,43 @@ function LiveGroupDetailPage({
             <section className="flex flex-col gap-2">
               <h2 className="text-sm font-semibold">组信息</h2>
               {isEdit ? (
-                <form onSubmit={handleSaveGroup} className="flex flex-col gap-3 rounded-base border border-border p-3">
+                <form
+                  onSubmit={handleSaveGroup}
+                  className="flex flex-col gap-3 rounded-base border border-border p-3"
+                >
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="detail-group-name">分组名称</Label>
-                    <Input id="detail-group-name" maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />
+                    <Input
+                      id="detail-group-name"
+                      maxLength={50}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="detail-group-password">分组密码（可选，留空则取消密码）</Label>
-                    <Input id="detail-group-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <Input
+                      id="detail-group-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
                   </div>
                   {groupError && <p className="text-xs text-danger">{groupError}</p>}
                   <div>
-                    <Button type="submit" disabled={savingGroup}>保存组信息</Button>
+                    <Button type="submit" disabled={savingGroup}>
+                      保存组信息
+                    </Button>
                   </div>
                 </form>
               ) : (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-base border border-border px-3 py-2 text-sm">
-                  <span className="text-muted-foreground">名称：<span className="font-medium text-foreground">{group.name}</span></span>
-                  <span className="text-muted-foreground">密码：{group.password ? <Badge variant="warning">有密码</Badge> : <span>无</span>}</span>
+                  <span className="text-muted-foreground">
+                    名称：<span className="font-medium text-foreground">{group.name}</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    密码：
+                    {group.password ? <Badge variant="warning">有密码</Badge> : <span>无</span>}
+                  </span>
                 </div>
               )}
             </section>
@@ -216,10 +249,16 @@ function LiveGroupDetailPage({
             <section className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold">
-                  组内频道 <span className="font-normal tabular-nums text-muted-foreground">{group.channels.length} 个</span>
+                  组内频道{" "}
+                  <span className="font-normal tabular-nums text-muted-foreground">
+                    {group.channels.length} 个
+                  </span>
                 </h2>
                 {isEdit && (
-                  <Button size="sm" onClick={openAdd}><UserPlus />添加</Button>
+                  <Button size="sm" onClick={openAdd}>
+                    <UserPlus />
+                    添加
+                  </Button>
                 )}
               </div>
               {isEdit && (
@@ -234,11 +273,19 @@ function LiveGroupDetailPage({
                   <StateEmpty description="该组还没有频道。" />
                 ) : (
                   group.channels.map((ch) => {
-                    const lite = library.find((c) => c.id === ch.id) ?? { ...ch, groupIds: [group.id] };
+                    const lite = library.find((c) => c.id === ch.id) ?? {
+                      ...ch,
+                      groupIds: [group.id],
+                    };
                     return (
-                      <div key={ch.id} className="flex items-center gap-2 rounded-base border border-border bg-muted px-3 py-2 text-sm">
+                      <div
+                        key={ch.id}
+                        className="flex items-center gap-2 rounded-base border border-border bg-muted px-3 py-2 text-sm"
+                      >
                         <span className="min-w-0 flex-1 truncate font-medium">{ch.name}</span>
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{ch.urls.length} 路</span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                          {ch.urls.length} 路
+                        </span>
                         {isEdit && (
                           <Button
                             variant="link-danger"
@@ -247,7 +294,8 @@ function LiveGroupDetailPage({
                             aria-label={`移出本组 ${ch.name}`}
                             onClick={() => setRemoveTarget(lite)}
                           >
-                            <Trash2 />移出本组
+                            <Trash2 />
+                            移出本组
                           </Button>
                         )}
                       </div>
@@ -259,70 +307,85 @@ function LiveGroupDetailPage({
           </>
         )}
 
-      {/* 移出本组确认 */}
-      <ConfirmDialog
-        open={removeTarget !== null}
-        onOpenChange={(open) => !open && setRemoveTarget(null)}
-        title="移出本组？"
-        description={`将「${removeTarget?.name ?? ""}」从「${group?.name ?? ""}」移出。频道本身与其他组的归属保留。`}
-        confirmLabel="移出"
-        onConfirm={() => void handleRemoveFromGroup()}
-      />
+        {/* 移出本组确认 */}
+        <ConfirmDialog
+          open={removeTarget !== null}
+          onOpenChange={(open) => !open && setRemoveTarget(null)}
+          title="移出本组？"
+          description={`将「${removeTarget?.name ?? ""}」从「${group?.name ?? ""}」移出。频道本身与其他组的归属保留。`}
+          confirmLabel="移出"
+          onConfirm={() => void handleRemoveFromGroup()}
+        />
 
-      {/* 频道库搜索添加 */}
-      <Dialog open={addOpen} onOpenChange={(open) => !open && setAddOpen(false)}>
-        <DialogContent className="w-[min(92vw,40rem)]">
-          <DialogHeader><DialogTitle>从频道库添加到「{group?.name ?? ""}」</DialogTitle></DialogHeader>
-          <p className="text-xs text-muted-foreground">全库频道（含尚未归属任何组的频道）。选中的频道会在保留原归属的基础上追加本组。</p>
-          <div className="flex items-center gap-2">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
-            <Input
-              aria-label="搜索频道库"
-              placeholder="按频道名称搜索…"
-              value={addQuery}
-              onChange={(e) => setAddQuery(e.target.value)}
-            />
-          </div>
-          <ul className="flex max-h-80 flex-col gap-0.5 overflow-auto rounded-base border border-border p-1.5">
-            {filteredCandidates.length === 0 ? (
-              <li className="py-6 text-center text-sm text-muted-foreground">没有可添加的频道</li>
-            ) : (
-              filteredCandidates.map((ch) => (
-                <li key={ch.id} className="flex items-center gap-2.5 rounded-base px-2 py-1.5 hover:bg-muted">
-                  <Checkbox
-                    id={`lib-channel-${ch.id}`}
-                    checked={addSelected.includes(ch.id)}
-                    onCheckedChange={(checked) =>
-                      setAddSelected((prev) =>
-                        checked ? [...prev, ch.id] : prev.filter((cid) => cid !== ch.id),
-                      )
-                    }
-                    aria-label={`添加 ${ch.name}`}
-                  />
-                  <Label htmlFor={`lib-channel-${ch.id}`} className="flex min-w-0 flex-1 cursor-pointer flex-col">
-                    <span className="text-sm font-medium">{ch.name}</span>
-                    <span className="text-xs text-subtle">
-                      当前 {ch.groupIds.length} 个组 · {ch.urls.length} 路
-                      {ch.groupIds.length === 0 ? " · 未分组" : ""}
-                    </span>
-                  </Label>
-                </li>
-              ))
-            )}
-          </ul>
-          <DialogFooter>
-            <Button variant="secondary" onClick={() => setAddOpen(false)}>取消</Button>
-            <Button onClick={() => void handleAdd()} disabled={adding || addSelected.length === 0}>
-              <Plus />添加
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        {/* 频道库搜索添加 */}
+        <Dialog open={addOpen} onOpenChange={(open) => !open && setAddOpen(false)}>
+          <DialogContent className="w-[min(92vw,40rem)]">
+            <DialogHeader>
+              <DialogTitle>从频道库添加到「{group?.name ?? ""}」</DialogTitle>
+            </DialogHeader>
+            <p className="text-xs text-muted-foreground">
+              全库频道（含尚未归属任何组的频道）。选中的频道会在保留原归属的基础上追加本组。
+            </p>
+            <div className="flex items-center gap-2">
+              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <Input
+                aria-label="搜索频道库"
+                placeholder="按频道名称搜索…"
+                value={addQuery}
+                onChange={(e) => setAddQuery(e.target.value)}
+              />
+            </div>
+            <ul className="flex max-h-80 flex-col gap-0.5 overflow-auto rounded-base border border-border p-1.5">
+              {filteredCandidates.length === 0 ? (
+                <li className="py-6 text-center text-sm text-muted-foreground">没有可添加的频道</li>
+              ) : (
+                filteredCandidates.map((ch) => (
+                  <li
+                    key={ch.id}
+                    className="flex items-center gap-2.5 rounded-base px-2 py-1.5 hover:bg-muted"
+                  >
+                    <Checkbox
+                      id={`lib-channel-${ch.id}`}
+                      checked={addSelected.includes(ch.id)}
+                      onCheckedChange={(checked) =>
+                        setAddSelected((prev) =>
+                          checked ? [...prev, ch.id] : prev.filter((cid) => cid !== ch.id),
+                        )
+                      }
+                      aria-label={`添加 ${ch.name}`}
+                    />
+                    <Label
+                      htmlFor={`lib-channel-${ch.id}`}
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col"
+                    >
+                      <span className="text-sm font-medium">{ch.name}</span>
+                      <span className="text-xs text-subtle">
+                        当前 {ch.groupIds.length} 个组 · {ch.urls.length} 路
+                        {ch.groupIds.length === 0 ? " · 未分组" : ""}
+                      </span>
+                    </Label>
+                  </li>
+                ))
+              )}
+            </ul>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setAddOpen(false)}>
+                取消
+              </Button>
+              <Button
+                onClick={() => void handleAdd()}
+                disabled={adding || addSelected.length === 0}
+              >
+                <Plus />
+                添加
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
 }
-
 
 export default function LiveGroupDetail(props: ComponentProps<typeof LiveGroupDetailPage>) {
   return (

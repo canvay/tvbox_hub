@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import { DetailSection, DetailField } from '@/components/common/detail-section';
-import { Button } from '@/components/ui/button';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { DetailSection, DetailField } from "@/components/common/detail-section";
+import { Button } from "@/components/ui/button";
 
 const meta = {
-  title: 'Common/DetailSection',
+  title: "Common/DetailSection",
   component: DetailSection,
-  parameters: { layout: 'padded' },
-  tags: ['autodocs'],
+  parameters: { layout: "padded" },
+  tags: ["autodocs"],
   args: { children: null },
   render: (args) => (
     <DetailSection {...args}>
@@ -24,20 +24,24 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  args: { title: '基本信息' },
+  args: { title: "基本信息" },
 };
 
 export const WithDescription: Story = {
   args: {
-    title: '基本信息',
-    description: '频道的静态属性与来源信息。',
+    title: "基本信息",
+    description: "频道的静态属性与来源信息。",
   },
 };
 
 export const WithActions: Story = {
   args: {
-    title: '基本信息',
-    description: '频道的静态属性与来源信息。',
-    actions: <Button size="sm" variant="secondary">编辑</Button>,
+    title: "基本信息",
+    description: "频道的静态属性与来源信息。",
+    actions: (
+      <Button size="sm" variant="secondary">
+        编辑
+      </Button>
+    ),
   },
 };

@@ -106,7 +106,7 @@
   --border-strong: var(--input);
   --danger: var(--destructive);
   --danger-soft: color-mix(in oklch, var(--destructive) 18%, var(--background));
-  --ok: oklch(0.800 0.182 151.7);
+  --ok: oklch(0.8 0.182 151.7);
   --ok-soft: color-mix(in oklch, var(--ok) 18%, var(--background));
   --warning: oklch(0.837 0.164 84.4);
   --warning-soft: color-mix(in oklch, var(--warning) 18%, var(--background));

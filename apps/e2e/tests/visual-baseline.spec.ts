@@ -9,12 +9,7 @@ async function openApp(page: Page) {
   await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 }
 
-const PAGE_HASHES = [
-  "#/overview",
-  "#/sites",
-  "#/externalLiveSources",
-  "#/settings",
-] as const;
+const PAGE_HASHES = ["#/overview", "#/sites", "#/externalLiveSources", "#/settings"] as const;
 
 test("关键页统一结构", async ({ page }) => {
   await openApp(page);

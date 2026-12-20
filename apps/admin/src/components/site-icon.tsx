@@ -7,8 +7,7 @@ import { cn } from "@/lib/utils";
  */
 export function SiteIcon({ url, name, host }: { url: string | null; name: string; host?: string }) {
   const favicon =
-    url?.trim() ||
-    (host ? `${/:\d+$/.test(host) ? "http" : "https"}://${host}/favicon.ico` : null);
+    url?.trim() || (host ? `${/:\d+$/.test(host) ? "http" : "https"}://${host}/favicon.ico` : null);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
 

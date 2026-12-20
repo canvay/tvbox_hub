@@ -83,7 +83,11 @@ export default function App() {
       }
       const next = parseHash();
       setRoute(next);
-      if (next.page === "overview" && window.location.hash && window.location.hash !== "#/overview") {
+      if (
+        next.page === "overview" &&
+        window.location.hash &&
+        window.location.hash !== "#/overview"
+      ) {
         window.history.replaceState(null, "", "#/overview");
       }
     }
@@ -145,7 +149,11 @@ export default function App() {
                 {route.page === "sites" && <Sites />}
                 {route.page === "liveGroups" &&
                   (route.param ? (
-                    <LiveGroupDetail id={route.param} mode={route.mode ?? "view"} onTitleChange={() => {}} />
+                    <LiveGroupDetail
+                      id={route.param}
+                      mode={route.mode ?? "view"}
+                      onTitleChange={() => {}}
+                    />
                   ) : (
                     <ChannelGroups />
                   ))}
@@ -168,7 +176,9 @@ export default function App() {
                   ) : (
                     <ExternalLiveSources />
                   ))}
-                {route.page === "settings" && <SettingsPage onSaved={() => void handleAccountSaved()} />}
+                {route.page === "settings" && (
+                  <SettingsPage onSaved={() => void handleAccountSaved()} />
+                )}
               </SidebarInset>
             </SidebarProvider>
           </LayoutProvider>

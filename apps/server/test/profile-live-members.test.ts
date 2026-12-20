@@ -9,8 +9,6 @@ import {
   liveChannelGroups,
   liveChannels,
   liveGroups,
-  liveSubscriptionGroups,
-  liveSubscriptions,
 } from "../src/db/schema.js";
 import type { LiveSubscription, TvboxRepoConfig } from "@tvbox-hub/shared";
 
@@ -218,10 +216,12 @@ describe("方案直播成员（频道组 / 外部直播源 / 直播方案）", (
     const group = await addGroup(appDb, "合法组");
     expect((await setMembers(req, [{ kind: "unknown", id: group }])).status).toBe(400);
     expect(
-      (await setMembers(req, [
-        { kind: "group", id: group },
-        { kind: "group", id: group },
-      ])).status,
+      (
+        await setMembers(req, [
+          { kind: "group", id: group },
+          { kind: "group", id: group },
+        ])
+      ).status,
     ).toBe(400);
     expect((await setMembers(req, [{ kind: "external", id: 999999 }])).status).toBe(400);
     expect((await setMembers(req, [{ kind: "group", id: group, form: "wrong" }])).status).toBe(400);
@@ -257,9 +257,7 @@ describe("方案直播成员（频道组 / 外部直播源 / 直播方案）", (
     }
 
     const row = sqlite
-      .prepare(
-        "SELECT `kind`, `ref_id`, `form`, `sort_order` FROM `profile_live_members`",
-      )
+      .prepare("SELECT `kind`, `ref_id`, `form`, `sort_order` FROM `profile_live_members`")
       .get() as { kind: string; ref_id: number; form: string; sort_order: number };
     expect(row).toEqual({
       kind: "subscription",

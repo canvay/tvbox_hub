@@ -243,8 +243,12 @@ describe("直播源端点", () => {
     const m3u = await (await req("/api/lives/export?format=m3u")).text();
     expect(m3u.startsWith("#EXTM3U")).toBe(true);
     expect(m3u).toContain('group-title="导出格式组"');
-    expect(await (await req(`/api/lives/export?format=m3u&ids=${groupId}`)).text()).toContain("导出格式组");
-    expect(await (await req("/api/lives/export?format=m3u&ids=999999")).text()).not.toContain("导出格式组");
+    expect(await (await req(`/api/lives/export?format=m3u&ids=${groupId}`)).text()).toContain(
+      "导出格式组",
+    );
+    expect(await (await req("/api/lives/export?format=m3u&ids=999999")).text()).not.toContain(
+      "导出格式组",
+    );
   });
 
   it("批量删除分组与频道", async () => {
@@ -306,9 +310,10 @@ describe("线路名与组密码", () => {
   });
 
   it("旧地址与混排线路统一为对象，含 $ 的 URL 不误拆", () => {
-    expect(
-      normalizeLiveLines(["http://a.m3u8", { url: "http://b.m3u8", name: "HD" }]),
-    ).toEqual([{ url: "http://a.m3u8" }, { url: "http://b.m3u8", name: "HD" }]);
+    expect(normalizeLiveLines(["http://a.m3u8", { url: "http://b.m3u8", name: "HD" }])).toEqual([
+      { url: "http://a.m3u8" },
+      { url: "http://b.m3u8", name: "HD" },
+    ]);
     expect(parseLiveLine("http://x.com/a$b.m3u8")).toEqual({ url: "http://x.com/a$b.m3u8" });
     expect(joinGroupName("组", "pw")).toBe("组_pw");
     expect(splitGroupName("组_pw")).toEqual({ name: "组", password: "pw" });

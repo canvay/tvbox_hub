@@ -31,9 +31,7 @@ export function registerConfigVersionRoutes(app: Hono, { db }: AppDatabase) {
       const row = siteById.get(id);
       return row ? [row] : [];
     });
-    const overrideById = new Map(
-      (members.siteOverrides ?? []).map((o) => [o.siteId, o] as const),
-    );
+    const overrideById = new Map((members.siteOverrides ?? []).map((o) => [o.siteId, o] as const));
     const jarAddresses = await loadJarAddresses(
       db,
       siteRows.map((r) => r.jarId ?? null),

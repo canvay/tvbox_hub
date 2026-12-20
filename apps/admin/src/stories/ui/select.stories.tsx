@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   Select,
   SelectValue,
@@ -7,13 +7,13 @@ import {
   SelectLabel,
   SelectItem,
   SelectGroup,
-} from '@/components/ui/select';
+} from "@/components/ui/select";
 
 const meta = {
-  title: 'UI/Select',
+  title: "UI/Select",
   component: Select,
-  parameters: { layout: 'centered' },
-  tags: ['autodocs'],
+  parameters: { layout: "centered" },
+  tags: ["autodocs"],
   render: () => (
     <Select defaultValue="apple">
       <SelectTrigger className="w-48">

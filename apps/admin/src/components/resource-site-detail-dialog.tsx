@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { notify, StateEmpty } from "@/components/common";
-import { DataTableToolbar, DataTableView, useDataTable, columnWidth } from "@/components/data-table";
+import {
+  DataTableToolbar,
+  DataTableView,
+  useDataTable,
+  columnWidth,
+} from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResourceSiteDetail } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { SiteIcon } from "@/components/site-icon";
 import { ExternalLink } from "@/components/external-link";
@@ -69,7 +69,11 @@ export function ResourceSiteDetailDialog({
       accessorKey: "url",
       header: "接口地址",
       cell: ({ row }) => row.original.url,
-      meta: { label: "接口地址", className: columnWidth.address, tdClassName: "truncate font-mono text-xs text-muted-foreground" },
+      meta: {
+        label: "接口地址",
+        className: columnWidth.address,
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+      },
     },
   ];
 
@@ -86,7 +90,11 @@ export function ResourceSiteDetailDialog({
           <DialogTitle>
             {detail ? (
               <span className="inline-flex items-center gap-2">
-                <SiteIcon url={detail.site.iconUrl} name={detail.site.name} host={detail.site.host} />
+                <SiteIcon
+                  url={detail.site.iconUrl}
+                  name={detail.site.name}
+                  host={detail.site.host}
+                />
                 站点详情：{detail.site.name}
               </span>
             ) : (

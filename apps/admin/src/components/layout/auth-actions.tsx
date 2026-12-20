@@ -14,13 +14,8 @@ const defaultActions: AuthActions = {
 
 const AuthActionsContext = createContext<AuthActions>(defaultActions);
 
-export function AuthActionsProvider({
-  logout,
-  children,
-}: AuthActions & { children: ReactNode }) {
-  return (
-    <AuthActionsContext value={{ logout }}>{children}</AuthActionsContext>
-  );
+export function AuthActionsProvider({ logout, children }: AuthActions & { children: ReactNode }) {
+  return <AuthActionsContext value={{ logout }}>{children}</AuthActionsContext>;
 }
 
 export function useAuthActions() {

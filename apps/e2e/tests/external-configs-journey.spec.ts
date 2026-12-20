@@ -28,9 +28,9 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await page.getByRole("button", { name: "添加" }).click();
   const siteModal = page.getByRole("dialog");
   await siteModal.getByPlaceholder("如：示例采集站").fill("旧名甲");
-  await siteModal.getByPlaceholder("https://example.com/api.php/provide/vod").fill(
-    "http://localhost:3198/import-a.php/provide/vod",
-  );
+  await siteModal
+    .getByPlaceholder("https://example.com/api.php/provide/vod")
+    .fill("http://localhost:3198/import-a.php/provide/vod");
   await siteModal.getByRole("textbox", { name: "备注" }).fill("手动备注");
   await siteModal.getByRole("button", { name: "确定" }).click();
   await expect(page.getByRole("row", { name: /旧名甲/ })).toBeVisible();
@@ -42,9 +42,9 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await page.getByRole("button", { name: "添加" }).click();
   const srcModal = page.getByRole("dialog");
   await srcModal.getByPlaceholder("如：儿童模式源").fill("e2e外部数据源");
-  await srcModal.getByPlaceholder("https://example.com/config.json").fill(
-    "http://localhost:3198/config.json",
-  );
+  await srcModal
+    .getByPlaceholder("https://example.com/config.json")
+    .fill("http://localhost:3198/config.json");
   await srcModal.getByRole("button", { name: "确定" }).click();
   const sourceRow = page.getByRole("row", { name: /e2e外部数据源/ });
   await expect(sourceRow).toBeVisible();
@@ -152,7 +152,9 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
     .filter({ has: page.getByRole("button", { name: /站点（2）/ }) });
   await expect(siteSection.getByRole("checkbox", { name: "全选本页" })).toBeVisible();
   await expect(siteSection.getByRole("button", { name: "站点检测" })).toBeVisible();
-  await expect(rowActionButton(siteSection.getByRole("row").filter({ hasText: "e2e导入站甲" }))).toBeVisible();
+  await expect(
+    rowActionButton(siteSection.getByRole("row").filter({ hasText: "e2e导入站甲" })),
+  ).toBeVisible();
 
   // 跳过条目默认折叠：只显示数量，展开后才渲染明细
   const skippedToggle = page.getByRole("button", { name: "已跳过 1 条" });
@@ -251,6 +253,9 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(saveDialog.getByLabel("配置地址")).toHaveValue("http://localhost:3198/config.json");
   await saveDialog.getByPlaceholder("如：儿童模式源").fill("e2e临时收藏");
   await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
-  await page.getByRole("button", { name: /返回列表/ }).last().click();
+  await page
+    .getByRole("button", { name: /返回列表/ })
+    .last()
+    .click();
   await expect(page.getByRole("row", { name: /e2e临时收藏/ })).toBeVisible();
 });

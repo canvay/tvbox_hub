@@ -37,9 +37,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   reporter:
-    process.env.E2E_BLOB_REPORT === "1"
-      ? [["blob"]]
-      : [["list"], ["html", { open: "never" }]],
+    process.env.E2E_BLOB_REPORT === "1" ? [["blob"]] : [["list"], ["html", { open: "never" }]],
   globalSetup: "./global-setup.ts",
   globalTeardown: "./teardown.ts",
   webServer: [

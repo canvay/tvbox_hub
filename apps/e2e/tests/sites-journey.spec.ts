@@ -41,30 +41,30 @@ test("站点旅程：添加站点→入默认方案→配置可见→删除→�
     const body = (await res.json()) as { items: Array<{ id: number; name: string }> };
     return body.items.find((s) => s.name === "e2e测试采集站")!.id;
   });
-  const cfg1 = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { sites: Array<{ name: string }> };
+  const cfg1 = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    sites: Array<{ name: string }>;
+  };
   expect(cfg1.sites.some((s) => s.name === SITE_NAME)).toBe(false);
 
   // 加入默认方案成员 → repo.json 含
-  const members1 = (await (
-    await page.request.get("/api/profiles/default/members")
-  ).json()) as { siteIds: number[] };
+  const members1 = (await (await page.request.get("/api/profiles/default/members")).json()) as {
+    siteIds: number[];
+  };
   await page.request.put("/api/profiles/default/members", {
     data: { siteIds: [...members1.siteIds, siteId], channelIds: [], parseIds: [] },
   });
-  const cfg2 = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { sites: Array<{ name: string }> };
+  const cfg2 = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    sites: Array<{ name: string }>;
+  };
   expect(cfg2.sites.some((s) => s.name === SITE_NAME)).toBe(true);
 
   // 删除站点 → 成员关系级联消失 → repo.json 移除
   await clickRowAction(page, row, "删除");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("row", { name: new RegExp(SITE_NAME) })).toHaveCount(0);
-  const cfg3 = (await (
-    await page.request.get("/api/config/repo.json")
-  ).json()) as { sites: Array<{ name: string }> };
+  const cfg3 = (await (await page.request.get("/api/config/repo.json")).json()) as {
+    sites: Array<{ name: string }>;
+  };
   expect(cfg3.sites.some((s) => s.name === SITE_NAME)).toBe(false);
 });
 
