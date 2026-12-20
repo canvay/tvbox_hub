@@ -6,10 +6,8 @@ import {
   SPIDER_TYPES,
   extractHost,
   inferSpiderType,
-  joinGroupName,
   normalizeLiveLines,
   parseJarAddress,
-  parseTvboxConfig,
   type ParsedSiteEntry,
   type Site,
   type SiteType,
@@ -17,9 +15,7 @@ import {
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
 import {
-  externalLiveSources,
   healthChecks,
-  liveGroups,
   parses,
   resourceSites,
   sites,
@@ -29,8 +25,7 @@ import {
 import { checkHostConnectivity } from "../health/check.js";
 import { importParsedGroups } from "./lives.js";
 import { upsertExternalLiveSource } from "./external-live-sources.js";
-import { fetchConfigText, type FetchResult } from "../config-fetch.js";
-import { enrichSpiderHosts, loadRuleText } from "../spider-host.js";
+import { loadRuleText } from "../spider-host.js";
 
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
@@ -446,82 +441,7 @@ export function registerSiteRoutes(
     return c.json({ deleted: rows.length, missing: ids.length - rows.length });
   });
 
-  /* ---------------- 配置导入（预览 / 执行） ---------------- */
-
-  // 预览：抓取远程配置并解析，不落库
-  // sites/parses 的 existing 标记库内已存在（前端据此默认勾掉），
-  // lives 的 groupExists 标记同名直播分组已存在（导入将并入）
-  router.post("/import/preview", async (c) => {
-    const body = await c.req.json<{ url?: string }>().catch(() => null);
-    const url = body?.url?.trim();
-    if (!url || !/^https?:\/\/.+/i.test(url)) {
-      return c.json({ error: "请提供 http(s):// 开头的配置地址" }, 400);
-    }
-
-    let fetched: FetchResult;
-    try {
-      fetched = await fetchConfigText(url, fetchFn);
-    } catch (err) {
-      return c.json({ error: `抓取失败：${(err as Error).message}` }, 502);
-    }
-
-    let parsed;
-    try {
-      // baseUrl 供 spider 相对路径补全（相对配置源地址，与 TVBox 客户端一致）
-      parsed = parseTvboxConfig(fetched.text, { baseUrl: url });
-    } catch (err) {
-      return c.json({ error: (err as Error).message }, 422);
-    }
-    // 非 jar 爬虫源：抓脚本内容解析资源站 host（jar 类型跳过，失败不阻断预览）
-    await enrichSpiderHosts(parsed.sites, fetchFn);
-
-    const [
-      existingSiteUrls,
-      existingParseUrls,
-      existingGroupNames,
-      existingSpiderUrls,
-      existingLiveUrls,
-    ] = await Promise.all([
-      db.select({ url: sites.url }).from(sites),
-      db.select({ url: parses.url }).from(parses),
-      db.select({ name: liveGroups.name }).from(liveGroups),
-      db.select({ url: spiderJars.url }).from(spiderJars),
-      db.select({ url: externalLiveSources.url }).from(externalLiveSources),
-    ]);
-    const siteUrls = new Set(existingSiteUrls.map((r) => r.url));
-    const parseUrls = new Set(existingParseUrls.map((r) => r.url));
-    const groupNames = new Set(existingGroupNames.map((r) => r.name));
-    const spiderUrls = new Set(existingSpiderUrls.map((r) => r.url));
-    const liveSourceUrls = new Set(existingLiveUrls.map((r) => r.url));
-
-    // 按解析出的 host 命中真实站点：未命中保持未关联（预览只读，建站发生在导入执行时）
-    const resourceSiteRows = await db
-      .select({ id: resourceSites.id, name: resourceSites.name, host: resourceSites.host })
-      .from(resourceSites);
-    const resourceSiteByHost = new Map(resourceSiteRows.map((r) => [r.host, r]));
-    return c.json({
-      sites: parsed.sites.map((s) => {
-        const matched = s.host ? resourceSiteByHost.get(s.host.toLowerCase()) : undefined;
-        return {
-          ...s,
-          existing: siteUrls.has(s.api),
-          siteId: matched?.id ?? null,
-          siteName: matched?.name ?? null,
-        };
-      }),
-      lives: parsed.lives.map((l) => ({ ...l, sourceExists: liveSourceUrls.has(l.url) })),
-      builtinLiveGroups: parsed.builtinLiveGroups.map((g) => ({
-        ...g,
-        groupExists: groupNames.has(joinGroupName(g.name, g.password)),
-      })),
-      parses: parsed.parses.map((p) => ({ ...p, existing: parseUrls.has(p.url) })),
-      spiders: parsed.spiders.map((s) => ({ ...s, existing: spiderUrls.has(s.url) })),
-      warnings: parsed.warnings,
-      via: fetched.via,
-      // 配置原文：供解析结果页的可折叠 JSON 区块展示
-      text: fetched.text,
-    });
-  });
+  /* ---------------- 配置导入 ---------------- */
 
   // 执行导入：创建选中条目（关联站点自动检测一次，type 3 无法探测则保持未知）
   // 站点接口按地址判重：地址一致直接跳过，不覆盖

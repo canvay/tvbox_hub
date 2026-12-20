@@ -1,14 +1,7 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import {
-  CollapsibleSection,
-  ConfirmDialog,
-  notify,
-  PageHeader,
-  StateEmpty,
-  JsonViewThemed,
-} from "@/components/common";
+import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import {
   DataTableColumnHeader,
   DataTableRowActions,
@@ -18,30 +11,10 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  Activity,
-  CircleAlert,
-  Download,
-  Eye,
-  Info,
-  Pencil,
-  Plus,
-  Save,
-  Trash2,
-} from "lucide-react";
-import type {
-  ExternalConfig,
-  ParsedLiveEntry,
-  ParsedLiveGroup,
-  ParsedParseEntry,
-  ParsedSiteEntry,
-  ParsedSpiderEntry,
-} from "@tvbox-hub/shared";
-import { parseLooseJson } from "@tvbox-hub/shared";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Activity, Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import type { ExternalConfig } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
   Dialog,
   DialogContent,
@@ -51,22 +24,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
-import { ParsedBlocks, submitParsedImport, type ParsedSelection } from "@/components/parsed-blocks";
 import ExternalConfigDetail from "@/pages/ExternalConfigDetail";
 
 const URL_PATTERN = /^https?:\/\/.+/i;
-
-type PreviewEntry = ParsedSiteEntry & {
-  existing: boolean;
-  siteId?: number | null;
-  siteName?: string | null;
-};
-type PreviewLive = ParsedLiveEntry & { sourceExists?: boolean };
-type PreviewLiveGroup = ParsedLiveGroup & { groupExists?: boolean };
-type PreviewParse = ParsedParseEntry & { existing: boolean };
-type PreviewSpider = ParsedSpiderEntry & { existing: boolean };
 
 interface SourceFormState {
   name: string;
@@ -76,318 +37,7 @@ interface SourceFormState {
 
 const EMPTY_SOURCE_FORM: SourceFormState = { name: "", url: "", remark: "" };
 
-/* ---------------- 解析导入子页（票 22：替代弹窗，全宽展示四区块：站点、直播、解析器、spider jar） ---------------- */
-
-function ImportView({
-  initialUrl,
-  onBack,
-  onSourcesChanged,
-}: {
-  initialUrl: string;
-  onBack: () => void;
-  onSourcesChanged: () => void;
-}) {
-  // 子页每次进入都是全新挂载，状态天然重置
-  const [url, setUrl] = useState(initialUrl);
-  const [parsing, setParsing] = useState(false);
-  const [parseError, setParseError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<PreviewEntry[] | null>(null);
-  const [previewLives, setPreviewLives] = useState<PreviewLive[] | null>(null);
-  const [previewBuiltin, setPreviewBuiltin] = useState<PreviewLiveGroup[] | null>(null);
-  const [previewParses, setPreviewParses] = useState<PreviewParse[] | null>(null);
-  const [previewSpiders, setPreviewSpiders] = useState<PreviewSpider[] | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [via, setVia] = useState<string | null>(null);
-  /** 本次解析抓取的配置原文，供可折叠 JSON 区块展示 */
-  const [configText, setConfigText] = useState<string | null>(null);
-  const [openConfigJson, setOpenConfigJson] = useState(false);
-  /** 每次重新解析后递增，用于重置共享解析块的勾选/筛选状态 */
-  const [parseEpoch, setParseEpoch] = useState(0);
-  const [importing, setImporting] = useState(false);
-  /* 保存为外部数据源弹窗：地址行「保存」按钮触发 */
-  const [saveOpen, setSaveOpen] = useState(false);
-  const [saveForm, setSaveForm] = useState<SourceFormState>(EMPTY_SOURCE_FORM);
-  const [savingSource, setSavingSource] = useState(false);
-
-  async function handleParse() {
-    setParsing(true);
-    setParseError(null);
-    setPreview(null);
-    setPreviewLives(null);
-    setPreviewBuiltin(null);
-    setPreviewParses(null);
-    setPreviewSpiders(null);
-    try {
-      const res = await fetch("/api/sites/import/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url.trim() }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        sites?: Array<ParsedSiteEntry & { existing: boolean }>;
-        lives?: Array<ParsedLiveEntry & { sourceExists?: boolean }>;
-        builtinLiveGroups?: PreviewLiveGroup[];
-        parses?: Array<ParsedParseEntry & { existing: boolean }>;
-        spiders?: Array<ParsedSpiderEntry & { existing: boolean }>;
-        warnings?: string[];
-        via?: string;
-        text?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        setParseError(body.error ?? `解析失败（HTTP ${res.status}）`);
-        return;
-      }
-      const sites = body.sites ?? [];
-      const lives = body.lives ?? [];
-      const parseEntries = body.parses ?? [];
-      const spiderEntries = body.spiders ?? [];
-      setPreview(sites);
-      setPreviewLives(lives);
-      setPreviewBuiltin(body.builtinLiveGroups ?? []);
-      setPreviewParses(parseEntries);
-      setPreviewSpiders(spiderEntries);
-      setWarnings(body.warnings ?? []);
-      setVia(body.via ?? null);
-      setConfigText(body.text ?? null);
-      setOpenConfigJson(false);
-      setParseEpoch((n) => n + 1);
-    } finally {
-      setParsing(false);
-    }
-  }
-
-  async function handleImportSelection(selection: ParsedSelection) {
-    setImporting(true);
-    try {
-      const body = (await submitParsedImport(selection, {
-        sites: preview ?? [],
-        lives: previewLives ?? [],
-        builtinLiveGroups: previewBuiltin ?? [],
-        parses: previewParses ?? [],
-        spiders: previewSpiders ?? [],
-      })) as {
-        imported?: number;
-        updated?: number;
-        livesImported?: number;
-        parsesImported?: number;
-        parsesUpdated?: number;
-        spidersImported?: number;
-        spidersUpdated?: number;
-        skipped?: string[];
-        error?: string;
-      };
-      const parts: string[] = [];
-      if (body.imported) parts.push(`站点 ${body.imported}`);
-      if (body.updated) parts.push(`更新站点 ${body.updated}`);
-      if (body.livesImported) parts.push(`直播分组 ${body.livesImported}`);
-      if (body.parsesImported) parts.push(`解析器 ${body.parsesImported}`);
-      if (body.parsesUpdated) parts.push(`更新解析器 ${body.parsesUpdated}`);
-      if (body.spidersImported) parts.push(`Spider jar ${body.spidersImported}`);
-      if (body.spidersUpdated) parts.push(`更新 Spider jar ${body.spidersUpdated}`);
-      notify.success(
-        `已导入 ${parts.join("、") || "0 个条目"}` +
-          (body.skipped?.length ? `；跳过 ${body.skipped.length} 个重复/无效条目` : "") +
-          "；已刷新解析结果，可继续勾选",
-      );
-      // 留在解析页：重新解析以刷新「已存在」标记与条目名称，并清空勾选
-      await handleParse();
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  /** 地址行「保存」按钮：带出当前地址，打开保存弹窗 */
-  function openSaveSource() {
-    setSaveForm({ name: "", url: url.trim(), remark: "" });
-    setSaveOpen(true);
-  }
-
-  /** 保存为外部数据源（可选动作：不保存也可直接解析导入） */
-  async function handleSaveSource(e: React.FormEvent) {
-    e.preventDefault();
-    if (!saveForm.name.trim() || !URL_PATTERN.test(saveForm.url.trim())) {
-      notify.error("名称不能为空，地址必须是 http(s):// 开头的 URL");
-      return;
-    }
-    setSavingSource(true);
-    try {
-      const res = await fetch("/api/external-configs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: saveForm.name.trim(),
-          url: saveForm.url.trim(),
-          remark: saveForm.remark.trim() || undefined,
-          // 复用本次解析已抓到的原文，避免同一地址重复抓取
-          text: configText ?? undefined,
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        notify.error(body.error ?? "保存失败");
-        return;
-      }
-      notify.success("已保存为外部数据源");
-      setSaveOpen(false);
-      setSaveForm(EMPTY_SOURCE_FORM);
-      onSourcesChanged();
-    } finally {
-      setSavingSource(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-4 sm:gap-6">
-      <PageHeader
-        title="从配置导入"
-        actions={
-          <Button variant="secondary" onClick={onBack}>
-            返回列表
-          </Button>
-        }
-      />
-      <div className="flex flex-col gap-4">
-        <div className="flex gap-2">
-          <Input
-            placeholder="粘贴 TVBox 配置地址（https://…/config.json）"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void handleParse()}
-          />
-          <Button disabled={parsing || !url.trim()} onClick={() => void handleParse()}>
-            解析
-          </Button>
-          <Button variant="secondary" disabled={!url.trim()} onClick={openSaveSource}>
-            <Save />
-            保存
-          </Button>
-        </div>
-        {parseError && (
-          <Alert variant="danger">
-            <CircleAlert />
-            <AlertDescription>{parseError}</AlertDescription>
-          </Alert>
-        )}
-        {via && via !== "直连" && (
-          <Alert variant="info">
-            <Info />
-            <AlertDescription>直连失败，已通过 {via} 抓取</AlertDescription>
-          </Alert>
-        )}
-        {parsing && <Spinner text="正在抓取并解析配置…" />}
-        {/* 配置原文：可展开收起查看（JSON 树，非 JSON 回退原文） */}
-        {configText !== null && (
-          <CollapsibleSection
-            title="配置原文"
-            hint="本次解析抓取，可展开查看"
-            open={openConfigJson}
-            onOpenChange={setOpenConfigJson}
-          >
-            {(() => {
-              try {
-                const parsed = parseLooseJson(configText) as object;
-                return (
-                  <div
-                    data-testid="parse-config-json"
-                    className="max-h-[26rem] overflow-auto rounded-base bg-muted p-4 text-xs"
-                  >
-                    <JsonViewThemed
-                      value={parsed}
-                      displayDataTypes={false}
-                      shortenTextAfterLength={80}
-                    />
-                  </div>
-                );
-              } catch {
-                return (
-                  <CodeBlock data-testid="parse-config-json">
-                    <CodeBlockContent className="max-h-[26rem]">
-                      {configText.slice(0, 20_000)}
-                    </CodeBlockContent>
-                  </CodeBlock>
-                );
-              }
-            })()}
-          </CollapsibleSection>
-        )}
-        <ParsedBlocks
-          key={parseEpoch}
-          sites={preview ?? []}
-          lives={previewLives ?? []}
-          builtinLiveGroups={previewBuiltin ?? []}
-          parses={previewParses ?? []}
-          spiders={previewSpiders ?? []}
-          warnings={warnings}
-          onImport={(selection) => void handleImportSelection(selection)}
-          importing={importing}
-          rawText={configText}
-        />
-
-        {/* 保存为外部数据源弹窗 */}
-        <Dialog
-          open={saveOpen}
-          onOpenChange={(open) => {
-            setSaveOpen(open);
-            if (!open) setSaveForm(EMPTY_SOURCE_FORM);
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>保存为外部数据源</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSaveSource} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="import-save-name">名称</Label>
-                <Input
-                  id="import-save-name"
-                  placeholder="如：儿童模式源"
-                  maxLength={50}
-                  value={saveForm.name}
-                  onChange={(e) => setSaveForm({ ...saveForm, name: e.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="import-save-url">配置地址</Label>
-                <Input
-                  id="import-save-url"
-                  placeholder="https://example.com/config.json"
-                  value={saveForm.url}
-                  onChange={(e) => setSaveForm({ ...saveForm, url: e.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="import-save-remark">备注</Label>
-                <Input
-                  id="import-save-remark"
-                  placeholder="选填"
-                  maxLength={200}
-                  value={saveForm.remark}
-                  onChange={(e) => setSaveForm({ ...saveForm, remark: e.target.value })}
-                />
-              </div>
-              <DialogFooter>
-                <Button type="button" variant="secondary" onClick={() => setSaveOpen(false)}>
-                  取消
-                </Button>
-                <Button type="submit" disabled={savingSource}>
-                  保存
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
-    </div>
-  );
-}
-
 /* ---------------- 外部配置源页 ---------------- */
-
-/** 解析子页的入口参数：地址 */
-interface ImportViewState {
-  url: string;
-}
 
 function ExternalConfigsPage({
   routeParam,
@@ -490,15 +140,6 @@ function ExternalConfigsPage({
   ];
 
   const { table } = useDataTable({ data: items, columns, getRowId: (rec) => String(rec.id) });
-
-  /* 解析导入子页：非 null 时整页渲染导入视图；"" = 从地址解析（不保存直接用），有值 = 从记录解析 */
-  const [importView, setImportView] = useState<ImportViewState | null>(null);
-
-  // hash 路由：#/parse 进入「从地址解析」子页，其余回到列表
-  useEffect(() => {
-    if (routeParam === "parse") setImportView({ url: "" });
-    else setImportView(null);
-  }, [routeParam]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/external-configs");
@@ -632,49 +273,23 @@ function ExternalConfigsPage({
     );
   }
 
-  /* 解析导入子页（整页替换列表视图） */
-  if (importView !== null) {
-    return (
-      <ImportView
-        initialUrl={importView.url}
-        onBack={() => {
-          window.location.hash = "#/external";
-        }}
-        onSourcesChanged={() => void load()}
-      />
-    );
-  }
-
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
         title="外部数据源"
         description="保存 TVBox 配置地址，可随时检测、解析、挑站点导入；不被接口方案引用。"
         actions={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                window.location.hash = "#/parse";
-              }}
-            >
-              <Download />
-              从地址解析
-            </Button>
-            <Button onClick={openCreate}>
-              <Plus />
-              添加
-            </Button>
-          </>
+          <Button onClick={openCreate}>
+            <Plus />
+            添加
+          </Button>
         }
       />
       <DataTableView
         table={table}
         loading={loading}
         toolbar={<DataTableToolbar table={table} />}
-        empty={
-          <StateEmpty description="还没有外部数据源——点右上角「添加」，或直接「从地址解析」用完即走" />
-        }
+        empty={<StateEmpty description="还没有外部数据源——点右上角「添加」" />}
       />
 
       {/* 新增 / 编辑弹窗 */}

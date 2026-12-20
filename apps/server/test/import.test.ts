@@ -3,7 +3,7 @@ import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import { parseLooseJson, parseTvboxConfig } from "@tvbox-hub/shared";
-import type { ParsedSiteEntry, Site } from "@tvbox-hub/shared";
+import type { Site } from "@tvbox-hub/shared";
 import { extractHostFromScript } from "../src/spider-host.js";
 
 const authConfig = {
@@ -326,80 +326,6 @@ describe("导入端点", () => {
     ({ req } = await makeApp(okFetch));
   });
 
-  it("预览：解析远程配置并标记库内已存在", async () => {
-    // 预览的 stub：抓取地址返回样例配置文本
-    const configFetch: typeof fetch = async () => new Response(SAMPLE_CONFIG, { status: 200 });
-    const { req: reqCfg } = await makeApp(configFetch);
-    // 先手工建一个与样例 api 相同的站点
-    const addRes = await reqCfg("/api/sites", {
-      method: "POST",
-      body: JSON.stringify({
-        name: "已有站",
-        type: 1,
-        url: "https://good.example.com/api.php/provide/vod",
-      }),
-    });
-    expect(addRes.status, `预置站点失败: ${await addRes.text()}`).toBe(201);
-
-    const res = await reqCfg("/api/sites/import/preview", {
-      method: "POST",
-      body: JSON.stringify({ url: "https://remote.example.com/config.json" }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      sites: Array<ParsedSiteEntry & { existing: boolean }>;
-      lives: Array<{ name: string; url: string; groupExists: boolean }>;
-      parses: Array<{ name: string; url: string; existing: boolean }>;
-      spiders: Array<{ name: string; url: string; existing: boolean }>;
-      warnings: string[];
-    };
-    expect(body.sites.map((s) => s.name)).toEqual(["好站", "爬虫源"]);
-    expect(body.sites[0]!.existing).toBe(true); // 库内已有
-    expect(body.sites[1]!.existing).toBe(false);
-    // 直播/解析器预览：外部订阅条目带 sourceExists 标记
-    expect(body.lives.map((l) => l.name)).toEqual(["示例直播组"]);
-    expect(body.lives[0]!.sourceExists).toBe(false);
-    expect(body.parses.map((p) => p.name)).toEqual(["示例解析器"]);
-    expect(body.parses[0]!.existing).toBe(false);
-    // spider 预览（票 25）：预览传了 baseUrl，"not-a-url" 段作为相对路径被补全，共 3 条
-    expect(body.spiders).toHaveLength(3);
-    expect(body.spiders[0]!.name).toBe("spider.jar");
-    expect(body.spiders[0]!.existing).toBe(false);
-    expect(body.warnings).toHaveLength(6);
-  });
-
-  it("预览：非 jar 爬虫源从脚本内容解析资源站 host，jar 类型跳过", async () => {
-    const cfg = JSON.stringify({
-      sites: [
-        { name: "js爬虫", type: 3, api: "https://script.example.com/spider.js" },
-        { name: "jar爬虫", type: 3, api: "csp_Demo", jar: "https://cdn.example.com/spider.jar" },
-      ],
-    });
-    const scriptFetch: typeof fetch = async (input) => {
-      const target =
-        typeof input === "string"
-          ? input
-          : input instanceof URL
-            ? input.href
-            : (input as Request).url;
-      if (target === "https://script.example.com/spider.js") {
-        return new Response(
-          'var u="https://res.example.com"; var v="https://res.example.com/api.php";',
-          { status: 200 },
-        );
-      }
-      return new Response(cfg, { status: 200 });
-    };
-    const { req: reqScript } = await makeApp(scriptFetch);
-    const res = await reqScript("/api/sites/import/preview", {
-      method: "POST",
-      body: JSON.stringify({ url: "https://remote.example.com/config.json" }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { sites: Array<{ name: string; host: string | null }> };
-    expect(body.sites.map((s) => s.host)).toEqual(["res.example.com", null]);
-  });
-
   it("导入：创建接口并自动检测其关联站点（未关联的跳过）", async () => {
     await req("/api/resource-sites", {
       method: "POST",
@@ -618,16 +544,17 @@ describe("导入端点", () => {
     };
     const { req: reqM } = await makeApp(mirrorFetch);
 
-    const res = await reqM("/api/sites/import/preview", {
+    const res = await reqM("/api/external-configs", {
       method: "POST",
       body: JSON.stringify({
+        name: "镜像源",
         url: "https://raw.githubusercontent.com/maoystv/6/main/000.json",
       }),
     });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { via: string; sites: ParsedSiteEntry[] };
-    expect(body.via).toContain("gh-proxy.org");
-    expect(body.sites.length).toBeGreaterThan(0);
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { hasConfigJson: boolean; lastFetchVia: string | null };
+    expect(body.hasConfigJson).toBe(true);
+    expect(body.lastFetchVia).toContain("gh-proxy.org");
   });
 
   it("直连与镜像全部失败时错误汇总各来源", async () => {
@@ -640,35 +567,28 @@ describe("导入端点", () => {
     };
     const { req: reqF } = await makeApp(failAll);
 
-    const res = await reqF("/api/sites/import/preview", {
+    const created = await reqF("/api/external-configs", {
       method: "POST",
       body: JSON.stringify({
+        name: "失败源",
         url: "https://raw.githubusercontent.com/maoystv/6/main/000.json",
       }),
     });
-    expect(res.status).toBe(502);
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toContain("直连");
-    expect(body.error).toContain("gh-proxy.org");
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+
+    const res = await reqF(`/api/external-configs/${id}/check`, { method: "POST" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; reason: string };
+    expect(body.ok).toBe(false);
+    expect(body.reason).toContain("直连");
+    expect(body.reason).toContain("gh-proxy.org");
   });
 
-  it("预览抓取失败与空选择给出明确错误", async () => {
+  it("空选择给出明确错误", async () => {
     const { req: req3 } = await makeApp(async () => {
       throw new Error("connect refused");
     });
-    const preview = await req3("/api/sites/import/preview", {
-      method: "POST",
-      body: JSON.stringify({ url: "https://unreachable.example.com/config.json" }),
-    });
-    expect(preview.status).toBe(502);
-    expect(((await preview.json()) as { error: string }).error).toContain("抓取失败");
-
-    const badUrl = await req3("/api/sites/import/preview", {
-      method: "POST",
-      body: JSON.stringify({ url: "ftp://x" }),
-    });
-    expect(badUrl.status).toBe(400);
-
     const empty = await req3("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({ sites: [] }),
@@ -906,25 +826,5 @@ describe("直播与解析器导入（票 21）", () => {
       body: JSON.stringify({ sites: [], lives: [], parses: [] }),
     });
     expect(bad.status).toBe(400);
-  });
-});
-
-describe("导入预览的站点归组", () => {
-  it("按 host 命中站点时预览带 siteId/siteName，未命中保持 null", async () => {
-    const { req: reqP } = await makeApp(async () => new Response(SAMPLE_CONFIG, { status: 200 }));
-    await reqP("/api/resource-sites", {
-      method: "POST",
-      body: JSON.stringify({ host: "good.example.com", name: "预览目标站" }),
-    });
-    const res = await reqP("/api/sites/import/preview", {
-      method: "POST",
-      body: JSON.stringify({ url: "https://remote.example.com/config.json" }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      sites: Array<{ name: string; siteId: number | null; siteName: string | null }>;
-    };
-    expect(body.sites.find((s) => s.name === "好站")!.siteName).toBe("预览目标站");
-    expect(body.sites.find((s) => s.name === "爬虫源")!.siteName).toBeNull();
   });
 });

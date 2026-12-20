@@ -43,7 +43,7 @@ const PAGE_KEYS = [
 
 type PageKey = (typeof PAGE_KEYS)[number];
 
-/** hash 路由：`#/<page>[/<param>][/<mode>]`；`#/parse` 是外部数据源「从地址解析」入口 */
+/** hash 路由：`#/<page>[/<param>][/<mode>]` */
 interface RouteInfo {
   page: PageKey;
   param?: string;
@@ -53,7 +53,6 @@ interface RouteInfo {
 function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [first, second, third] = raw.split("/");
-  if (first === "parse") return { page: "external", param: "parse" };
   // 旧「Flags」独立页路由兼容：落到「视频解析」页的解析标记 Tab
   if (first === "flags") return { page: "parses", param: "flags" };
   // 旧「频道管理」路由兼容：直接落到拆分后的「直播分组」页

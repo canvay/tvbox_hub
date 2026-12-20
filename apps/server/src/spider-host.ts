@@ -1,12 +1,9 @@
-import type { ParsedSiteEntry } from "@tvbox-hub/shared";
 import { extractHost } from "@tvbox-hub/shared";
 import { fetchRemoteText } from "./config-fetch.js";
 
 /** 单条脚本抓取超时与最大读取长度 */
 const RULE_FETCH_TIMEOUT_MS = 12_000;
 const RULE_MAX_BYTES = 500_000;
-/** 预览一次最多抓多少条脚本，避免大配置拖慢请求 */
-const MAX_SCRIPT_FETCHES = 20;
 /** 规则内容本地缓存时长 */
 const CACHE_TTL_MS = 10 * 60 * 1000;
 /** 脚本里常见的代码托管/CDN 地址，不是资源站 */
@@ -304,36 +301,4 @@ export async function loadRuleText(
   const meta = parseRuleMeta(fetched.text, url, kind);
   ruleCache.set(cacheKey, { text: fetched.text, ...meta, ts: Date.now() });
   return { text: fetched.text, meta, via: fetched.via, cached: false };
-}
-
-/**
- * 预览阶段为 js / python 脚本型爬虫源补充资源站 host（抓脚本内容解析）。
- * jar 与其他类型跳过；脚本抓取失败或内容无可用地址时保持 null，不阻断预览。
- */
-export async function enrichSpiderHosts(
-  sites: ParsedSiteEntry[],
-  fetchFn: typeof fetch,
-): Promise<void> {
-  const seen = new Set<string>();
-  const targets: Array<{ site: ParsedSiteEntry; kind: ScriptKind }> = [];
-  for (const site of sites) {
-    if (site.type !== 3) continue;
-    const kind: ScriptKind | null =
-      site.spiderType === "js" ? "js" : site.spiderType === "python" ? "python" : null;
-    if (!kind || !/^https?:\/\//i.test(site.api) || seen.has(site.api)) continue;
-    seen.add(site.api);
-    targets.push({ site, kind });
-    if (targets.length >= MAX_SCRIPT_FETCHES) break;
-  }
-
-  await Promise.all(
-    targets.map(async ({ site, kind }) => {
-      try {
-        const { meta } = await loadRuleText(site.api, fetchFn, kind);
-        if (meta.host) site.host = meta.host;
-      } catch {
-        // 脚本抓取失败：host 保持 null，不阻断导入预览
-      }
-    }),
-  );
 }
