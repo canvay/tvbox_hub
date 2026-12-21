@@ -108,7 +108,11 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     channelGroupIds: number[];
   } | null>(null);
   const [memberDeleting, setMemberDeleting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [editErrors, setEditErrors] = useState<{
+    name?: string;
+    playerType?: string;
+    form?: string;
+  }>({});
 
   /* 频道线路抽屉：仅可从频道已有线路中增删，线路内容只读 */
   const [lineChannel, setLineChannel] = useState<LiveChannel | null>(null);
@@ -182,7 +186,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   useEffect(() => {
     setMode("view");
-    setFormError(null);
+    setEditErrors({});
     setGroupDrawerOpen(false);
     setSelectedGroupIds([]);
     setSelectedChannelIds({});
@@ -214,7 +218,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     setChannelOrderDrafts({});
     setChannelDrag(null);
     setMemberDeleteTarget(null);
-    setFormError(null);
+    setEditErrors({});
     setMode("edit");
   }
 
@@ -507,7 +511,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   function cancelEdit() {
     setMode("view");
-    setFormError(null);
+    setEditErrors({});
     setChannelOrderDrafts({});
     setChannelDrag(null);
   }
@@ -538,7 +542,10 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setFormError(body.error ?? `保存频道组「${group.name}」的频道顺序失败`);
+        setEditErrors((prev) => ({
+          ...prev,
+          form: body.error ?? `保存频道组「${group.name}」的频道顺序失败`,
+        }));
         return false;
       }
     }
@@ -548,9 +555,12 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
   async function handleSave() {
     if (!current) return;
     const name = form.name.trim();
-    if (!name) return setFormError("请输入订阅名称");
     const playerType = form.playerType.trim();
-    if (playerType && !/^-?\d+$/.test(playerType)) return setFormError("playerType 必须是整数");
+    const errors: { name?: string; playerType?: string } = {};
+    if (!name) errors.name = "请输入订阅名称";
+    if (playerType && !/^-?\d+$/.test(playerType)) errors.playerType = "playerType 必须是整数";
+    setEditErrors(errors);
+    if (Object.keys(errors).length > 0) return;
 
     const baseRes = await fetch(`/api/live-subscriptions/${current.id}`, {
       method: "PUT",
@@ -563,7 +573,8 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     });
     if (!baseRes.ok) {
       const body = (await baseRes.json().catch(() => ({}))) as { error?: string };
-      return setFormError(body.error ?? "保存基本信息失败");
+      setEditErrors({ form: body.error ?? "保存基本信息失败" });
+      return;
     }
     const memberRes = await fetch(`/api/live-subscriptions/${current.id}/groups`, {
       method: "PUT",
@@ -572,7 +583,8 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     });
     if (!memberRes.ok) {
       const body = (await memberRes.json().catch(() => ({}))) as { error?: string };
-      return setFormError(body.error ?? "保存频道组失败");
+      setEditErrors({ form: body.error ?? "保存频道组失败" });
+      return;
     }
     if (!(await saveChannelOrders())) return;
     notify.success("订阅已保存");
@@ -1020,24 +1032,35 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                 </div>
               ) : (
                 <div className="flex flex-col gap-5">
-                  {formError && <p className="text-xs text-danger">{formError}</p>}
                   <div className="grid gap-4 md:grid-cols-2">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="sub-name">订阅名称</Label>
-                      {editing ? (
+                    {editing ? (
+                      <Field data-invalid={!!editErrors.name}>
+                        <FieldLabel htmlFor="sub-name">订阅名称</FieldLabel>
                         <Input
                           id="sub-name"
-                          aria-label="订阅名称"
                           value={form.name}
                           maxLength={50}
-                          onChange={(e) => setForm({ ...form, name: e.target.value })}
+                          onChange={(e) => {
+                            setForm({ ...form, name: e.target.value });
+                            if (editErrors.name) {
+                              setEditErrors((prev) => ({ ...prev, name: undefined }));
+                            }
+                          }}
+                          aria-invalid={!!editErrors.name}
+                          aria-describedby={editErrors.name ? "sub-name-error" : undefined}
                         />
-                      ) : (
+                        {editErrors.name && (
+                          <FieldError id="sub-name-error">{editErrors.name}</FieldError>
+                        )}
+                      </Field>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="sub-name">订阅名称</Label>
                         <div className="flex h-8 items-center rounded-base bg-muted px-2.5 text-sm">
                           {current.name}
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                     <div className="flex flex-col gap-1.5">
                       <Label>订阅地址（复制填入 TVBox）</Label>
                       <div className="flex h-8 items-center gap-2">
@@ -1058,37 +1081,51 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                         </Button>
                       </div>
                     </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="sub-epg">EPG 地址（可选）</Label>
-                      {editing ? (
+                    {editing ? (
+                      <Field>
+                        <FieldLabel htmlFor="sub-epg">EPG 地址（可选）</FieldLabel>
                         <Input
                           id="sub-epg"
-                          aria-label="EPG 地址"
                           value={form.epg}
                           onChange={(e) => setForm({ ...form, epg: e.target.value })}
                         />
-                      ) : (
+                      </Field>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="sub-epg">EPG 地址（可选）</Label>
                         <div className="flex h-8 items-center rounded-base bg-muted px-2.5 text-sm text-muted-foreground">
                           {current.epg ?? "未设置"}
                         </div>
-                      )}
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="sub-player">playerType（可选）</Label>
-                      {editing ? (
+                      </div>
+                    )}
+                    {editing ? (
+                      <Field data-invalid={!!editErrors.playerType}>
+                        <FieldLabel htmlFor="sub-player">playerType（可选）</FieldLabel>
                         <Input
                           id="sub-player"
-                          aria-label="playerType"
                           value={form.playerType}
                           placeholder="如：1"
-                          onChange={(e) => setForm({ ...form, playerType: e.target.value })}
+                          onChange={(e) => {
+                            setForm({ ...form, playerType: e.target.value });
+                            if (editErrors.playerType) {
+                              setEditErrors((prev) => ({ ...prev, playerType: undefined }));
+                            }
+                          }}
+                          aria-invalid={!!editErrors.playerType}
+                          aria-describedby={editErrors.playerType ? "sub-player-error" : undefined}
                         />
-                      ) : (
+                        {editErrors.playerType && (
+                          <FieldError id="sub-player-error">{editErrors.playerType}</FieldError>
+                        )}
+                      </Field>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="sub-player">playerType（可选）</Label>
                         <div className="flex h-8 items-center rounded-base bg-muted px-2.5 text-sm text-muted-foreground">
                           {current.playerType ?? "未设置"}
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                     <div className="flex flex-col gap-1.5 md:col-span-2">
                       <Label>slug（创建后不可改）</Label>
                       <code className="flex h-8 items-center rounded-base bg-muted px-2.5 font-mono text-xs">
@@ -1193,6 +1230,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                       </div>
                     )}
                   </section>
+                  {editing && editErrors.form && <FieldError>{editErrors.form}</FieldError>}
                 </div>
               )}
             </div>
@@ -1312,7 +1350,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                 </div>
               );
             })()}
-            {lineError && <p className="text-xs text-danger">{lineError}</p>}
+            {lineError && <FieldError>{lineError}</FieldError>}
           </div>
           <SheetFooter className="flex-row justify-end border-t border-border">
             <Button

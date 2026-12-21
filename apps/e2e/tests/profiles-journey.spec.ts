@@ -152,6 +152,32 @@ test("新建方案弹窗空提交：字段内联错误并关联无障碍属性",
   await expect(slugError).toHaveText("slug 不能为空");
 });
 
+test("编辑方案名称为空提交：字段内联错误并关联无障碍属性", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
+  const res = await page.request.post("/api/profiles", {
+    data: { name: "e2e名称为空方案", slug: "e2e-empty-name" },
+  });
+  expect(res.status()).toBe(201);
+  try {
+    await clickNavLink(page, "配置接口");
+    await page.getByText("e2e名称为空方案", { exact: true }).click();
+    await expect(page.getByText("方案详情：e2e名称为空方案")).toBeVisible();
+    await page.getByTestId("edit-profile").click();
+
+    const nameInput = page.getByLabel("方案名称");
+    await nameInput.fill("");
+    await page.getByRole("button", { name: "保存方案" }).click();
+    await expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    await expect(nameInput).toHaveAttribute("aria-describedby", "profile-name-error");
+    const nameError = page.locator("#profile-name-error");
+    await expect(nameError).toHaveAttribute("role", "alert");
+    await expect(nameError).toHaveText("方案名称不能为空");
+  } finally {
+    await page.request.delete("/api/profiles/e2e-empty-name").catch(() => {});
+  }
+});
+
 test("方案编辑站点区：站点库 / 未管理站点添加、接口切换、批量移除", async ({ page }) => {
   await page.goto("/");
   // 等应用就绪再发 API 请求

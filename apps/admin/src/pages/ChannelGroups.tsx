@@ -88,7 +88,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   const [editMemberIds, setEditMemberIds] = useState<number[]>([]);
   const [library, setLibrary] = useState<ChannelLite[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editErrors, setEditErrors] = useState<{ name?: string; form?: string }>({});
   const [savingEdit, setSavingEdit] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState<number[]>([]);
   const [memberDrag, setMemberDrag] = useState<{ from: number; over: number | null } | null>(null);
@@ -182,7 +182,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
       setAddChannelsOpen(false);
       setAddChannelQuery("");
       setPendingChannelIds([]);
-      setEditError(null);
+      setEditErrors({});
       setLibrary([]);
       if (!readOnly) void loadLibrary();
     },
@@ -199,7 +199,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   function closeEditDrawer() {
     setEditGroup(null);
     setEditReadOnly(false);
-    setEditError(null);
+    setEditErrors({});
     setSelectedMemberIds([]);
     setMemberDrag(null);
     setAddChannelsOpen(false);
@@ -224,7 +224,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
     if (channelIds.length === 0) return;
     setEditMemberIds((prev) => prev.filter((id) => !channelIds.includes(id)));
     setSelectedMemberIds((prev) => prev.filter((id) => !channelIds.includes(id)));
-    setEditError(null);
+    setEditErrors({});
   }
 
   /** 指针拖动：克隆整行做绝对定位浮层跟随鼠标，松开时按 elementFromPoint 找目标行重排 */
@@ -271,7 +271,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
       const target = targetAt(ev.clientX, ev.clientY);
       if (target !== null && target !== sourceIndex) {
         setEditMemberIds((prev) => reorder(prev, sourceIndex, target));
-        setEditError(null);
+        setEditErrors({});
       }
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
@@ -299,16 +299,19 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   function confirmAddChannels() {
     if (pendingChannelIds.length === 0) return;
     setEditMemberIds((prev) => [...prev, ...pendingChannelIds.filter((id) => !prev.includes(id))]);
-    setEditError(null);
+    setEditErrors({});
     closeAddChannels();
   }
 
   async function handleSaveEdit() {
     if (!editGroup || savingEdit) return;
     const name = editName.trim();
-    if (!name) return setEditError("请输入分组名称");
+    if (!name) {
+      setEditErrors({ name: "请输入分组名称" });
+      return;
+    }
     setSavingEdit(true);
-    setEditError(null);
+    setEditErrors({});
     try {
       const password = editPassword.trim();
       const infoChanged = name !== editGroup.name || password !== (editGroup.password ?? "");
@@ -320,7 +323,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
         });
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
-          setEditError(body.error ?? "保存分组信息失败");
+          setEditErrors({ form: body.error ?? "保存分组信息失败" });
           return;
         }
       }
@@ -335,7 +338,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
       for (const channelId of changedIds) {
         const ch = library.find((item) => item.id === channelId);
         if (!ch) {
-          setEditError("频道库数据已变化，请重新打开编辑");
+          setEditErrors({ form: "频道库数据已变化，请重新打开编辑" });
           return;
         }
         const nextGroupIds = addedIds.includes(ch.id)
@@ -348,7 +351,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
         });
         if (!res.ok) {
           if (done > 0) await load();
-          setEditError(`更新频道「${ch.name}」的归属失败，请重试`);
+          setEditErrors({ form: `更新频道「${ch.name}」的归属失败，请重试` });
           return;
         }
         done++;
@@ -371,7 +374,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
         if (!res.ok) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           if (infoChanged || done > 0) await load();
-          setEditError(body.error ?? "保存频道顺序失败");
+          setEditErrors({ form: body.error ?? "保存频道顺序失败" });
           return;
         }
       }
@@ -829,33 +832,42 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                       </span>
                     </div>
                   ) : (
-                    <>
-                      <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="edit-group-name">分组名称</Label>
+                    <FieldGroup>
+                      <Field data-invalid={!!editErrors.name}>
+                        <FieldLabel htmlFor="edit-group-name">分组名称</FieldLabel>
                         <Input
                           id="edit-group-name"
                           maxLength={50}
                           value={editName}
                           onChange={(e) => {
                             setEditName(e.target.value);
-                            setEditError(null);
+                            if (editErrors.name) {
+                              setEditErrors((prev) => ({ ...prev, name: undefined }));
+                            }
                           }}
+                          aria-invalid={!!editErrors.name}
+                          aria-describedby={editErrors.name ? "edit-group-name-error" : undefined}
                         />
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="edit-group-password">
+                        {editErrors.name && (
+                          <FieldError id="edit-group-name-error">{editErrors.name}</FieldError>
+                        )}
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="edit-group-password">
                           分组密码（可选，留空则取消密码）
-                        </Label>
+                        </FieldLabel>
                         <Input
                           id="edit-group-password"
                           value={editPassword}
                           onChange={(e) => {
                             setEditPassword(e.target.value);
-                            setEditError(null);
+                            if (editErrors.form) {
+                              setEditErrors((prev) => ({ ...prev, form: undefined }));
+                            }
                           }}
                         />
-                      </div>
-                    </>
+                      </Field>
+                    </FieldGroup>
                   )}
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
@@ -939,7 +951,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                       </ul>
                     )}
                   </div>
-                  {editError && <p className="text-xs text-danger">{editError}</p>}
+                  {editErrors.form && <FieldError>{editErrors.form}</FieldError>}
                 </div>
                 <SheetFooter className="flex-row justify-end border-t border-border">
                   {editReadOnly ? (
