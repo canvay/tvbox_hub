@@ -655,7 +655,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
 
       {/* TXT / M3U 导出 */}
       <Dialog open={txtModalOpen} onOpenChange={setTxtModalOpen}>
-        <DialogContent className="w-[min(92vw,40rem)]">
+        <DialogContent className="w-(--dialog-width-wide)">
           <DialogHeader>
             <DialogTitle>导出直播源</DialogTitle>
           </DialogHeader>
@@ -1000,7 +1000,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
         open={channelsGroup !== null}
         onOpenChange={(open) => !open && setChannelsGroupId(null)}
       >
-        <DialogContent className="w-[min(92vw,44rem)]">
+        <DialogContent className="w-(--dialog-width-wider)">
           <DialogHeader>
             <DialogTitle>
               {channelsGroup?.name} 的频道

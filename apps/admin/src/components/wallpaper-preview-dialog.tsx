@@ -17,11 +17,11 @@ export function WallpaperPreviewDialog({
         </DialogHeader>
         {wallpaper && (
           <div className="flex flex-col gap-3">
-            <div className="flex max-h-[65vh] items-center justify-center overflow-hidden rounded-base border border-border bg-muted">
+            <div className="flex max-h-(--preview-media-max-height) items-center justify-center overflow-hidden rounded-base border border-border bg-muted">
               <img
                 src={wallpaper.url}
                 alt={wallpaper.name}
-                className="max-h-[65vh] w-full object-contain"
+                className="max-h-(--preview-media-max-height) w-full object-contain"
               />
             </div>
             <ExternalLink href={wallpaper.url} className="text-xs" />

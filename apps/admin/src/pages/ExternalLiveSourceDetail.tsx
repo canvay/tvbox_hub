@@ -680,7 +680,9 @@ function ExternalLiveSourceDetailPage({
             <CodeBlockActions>
               <CodeBlockCopyButton value={snapshot} />
             </CodeBlockActions>
-            <CodeBlockContent className="max-h-[26rem]">{snapshot}</CodeBlockContent>
+            <CodeBlockContent className="max-h-(--code-view-max-height)">
+              {snapshot}
+            </CodeBlockContent>
           </CodeBlock>
         )}
       </CollapsibleSection>

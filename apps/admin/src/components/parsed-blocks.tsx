@@ -983,7 +983,7 @@ export function ParsedBlocks({
                             ? rawSiteByName.get(sites[rawJsonFor]?.name ?? "")
                             : undefined;
                         return raw ? (
-                          <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                          <div className="max-h-(--code-view-max-height-tall) overflow-auto rounded-base bg-muted p-4 text-xs">
                             <JsonViewThemed
                               value={raw}
                               displayDataTypes={false}
@@ -1030,7 +1030,7 @@ export function ParsedBlocks({
                             ? rawLiveIndexes.byName.get(lives[rawLiveFor]?.name ?? "")
                             : undefined;
                         return raw ? (
-                          <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                          <div className="max-h-(--code-view-max-height-tall) overflow-auto rounded-base bg-muted p-4 text-xs">
                             <JsonViewThemed
                               value={raw}
                               displayDataTypes={false}
@@ -1079,7 +1079,7 @@ export function ParsedBlocks({
                           ? rawLiveIndexes.byGroup.get(joinGroupName(g.name, g.password))
                           : undefined;
                         return raw ? (
-                          <div className="max-h-[32rem] overflow-auto rounded-base bg-muted p-4 text-xs">
+                          <div className="max-h-(--code-view-max-height-tall) overflow-auto rounded-base bg-muted p-4 text-xs">
                             <JsonViewThemed
                               value={raw}
                               displayDataTypes={false}

@@ -227,7 +227,7 @@ function ExternalConfigDetailPage({
                 return (
                   <div
                     data-testid="detail-config-json"
-                    className="max-h-[26rem] overflow-auto rounded-none bg-muted p-4 text-xs"
+                    className="max-h-(--code-view-max-height) overflow-auto rounded-none bg-muted p-4 text-xs"
                   >
                     <JsonViewThemed
                       value={value}
@@ -239,7 +239,7 @@ function ExternalConfigDetailPage({
               } catch {
                 return (
                   <CodeBlock data-testid="detail-config-json" className="rounded-none border-0">
-                    <CodeBlockContent className="max-h-[26rem]">
+                    <CodeBlockContent className="max-h-(--code-view-max-height)">
                       {jsonText.slice(0, 20_000)}
                     </CodeBlockContent>
                   </CodeBlock>
