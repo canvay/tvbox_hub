@@ -116,9 +116,13 @@ pnpm --filter @tvbox-hub/shared build
 ## 测试
 
 ```bash
-pnpm test        # 服务端 seam 测试（Vitest，内存 SQLite）
-pnpm test:e2e    # 浏览器端到端（Playwright，真实双服务 + 临时数据库）
+pnpm test               # 服务端 seam 测试（Vitest，内存 SQLite）
+pnpm test:e2e           # 浏览器端到端（Playwright，真实双服务 + 临时数据库）
+pnpm test:visual        # 关键页视觉回归基线比对（Playwright 截图）
+pnpm test:visual:update # 预期视觉改动后更新基线截图
 ```
+
+视觉基线按平台生成（当前为 Windows Chromium）；基线的范围、更新流程与 CI 衔接见 `docs/adr/0015-visual-regression-baseline.md`。
 
 ## 代码检查
 

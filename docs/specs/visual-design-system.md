@@ -82,7 +82,7 @@
 - `apps/admin/components.json` 存在，`pnpm dlx shadcn@latest info --json` 能列出组件；`ui/` 内组件均由 CLI 管理。
 - `components/common/` 与 `components/data-table/` 中上表活跃共享模式至少被两个以上页面实际复用；`FilterBar` / `DetailSection` 已删除（#151），状态标签统一走 `status-badge.tsx`（#150）。
 - 管理端全部 15 个 Main 页面与独立 `Login` 已完成迁移（页面分类见 ADR-0013 / ADR-0014）；同类元素（按钮、表格、筛选、状态、加载、空态、反馈）跨页一致。
-- `pnpm build` 通过；`pnpm test:e2e` 既有旅程与视觉基线按需回归。
+- `pnpm build` 通过；`pnpm test:e2e` 既有旅程与视觉基线按需回归；关键页浅 / 深色截图基线本地用 `pnpm test:visual` 比对、`pnpm test:visual:update` 更新（见 ADR-0015）。
 - grep 检查：`components/` 与 `pages/` 中无硬编码色值（ADR-0010 白名单除外）、无散落间距魔数（应走 token）。
 - 本地自定义变体（`button` 的 `link-danger`、`size` 等）在对齐后仍保留。
 
