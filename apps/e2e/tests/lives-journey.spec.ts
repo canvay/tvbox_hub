@@ -42,7 +42,7 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   await expect(addChannelView).toBeVisible();
   await addChannelView.getByLabel("搜索频道库").fill("e2e频道甲");
   await addChannelView.getByRole("checkbox", { name: "选择频道 e2e频道甲" }).check();
-  await addChannelView.getByTestId("channel-add-confirm").click();
+  await editDrawer.getByTestId("channel-add-confirm").click();
   await expect(addChannelView).toBeHidden();
   await editDrawer.getByTestId("save-group-edit").click();
   await expect(editDrawer).toBeHidden();
@@ -102,31 +102,37 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
     data: { text: "e2e导入直播组,#genre#\ne2e导入频道,http://localhost:3198/live-b.m3u8" },
   });
   expect(importRes.ok()).toBe(true);
-  await clickNavLink(page, "频道分组");
+  // API 导入已直接落库；刷新当前频道分组页拉取最新列表
+  await page.reload();
 
-  // 新分组在频道分组页可见，新频道在直播频道页按名称搜索可见（无分组筛选）
+  // 新分组在频道分组页可见；新频道在直播频道页按名称搜索可见并展示所属分组
   const importedGroupItem = page.getByRole("row", { name: /e2e导入直播组/ });
   await expect(importedGroupItem).toBeVisible();
   await clickNavLink(page, "直播频道");
   await page.getByPlaceholder("按频道名称搜索").fill("e2e导入频道");
   const importedChannelItem = page.getByRole("row", { name: /e2e导入频道/ });
   await expect(importedChannelItem).toBeVisible();
-  // 点所属分组徽章跳到频道分组页，并以只读抽屉查看对应分组
-  await importedChannelItem.getByRole("button", { name: /查看频道组/ }).click();
-  await expect(page).toHaveURL(/#\/liveGroups\/\d+$/);
+  await expect(importedChannelItem.getByText("e2e导入直播组")).toBeVisible();
+
+  // 频道分组页行操作「查看」以只读抽屉查看对应分组
+  await clickNavLink(page, "频道分组");
+  await clickRowAction(page, importedGroupItem, "查看");
   const viewDrawer = page.getByTestId("group-edit-drawer");
   await expect(viewDrawer).toBeVisible();
   await expect(viewDrawer).toHaveAttribute("data-mode", "view");
   await expect(viewDrawer).toContainText("e2e导入直播组");
   await expect(viewDrawer.getByTestId("open-add-channels")).toHaveCount(0);
   await expect(viewDrawer.getByTestId("save-group-edit")).toHaveCount(0);
-  await viewDrawer.getByRole("button", { name: "关闭" }).click();
+  await viewDrawer.locator('[data-slot="sheet-close"]').click();
   await expect(viewDrawer).toBeHidden();
 
-  // 导出 TXT 包含全部内容（与方案成员无关，备份用途）
-  await clickNavLink(page, "频道分组");
-  await page.getByRole("button", { name: "导出" }).click();
-  const exportPre = page.locator("pre");
+  // 批量导出所选 TXT 包含导入的分组（与方案成员无关，备份用途）
+  await page.getByRole("checkbox", { name: "全选本页" }).check();
+  await page
+    .getByRole("toolbar", { name: /批量操作/ })
+    .getByRole("button", { name: "导出所选" })
+    .click();
+  const exportPre = page.getByRole("dialog").locator("pre");
   await expect(exportPre).toContainText("e2e导入直播组");
 });
 

@@ -53,13 +53,19 @@ test("登录成功：进入概览并看到服务端状态正常", async ({ page 
   }
   await expect(main.getByRole("button", { name: /刷\s*新/ })).toBeVisible();
 
-  // 布局：整页不滚动，只有内容区可滚动
-  const layout = await page.evaluate(() => ({
-    mainOverflow: getComputedStyle(document.querySelector("main")!).overflowY,
-    pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
-  }));
+  // 布局：整页不滚动，只有内容区可滚动。inset 外壳给固定 h-svh 的 main 加了下上外边距，
+  // 文档高度会固定多出这部分外壳边距；除它之外不应再有整页溢出。
+  const layout = await page.evaluate(() => {
+    const main = document.querySelector("main")!;
+    const style = getComputedStyle(main);
+    return {
+      mainOverflow: style.overflowY,
+      shellMarginY: parseFloat(style.marginTop) + parseFloat(style.marginBottom),
+      pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+    };
+  });
   expect(layout.mainOverflow).toBe("auto");
-  expect(layout.pageOverflow).toBeLessThanOrEqual(1);
+  expect(layout.pageOverflow).toBeLessThanOrEqual(layout.shellMarginY + 1);
 });
 
 test("登录页空提交：字段内联错误并关联无障碍属性", async ({ page }) => {

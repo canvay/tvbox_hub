@@ -33,7 +33,7 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await expect(addChannelView).toBeVisible();
   await addChannelView.getByLabel("搜索频道库").fill("e2e订阅频道");
   await addChannelView.getByRole("checkbox", { name: "选择频道 e2e订阅频道" }).check();
-  await addChannelView.getByTestId("channel-add-confirm").click();
+  await editDrawer.getByTestId("channel-add-confirm").click();
   await expect(addChannelView).toBeHidden();
   await editDrawer.getByTestId("save-group-edit").click();
   await expect(editDrawer).toBeHidden();
@@ -116,7 +116,12 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await expect(lineDrawer.getByText("http://localhost:3198/sub2.m3u8")).toBeVisible();
   const backupLineItem = () => lineDrawer.getByRole("listitem").filter({ hasText: "备用" });
   await backupLineItem().getByRole("button", { name: "删除" }).click();
-  await expect(lineDrawer.getByText("http://localhost:3198/sub2.m3u8")).toHaveCount(0);
+  // 删除后线路回到「添加线路」候选区，不再出现在已保留线路列表
+  const sub2Candidate = lineDrawer
+    .getByRole("listitem")
+    .filter({ hasText: "http://localhost:3198/sub2.m3u8" });
+  await expect(sub2Candidate).toHaveCount(1);
+  await expect(sub2Candidate.getByRole("button", { name: "删除" })).toHaveCount(0);
   await lineDrawer.getByRole("checkbox", { name: "选择线路 备用" }).check();
   await lineDrawer.getByRole("button", { name: /^添加/ }).click();
   await expect(lineDrawer.getByText("http://localhost:3198/sub2.m3u8")).toBeVisible();

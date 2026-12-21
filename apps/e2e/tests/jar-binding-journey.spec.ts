@@ -52,7 +52,8 @@ test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并
 
   await ownCheck.check();
   await globalCheck.check();
-  // 勾选 Java 接口连带勾上其绑定的 Jar 包（自带 jar → own.jar，顶层全局 → global.jar）
+  // 爬虫包区块默认收起，展开后断言勾选 Java 接口连带勾上其绑定的 Jar 包
+  await validDetail.getByRole("button", { name: "切换爬虫包" }).click();
   await expect(validDetail.getByRole("checkbox", { name: "选择爬虫包 own.jar" })).toBeChecked();
   await expect(validDetail.getByRole("checkbox", { name: "选择爬虫包 global.jar" })).toBeChecked();
   await validDetail.getByRole("button", { name: "导入勾选" }).click();
