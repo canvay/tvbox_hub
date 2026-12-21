@@ -12,7 +12,7 @@ import {
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
+import type { LiveChannel, LiveGroup } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,7 +25,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LiveLineEditor, isLinesValid } from "@/components/live-line-editor";
+import { LiveLineEditor } from "@/components/live-line-editor";
+import { isLinesTextValid, parseLiveLinesText, serializeLiveLinesText } from "@/lib/live-lines";
 
 type ChannelRow = LiveChannel & { groupIds: number[] };
 
@@ -41,7 +42,7 @@ function LiveChannelsPage() {
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [editingChannel, setEditingChannel] = useState<ChannelRow | null>(null);
   const [channelName, setChannelName] = useState("");
-  const [channelLines, setChannelLines] = useState<LiveLine[]>([]);
+  const [channelLines, setChannelLines] = useState("");
   const [channelError, setChannelError] = useState<string | null>(null);
 
   const [deleteChannel, setDeleteChannel] = useState<ChannelRow | null>(null);
@@ -76,7 +77,7 @@ function LiveChannelsPage() {
   const openChannelModal = useCallback((channel: ChannelRow | null) => {
     setEditingChannel(channel);
     setChannelName(channel?.name ?? "");
-    setChannelLines(channel?.urls.length ? channel.urls : [{ url: "" }]);
+    setChannelLines(channel?.urls.length ? serializeLiveLinesText(channel.urls) : "");
     setChannelError(null);
     setChannelModalOpen(true);
   }, []);
@@ -84,7 +85,7 @@ function LiveChannelsPage() {
   async function handleSaveChannel(e: FormEvent) {
     e.preventDefault();
     if (!channelName.trim()) return setChannelError("请输入频道名称");
-    if (!isLinesValid(channelLines)) {
+    if (!isLinesTextValid(channelLines)) {
       return setChannelError("每条线路都需填写以 http(s):// 开头的地址，且至少一条");
     }
 
@@ -93,7 +94,10 @@ function LiveChannelsPage() {
       {
         method: editingChannel ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: channelName.trim(), urls: channelLines }),
+        body: JSON.stringify({
+          name: channelName.trim(),
+          urls: parseLiveLinesText(channelLines).lines,
+        }),
       },
     );
     const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -311,8 +315,14 @@ function LiveChannelsPage() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label>播放线路（拖拽排序，可增删）</Label>
-              <LiveLineEditor lines={channelLines} onChange={setChannelLines} />
+              <Label>播放线路</Label>
+              <LiveLineEditor
+                value={channelLines}
+                onChange={(next) => {
+                  setChannelLines(next);
+                  setChannelError(null);
+                }}
+              />
               {channelError && <p className="text-xs text-danger">{channelError}</p>}
             </div>
             <DialogFooter>

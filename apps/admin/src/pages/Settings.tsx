@@ -2,11 +2,14 @@ import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useEffect, useState, type FormEvent } from "react";
 import { notify, PageHeader } from "@/components/common";
+import { UserCog } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 
 interface Account {
   username: string;
@@ -67,57 +70,84 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader title="设置" description="维护后台管理员账号密码" />
-      <div className="flex max-w-xl flex-col gap-5">
-        {account?.usingDefaultPassword && (
-          <Alert variant="warning">
-            <AlertDescription>当前仍是默认密码，建议尽快修改。</AlertDescription>
-          </Alert>
-        )}
-        <form onSubmit={handleSubmit} autoComplete="off">
-          <FieldGroup>
-            <Field data-invalid={!!errors.currentPassword}>
-              <FieldLabel htmlFor="settings-current-password">当前密码</FieldLabel>
-              <Input
-                id="settings-current-password"
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                aria-label="当前密码"
-                aria-invalid={!!errors.currentPassword}
-              />
-              {errors.currentPassword && <FieldError>{errors.currentPassword}</FieldError>}
-            </Field>
-            <Field data-invalid={!!errors.username}>
-              <FieldLabel htmlFor="settings-username">新用户名</FieldLabel>
-              <Input
-                id="settings-username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                aria-label="新用户名"
-                aria-invalid={!!errors.username}
-              />
-              <FieldDescription>1~32 个字符。</FieldDescription>
-              {errors.username && <FieldError>{errors.username}</FieldError>}
-            </Field>
-            <Field data-invalid={!!errors.password}>
-              <FieldLabel htmlFor="settings-password">新密码</FieldLabel>
-              <Input
-                id="settings-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-label="新密码"
-                aria-invalid={!!errors.password}
-              />
-              <FieldDescription>至少 8 位。</FieldDescription>
-              {errors.password && <FieldError>{errors.password}</FieldError>}
-            </Field>
-            <Button type="submit" disabled={submitting} className="w-fit">
-              {submitting && <Spinner className="py-0" />}
-              保存
-            </Button>
-          </FieldGroup>
-        </form>
+      <Separator />
+      <div className="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-12">
+        <aside className="top-0 lg:sticky lg:w-1/5">
+          <nav className="flex gap-1 overflow-x-auto py-1 lg:flex-col lg:overflow-visible">
+            <a
+              href="#/settings"
+              aria-current="page"
+              className={cn(
+                buttonVariants({ variant: "ghost" }),
+                "shrink-0 justify-start bg-muted hover:bg-accent",
+              )}
+            >
+              <UserCog />
+              账号
+            </a>
+          </nav>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="flex flex-col gap-0.5">
+            <h3 className="text-lg font-medium">账号</h3>
+            <p className="text-sm text-muted-foreground">
+              修改后台登录用户名与密码；保存后当前会话失效，需用新账密重新登录。
+            </p>
+          </div>
+          <Separator />
+          <div className="flex max-w-xl flex-col gap-5">
+            {account?.usingDefaultPassword && (
+              <Alert variant="warning">
+                <AlertDescription>当前仍是默认密码，建议尽快修改。</AlertDescription>
+              </Alert>
+            )}
+            <form onSubmit={handleSubmit} autoComplete="off">
+              <FieldGroup>
+                <Field data-invalid={!!errors.currentPassword}>
+                  <FieldLabel htmlFor="settings-current-password">当前密码</FieldLabel>
+                  <Input
+                    id="settings-current-password"
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    aria-label="当前密码"
+                    aria-invalid={!!errors.currentPassword}
+                  />
+                  {errors.currentPassword && <FieldError>{errors.currentPassword}</FieldError>}
+                </Field>
+                <Field data-invalid={!!errors.username}>
+                  <FieldLabel htmlFor="settings-username">新用户名</FieldLabel>
+                  <Input
+                    id="settings-username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    aria-label="新用户名"
+                    aria-invalid={!!errors.username}
+                  />
+                  <FieldDescription>1~32 个字符。</FieldDescription>
+                  {errors.username && <FieldError>{errors.username}</FieldError>}
+                </Field>
+                <Field data-invalid={!!errors.password}>
+                  <FieldLabel htmlFor="settings-password">新密码</FieldLabel>
+                  <Input
+                    id="settings-password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    aria-label="新密码"
+                    aria-invalid={!!errors.password}
+                  />
+                  <FieldDescription>至少 8 位。</FieldDescription>
+                  {errors.password && <FieldError>{errors.password}</FieldError>}
+                </Field>
+                <Button type="submit" disabled={submitting} className="w-fit">
+                  {submitting && <Spinner className="py-0" />}
+                  保存
+                </Button>
+              </FieldGroup>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   );

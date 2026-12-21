@@ -17,17 +17,24 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await clickNavLink(page, "直播频道");
   await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("频道名称").fill("e2e订阅频道");
-  await page.getByLabel("线路 1 地址").fill("http://localhost:3198/sub.m3u8$高清");
+  await page.getByLabel("播放线路").fill("http://localhost:3198/sub.m3u8$高清");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("row", { name: /e2e订阅频道/ })).toBeVisible();
 
-  // 频道组详情页：从频道库加入专属组（分组归属的唯一维护入口）
+  // 频道分组页编辑抽屉：搜索频道库加入专属组
   await clickNavLink(page, "频道分组");
   await clickRowAction(page, newGroupItem, "编辑");
-  await page.getByRole("button", { name: "添加" }).click();
-  await page.getByLabel("搜索频道库").fill("e2e订阅频道");
-  await page.getByLabel("添加 e2e订阅频道").check();
-  await page.getByRole("dialog").getByRole("button", { name: "添加" }).click();
+  const editDrawer = page.getByTestId("group-edit-drawer");
+  await expect(editDrawer).toBeVisible();
+  await editDrawer.getByTestId("open-add-channels").click();
+  const addChannelView = editDrawer.getByTestId("channel-add-view");
+  await expect(addChannelView).toBeVisible();
+  await addChannelView.getByLabel("搜索频道库").fill("e2e订阅频道");
+  await addChannelView.getByRole("checkbox", { name: "选择频道 e2e订阅频道" }).check();
+  await addChannelView.getByTestId("channel-add-confirm").click();
+  await expect(addChannelView).toBeHidden();
+  await editDrawer.getByTestId("save-group-edit").click();
+  await expect(editDrawer).toBeHidden();
   await expect(page.getByText(/已加入 1 个频道/)).toBeVisible();
 
   // 在专属组下追加两个待删除频道，用于编辑态单条删除与批量删除
@@ -98,19 +105,19 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await expect(channelRows.filter({ hasText: "e2e待删频道甲" })).toBeVisible();
   await expect(channelRows.filter({ hasText: "e2e待删频道乙" })).toBeVisible();
 
-  // 点击线路数打开右侧抽屉：添加并保存线路，再删除线路
+  // 点击线路数打开右侧抽屉：在文本框中逐行编辑线路并保存
   const mainChannelRow = channelRows.filter({ hasText: "e2e订阅频道" });
   await mainChannelRow.getByRole("button", { name: "编辑 e2e订阅频道 的线路" }).click();
   const lineDrawer = page.getByTestId("channel-lines-drawer");
   await expect(lineDrawer).toBeVisible();
-  await lineDrawer.getByRole("button", { name: "添加" }).click();
-  await lineDrawer.getByLabel("线路 2 地址").fill("http://localhost:3198/sub2.m3u8");
-  await lineDrawer.getByLabel("线路 2 名称").fill("备用");
+  await lineDrawer
+    .getByLabel("播放线路")
+    .fill("http://localhost:3198/sub.m3u8$高清\nhttp://localhost:3198/sub2.m3u8$备用");
   await lineDrawer.getByTestId("save-channel-lines").click();
   await expect(lineDrawer).toBeHidden();
   await expect(mainChannelRow).toContainText("2 条线路");
   await mainChannelRow.getByRole("button", { name: "编辑 e2e订阅频道 的线路" }).click();
-  await lineDrawer.getByRole("button", { name: "删除" }).last().click();
+  await lineDrawer.getByLabel("播放线路").fill("http://localhost:3198/sub.m3u8$高清");
   await lineDrawer.getByTestId("save-channel-lines").click();
   await expect(lineDrawer).toBeHidden();
   await expect(mainChannelRow).toContainText("1 条线路");

@@ -1,68 +1,37 @@
-import type { LiveLine } from "@tvbox-hub/shared";
-import { Plus } from "lucide-react";
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { SortableRows, reorder } from "./sortable-list";
+import { parseLiveLinesText } from "@/lib/live-lines";
+import { Textarea } from "./ui/textarea";
 
-/** 结构化线路编辑器：每行 = 地址 + 可选线路名，支持拖拽排序、增删 */
+/** 线路文本编辑器：每行一条线路，格式为「地址」或「地址$线路名」 */
 export function LiveLineEditor({
-  lines,
+  value,
   onChange,
 }: {
-  lines: LiveLine[];
-  onChange: (lines: LiveLine[]) => void;
+  value: string;
+  onChange: (value: string) => void;
 }) {
-  function update(index: number, patch: Partial<LiveLine>) {
-    onChange(lines.map((line, i) => (i === index ? { ...line, ...patch } : line)));
-  }
-
-  const hasInvalidUrl = lines.some((line) => !/^https?:\/\//i.test(line.url.trim()));
+  const { lines, invalid } = parseLiveLinesText(value);
 
   return (
-    <div className="flex flex-col gap-2">
-      <SortableRows
-        items={lines}
-        getKey={(_, i) => String(i)}
-        onReorder={(from, to) => onChange(reorder(lines, from, to))}
-        onRemove={
-          lines.length > 1 ? (i) => onChange(lines.filter((_, idx) => idx !== i)) : undefined
-        }
-        renderItem={(line, i) => (
-          <div className="flex flex-col gap-1.5 sm:flex-row">
-            <Input
-              aria-label={`线路 ${i + 1} 地址`}
-              placeholder="http(s)://..."
-              value={line.url}
-              onChange={(e) => update(i, { url: e.target.value })}
-            />
-            <Input
-              aria-label={`线路 ${i + 1} 名称`}
-              placeholder="线路名（可选，如高清）"
-              className="sm:w-40"
-              value={line.name ?? ""}
-              onChange={(e) => update(i, { name: e.target.value.trim() || undefined })}
-            />
-          </div>
-        )}
+    <div className="flex flex-col gap-1.5">
+      <Textarea
+        aria-label="播放线路"
+        placeholder={"http://example.com/live.m3u8$高清\nhttp://example.com/live2.m3u8$标清"}
+        className="min-h-28 font-mono"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
       />
-      {hasInvalidUrl && (
-        <p className="text-xs text-danger">每条线路都需填写以 http(s):// 开头的地址</p>
+      <p className="text-xs text-muted-foreground">
+        每行一条线路，格式为「地址」或「地址$线路名」，空行会被忽略。
+      </p>
+      {invalid.length > 0 && (
+        <p className="text-xs text-danger">
+          第 {invalid.map((item) => item.lineNumber).join("、")} 行格式无效，需以 http(s)://
+          开头，线路名写在 $ 后
+        </p>
       )}
-      {lines.length <= 1 && <p className="text-xs text-subtle">至少保留一条线路</p>}
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        onClick={() => onChange([...lines, { url: "" }])}
-      >
-        <Plus />
-        添加
-      </Button>
+      {lines.length === 0 && invalid.length === 0 && (
+        <p className="text-xs text-subtle">至少填写一条线路</p>
+      )}
     </div>
   );
-}
-
-/** 校验线路列表是否可保存：至少一条且每条 URL 合法 */
-export function isLinesValid(lines: LiveLine[]): boolean {
-  return lines.length > 0 && lines.every((l) => /^https?:\/\//i.test(l.url.trim()));
 }

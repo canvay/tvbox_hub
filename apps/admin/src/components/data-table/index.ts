@@ -1,7 +1,7 @@
 export { DataTablePagination } from "./pagination";
 export { DataTableColumnHeader } from "./column-header";
 export { DataTableToolbar, type DataTableFacetConfig } from "./toolbar";
-export { DataTableBulkActions } from "./bulk-actions";
+export { DataTableBulkActions, BulkActionsBar } from "./bulk-actions";
 export { DataTableView } from "./data-table-view";
 export { DataTableFacetedFilter, type FacetOption } from "./faceted-filter";
 export { DataTableViewOptions } from "./view-options";

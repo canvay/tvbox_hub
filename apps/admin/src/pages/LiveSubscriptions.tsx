@@ -21,9 +21,10 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import type { LiveChannel, LiveGroup, LiveLine, LiveSubscription } from "@tvbox-hub/shared";
+import type { LiveChannel, LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
-import { LiveLineEditor, isLinesValid } from "@/components/live-line-editor";
+import { LiveLineEditor } from "@/components/live-line-editor";
+import { isLinesTextValid, parseLiveLinesText, serializeLiveLinesText } from "@/lib/live-lines";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
@@ -111,7 +112,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   /* 频道线路抽屉 */
   const [lineChannel, setLineChannel] = useState<LiveChannel | null>(null);
-  const [lineDraft, setLineDraft] = useState<LiveLine[]>([]);
+  const [lineDraft, setLineDraft] = useState("");
   const [lineError, setLineError] = useState<string | null>(null);
   const [lineSaving, setLineSaving] = useState(false);
 
@@ -436,13 +437,13 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   function openLineDrawer(channel: LiveChannel) {
     setLineChannel(channel);
-    setLineDraft(channel.urls.map((line) => ({ ...line })));
+    setLineDraft(serializeLiveLinesText(channel.urls));
     setLineError(null);
   }
 
   async function handleSaveLines() {
     if (!lineChannel || lineSaving) return;
-    if (!isLinesValid(lineDraft)) {
+    if (!isLinesTextValid(lineDraft)) {
       setLineError("每条线路都需填写以 http(s):// 开头的地址，且至少一条");
       return;
     }
@@ -451,7 +452,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       const res = await fetch(`/api/lives/channels/${lineChannel.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls: lineDraft }),
+        body: JSON.stringify({ urls: parseLiveLinesText(lineDraft).lines }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -1189,11 +1190,8 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
             <SheetDescription>频道：{lineChannel?.name}</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-            <p className="text-xs text-muted-foreground">
-              拖拽排序，可添加或删除线路，至少保留一条。
-            </p>
             <LiveLineEditor
-              lines={lineDraft}
+              value={lineDraft}
               onChange={(next) => {
                 setLineDraft(next);
                 setLineError(null);

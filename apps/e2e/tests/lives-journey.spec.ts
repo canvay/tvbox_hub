@@ -1,4 +1,5 @@
 import { clickNavLink } from "./nav";
+import { clickRowAction } from "./row-actions";
 import { test, expect } from "@playwright/test";
 
 // 直播频道/频道分组旅程：分组与频道分页维护 → 入默认方案成员 → live.txt 输出 → 移出成员不输出 → txt 导入导出
@@ -25,19 +26,26 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   await clickNavLink(page, "直播频道");
   await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("频道名称").fill("e2e频道甲");
-  await page.getByLabel("线路 1 地址").fill("http://localhost:3198/live-a.m3u8");
+  await page.getByLabel("播放线路").fill("http://localhost:3198/live-a.m3u8");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const channelItem = page.getByRole("row", { name: /e2e频道甲/ });
   await expect(channelItem).toBeVisible();
   await expect(channelItem.getByText("未分组")).toBeVisible();
 
-  // 频道组详情页：从频道库把该频道加入分组（分组归属的唯一维护入口）
+  // 频道分组页编辑抽屉：搜索频道库把该频道加入分组
   await clickNavLink(page, "频道分组");
-  await groupItem.getByRole("button", { name: /编\s*辑/ }).click();
-  await page.getByRole("button", { name: "添加" }).click();
-  await page.getByLabel("搜索频道库").fill("e2e频道甲");
-  await page.getByLabel("添加 e2e频道甲").check();
-  await page.getByRole("dialog").getByRole("button", { name: "添加" }).click();
+  await clickRowAction(page, groupItem, "编辑");
+  const editDrawer = page.getByTestId("group-edit-drawer");
+  await expect(editDrawer).toBeVisible();
+  await editDrawer.getByTestId("open-add-channels").click();
+  const addChannelView = editDrawer.getByTestId("channel-add-view");
+  await expect(addChannelView).toBeVisible();
+  await addChannelView.getByLabel("搜索频道库").fill("e2e频道甲");
+  await addChannelView.getByRole("checkbox", { name: "选择频道 e2e频道甲" }).check();
+  await addChannelView.getByTestId("channel-add-confirm").click();
+  await expect(addChannelView).toBeHidden();
+  await editDrawer.getByTestId("save-group-edit").click();
+  await expect(editDrawer).toBeHidden();
   await expect(page.getByText(/已加入 1 个频道/)).toBeVisible();
 
   // 清理先前旅程残留的方案订阅成员，保证本旅程从空输出开始
@@ -103,11 +111,17 @@ test("直播频道/频道分组旅程：分页维护、成员关系、live.txt �
   await page.getByPlaceholder("按频道名称搜索").fill("e2e导入频道");
   const importedChannelItem = page.getByRole("row", { name: /e2e导入频道/ });
   await expect(importedChannelItem).toBeVisible();
-  // 点所属分组徽章跳转到对应频道组详情页（查看态）
+  // 点所属分组徽章跳到频道分组页，并以只读抽屉查看对应分组
   await importedChannelItem.getByRole("button", { name: /查看频道组/ }).click();
   await expect(page).toHaveURL(/#\/liveGroups\/\d+$/);
-  await expect(page.getByText("频道组：e2e导入直播组")).toBeVisible();
-  await expect(page.getByText("查看态")).toBeVisible();
+  const viewDrawer = page.getByTestId("group-edit-drawer");
+  await expect(viewDrawer).toBeVisible();
+  await expect(viewDrawer).toHaveAttribute("data-mode", "view");
+  await expect(viewDrawer).toContainText("e2e导入直播组");
+  await expect(viewDrawer.getByTestId("open-add-channels")).toHaveCount(0);
+  await expect(viewDrawer.getByTestId("save-group-edit")).toHaveCount(0);
+  await viewDrawer.getByRole("button", { name: "关闭" }).click();
+  await expect(viewDrawer).toBeHidden();
 
   // 导出 TXT 包含全部内容（与方案成员无关，备份用途）
   await clickNavLink(page, "频道分组");
@@ -156,7 +170,7 @@ test("频道分组/直播频道：勾选批量操作与导出格式选择", asyn
   await clickNavLink(page, "直播频道");
   await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("频道名称").fill("e2e批量频道");
-  await page.getByLabel("线路 1 地址").fill("http://localhost:3198/batch.m3u8");
+  await page.getByLabel("播放线路").fill("http://localhost:3198/batch.m3u8");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const channelRow = page.getByRole("row", { name: /e2e批量频道/ });
   await expect(channelRow).toBeVisible();
