@@ -45,6 +45,22 @@ const EMPTY_STATS: Stats = {
   liveGroups: [],
 };
 
+/** 图表统一尺寸与样式：集中管理，避免在 JSX 中散落魔法数 */
+const CHART_HEIGHT = 280;
+const CHART_FONT_SIZE = 12;
+const CHART_Y_AXIS_WIDTH = 32;
+const CHART_BAR_RADIUS = 4;
+const CHART_TOOLTIP_RADIUS = 8;
+const CHART_MARGIN = { top: 8, right: 8, bottom: 8, left: 0 } as const;
+/** 坐标轴刻度的语义色：明暗主题跟随 --muted-foreground */
+const CHART_AXIS_TICK = { fill: "var(--muted-foreground)", fontSize: CHART_FONT_SIZE } as const;
+const CHART_TOOLTIP_STYLE = {
+  background: "var(--background)",
+  border: "1px solid var(--border)",
+  borderRadius: CHART_TOOLTIP_RADIUS,
+  fontSize: CHART_FONT_SIZE,
+} as const;
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -255,41 +271,36 @@ function ChartCard({
       </CardHeader>
       <CardContent className="ps-2">
         {data.length === 0 ? (
-          <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">
+          <div
+            className="flex items-center justify-center text-sm text-muted-foreground"
+            style={{ height: CHART_HEIGHT }}
+          >
             {emptyText}
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={data} margin={{ top: 8, right: 8, bottom: 8, left: 0 }}>
+          <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
+            <BarChart data={data} margin={CHART_MARGIN}>
               <XAxis
                 dataKey="name"
-                stroke="#888888"
-                fontSize={12}
+                stroke="var(--muted-foreground)"
+                tick={CHART_AXIS_TICK}
                 tickLine={false}
                 axisLine={false}
               />
               <YAxis
-                stroke="#888888"
-                fontSize={12}
+                stroke="var(--muted-foreground)"
+                tick={CHART_AXIS_TICK}
                 tickLine={false}
                 axisLine={false}
-                width={32}
+                width={CHART_Y_AXIS_WIDTH}
                 allowDecimals={false}
               />
-              <Tooltip
-                cursor={{ fill: "var(--muted)" }}
-                contentStyle={{
-                  background: "var(--background)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-              />
+              <Tooltip cursor={{ fill: "var(--muted)" }} contentStyle={CHART_TOOLTIP_STYLE} />
               <Bar
                 dataKey="value"
                 fill="currentColor"
-                radius={[4, 4, 0, 0]}
-                className="fill-primary"
+                radius={[CHART_BAR_RADIUS, CHART_BAR_RADIUS, 0, 0]}
+                className="fill-chart-1"
               />
             </BarChart>
           </ResponsiveContainer>
