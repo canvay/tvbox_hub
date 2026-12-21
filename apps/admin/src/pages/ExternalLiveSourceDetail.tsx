@@ -180,7 +180,8 @@ function ExternalLiveSourceDetailPage({
   const [checkResults, setCheckResults] = useState<Record<string, LiveLineCheckResult>>({});
   const [openRaw, setOpenRaw] = useState(false);
   const [openWarnings, setOpenWarnings] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   /** 每次解析后重置草稿、勾选、展开与检测结果 */
   const applyParsed = useCallback((body: ParsedResult) => {
@@ -218,7 +219,8 @@ function ExternalLiveSourceDetailPage({
   }, [load]);
 
   const doRefresh = async () => {
-    setBusy(true);
+    if (refreshing) return;
+    setRefreshing(true);
     try {
       const res = await fetch(`/api/external-live-sources/${id}/raw`, { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
@@ -226,7 +228,7 @@ function ExternalLiveSourceDetailPage({
       notify.success("快照已更新，已自动解析");
       await load();
     } finally {
-      setBusy(false);
+      setRefreshing(false);
     }
   };
 
@@ -263,6 +265,7 @@ function ExternalLiveSourceDetailPage({
 
   /** 勾选的频道检测其全部线路，勾选的单条线路单独检测；结果均按线路 key 写回 */
   const doCheckSelected = async () => {
+    if (checkingSelected) return;
     const entries: { keys: string[]; urls: LiveLine[] }[] = [];
     viewGroups.forEach((g, gi) => {
       g.channels.forEach((ch, ci) => {
@@ -411,13 +414,13 @@ function ExternalLiveSourceDetailPage({
   };
 
   const doImport = async () => {
-    if (!draft) return;
+    if (!draft || importing) return;
     const chosen = draft.flatMap((g, gi) => {
       const channels = g.channels.filter((_, ci) => selected.has(keyOf(gi, ci)));
       return channels.length ? [{ ...g, channels }] : [];
     });
     if (chosen.length === 0) return notify.error("请至少勾选一个频道");
-    setBusy(true);
+    setImporting(true);
     try {
       const res = await fetch(`/api/external-live-sources/${id}/import`, {
         method: "POST",
@@ -437,7 +440,7 @@ function ExternalLiveSourceDetailPage({
       setSelected(new Set());
       await load();
     } finally {
-      setBusy(false);
+      setImporting(false);
     }
   };
 
@@ -648,8 +651,8 @@ function ExternalLiveSourceDetailPage({
               <ArrowLeft />
               返回
             </Button>
-            <Button onClick={() => void doRefresh()} disabled={busy}>
-              <RefreshCw />
+            <Button onClick={() => void doRefresh()} disabled={refreshing}>
+              {refreshing ? <Spinner className="py-0" /> : <RefreshCw />}
               更新
             </Button>
           </>
@@ -687,7 +690,7 @@ function ExternalLiveSourceDetailPage({
         )}
       </CollapsibleSection>
 
-      {busy && <Spinner />}
+      {refreshing && <Spinner />}
 
       {/* 解析结果区 */}
       {parsed && (
@@ -808,9 +811,11 @@ function ExternalLiveSourceDetailPage({
             onClick={() => void doCheckSelected()}
             disabled={checkingSelected}
           >
-            {checkingSelected ? "检测中…" : "批量检测线路"}
+            {checkingSelected && <Spinner className="py-0" />}
+            批量检测线路
           </Button>
-          <Button size="sm" onClick={() => void doImport()} disabled={busy}>
+          <Button size="sm" onClick={() => void doImport()} disabled={importing}>
+            {importing && <Spinner className="py-0" />}
             导入勾选
           </Button>
         </div>

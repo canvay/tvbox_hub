@@ -40,6 +40,7 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     const next: Record<string, string> = {};
     if (!currentPassword) next.currentPassword = "请输入当前密码";
     const trimmed = username.trim();

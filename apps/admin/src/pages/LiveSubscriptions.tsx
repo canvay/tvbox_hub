@@ -102,6 +102,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     playerType?: string;
     form?: string;
   }>({});
+  const [savingEdit, setSavingEdit] = useState(false);
 
   /* 频道线路抽屉：仅可从频道已有线路中增删，线路内容只读 */
   const [lineChannel, setLineChannel] = useState<LiveChannel | null>(null);
@@ -120,6 +121,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     playerType?: string;
     form?: string;
   }>({});
+  const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<LiveSubscription | null>(null);
   /* 原文（TXT）视图内容 */
   const [txtContent, setTxtContent] = useState("");
@@ -542,7 +544,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
   }
 
   async function handleSave() {
-    if (!current) return;
+    if (!current || savingEdit) return;
     const name = form.name.trim();
     const playerType = form.playerType.trim();
     const errors: { name?: string; playerType?: string } = {};
@@ -551,39 +553,45 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     setEditErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
-    const baseRes = await fetch(`/api/live-subscriptions/${current.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        epg: form.epg.trim(),
-        playerType: playerType ? Number(playerType) : null,
-      }),
-    });
-    if (!baseRes.ok) {
-      const body = (await baseRes.json().catch(() => ({}))) as { error?: string };
-      setEditErrors({ form: body.error ?? "保存基本信息失败" });
-      return;
+    setSavingEdit(true);
+    try {
+      const baseRes = await fetch(`/api/live-subscriptions/${current.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          epg: form.epg.trim(),
+          playerType: playerType ? Number(playerType) : null,
+        }),
+      });
+      if (!baseRes.ok) {
+        const body = (await baseRes.json().catch(() => ({}))) as { error?: string };
+        setEditErrors({ form: body.error ?? "保存基本信息失败" });
+        return;
+      }
+      const memberRes = await fetch(`/api/live-subscriptions/${current.id}/groups`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupIds: selectedIds }),
+      });
+      if (!memberRes.ok) {
+        const body = (await memberRes.json().catch(() => ({}))) as { error?: string };
+        setEditErrors({ form: body.error ?? "保存频道组失败" });
+        return;
+      }
+      if (!(await saveChannelOrders())) return;
+      notify.success("订阅已保存");
+      setChannelOrderDrafts({});
+      setMode("view");
+      await load();
+    } finally {
+      setSavingEdit(false);
     }
-    const memberRes = await fetch(`/api/live-subscriptions/${current.id}/groups`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupIds: selectedIds }),
-    });
-    if (!memberRes.ok) {
-      const body = (await memberRes.json().catch(() => ({}))) as { error?: string };
-      setEditErrors({ form: body.error ?? "保存频道组失败" });
-      return;
-    }
-    if (!(await saveChannelOrders())) return;
-    notify.success("订阅已保存");
-    setChannelOrderDrafts({});
-    setMode("view");
-    await load();
   }
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
+    if (creating) return;
     const errors: { name?: string; slug?: string; playerType?: string } = {};
     const name = createForm.name.trim();
     const slug = createForm.slug.trim();
@@ -594,26 +602,31 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     if (playerType && !/^-?\d+$/.test(playerType)) errors.playerType = "playerType 必须是整数";
     setCreateErrors(errors);
     if (Object.keys(errors).length > 0) return;
-    const res = await fetch("/api/live-subscriptions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        slug,
-        epg: createForm.epg.trim(),
-        playerType: playerType ? Number(playerType) : null,
-      }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setCreateErrors({ form: body.error ?? "创建失败" });
-      return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/live-subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          slug,
+          epg: createForm.epg.trim(),
+          playerType: playerType ? Number(playerType) : null,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setCreateErrors({ form: body.error ?? "创建失败" });
+        return;
+      }
+      notify.success("订阅已创建");
+      setCreateOpen(false);
+      setCreateForm(EMPTY_FORM);
+      setCreateErrors({});
+      await load();
+    } finally {
+      setCreating(false);
     }
-    notify.success("订阅已创建");
-    setCreateOpen(false);
-    setCreateForm(EMPTY_FORM);
-    setCreateErrors({});
-    await load();
   }
 
   async function handleDelete() {
@@ -936,7 +949,12 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                 <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>
                   取消
                 </Button>
-                <Button data-testid="save-subscription" onClick={() => void handleSave()}>
+                <Button
+                  data-testid="save-subscription"
+                  disabled={savingEdit}
+                  onClick={() => void handleSave()}
+                >
+                  {savingEdit && <Spinner className="py-0" />}
                   保存
                 </Button>
               </>
@@ -1275,6 +1293,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
               disabled={lineSaving}
               onClick={() => void handleSaveLines()}
             >
+              {lineSaving && <Spinner className="py-0" />}
               保存
             </Button>
           </SheetFooter>
@@ -1466,7 +1485,10 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                 <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
                   取消
                 </Button>
-                <Button type="submit">确定</Button>
+                <Button type="submit" disabled={creating}>
+                  {creating && <Spinner className="py-0" />}
+                  确定
+                </Button>
               </DialogFooter>
             </FieldGroup>
           </form>

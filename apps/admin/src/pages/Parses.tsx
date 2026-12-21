@@ -77,6 +77,7 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ParseFormState>(EMPTY_PARSE_FORM);
   const [formErrors, setFormErrors] = useState<{ name?: string; url?: string; form?: string }>({});
+  const [savingParse, setSavingParse] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Parse | null>(null);
 
   const load = useCallback(async () => {
@@ -113,30 +114,36 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
+    if (savingParse) return;
     const nextErrors: { name?: string; url?: string } = {};
     if (!form.name.trim()) nextErrors.name = "请输入解析接口名称";
     if (!form.url.trim()) nextErrors.url = "请输入解析地址";
     setFormErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
-    const url = editing ? `/api/parses/${editing.id}` : "/api/parses";
-    const res = await fetch(url, {
-      method: editing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: form.name.trim(),
-        type: Number(form.type),
-        url: form.url.trim(),
-      }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setFormErrors({ form: body.error ?? "保存失败" });
-      return;
+    setSavingParse(true);
+    try {
+      const url = editing ? `/api/parses/${editing.id}` : "/api/parses";
+      const res = await fetch(url, {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          type: Number(form.type),
+          url: form.url.trim(),
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setFormErrors({ form: body.error ?? "保存失败" });
+        return;
+      }
+      notify.success(editing ? "解析接口已更新" : "解析接口已添加");
+      setFormOpen(false);
+      setEditing(null);
+      await load();
+    } finally {
+      setSavingParse(false);
     }
-    notify.success(editing ? "解析接口已更新" : "解析接口已添加");
-    setFormOpen(false);
-    setEditing(null);
-    await load();
   }
 
   async function handleDelete(parse: Parse) {
@@ -241,6 +248,7 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
 
   async function handleFlagAdd(e: FormEvent) {
     e.preventDefault();
+    if (flagBusy) return;
     const value = newFlag.trim();
     if (!value) {
       setFlagErrors({ value: "标记值不能为空" });
@@ -379,7 +387,7 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                             variant="secondary"
                             disabled={flagBusy || !newFlag.trim()}
                           >
-                            <Plus />
+                            {flagBusy ? <Spinner className="py-0" /> : <Plus />}
                             新增标记
                           </Button>
                         </div>
@@ -491,7 +499,10 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                 <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
                   取消
                 </Button>
-                <Button type="submit">确定</Button>
+                <Button type="submit" disabled={savingParse}>
+                  {savingParse && <Spinner className="py-0" />}
+                  确定
+                </Button>
               </DialogFooter>
             </FieldGroup>
           </form>

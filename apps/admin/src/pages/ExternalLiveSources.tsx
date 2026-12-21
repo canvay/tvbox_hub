@@ -49,6 +49,7 @@ import {
 import { ExternalLink } from "@/components/external-link";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Select,
   SelectContent,
@@ -106,6 +107,7 @@ function ExternalLiveSourcesPage() {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [nameTouched, setNameTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savingForm, setSavingForm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ExternalLiveSource | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
@@ -150,33 +152,42 @@ function ExternalLiveSourcesPage() {
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
+    if (savingForm) return;
     // 地址填完直接回车提交时 blur 可能尚未触发，这里兜底再取一次文件名
     const name = form.name.trim() || (!nameTouched ? deriveNameFromUrl(form.url) : "");
-    const res = await fetch(
-      editing ? `/api/external-live-sources/${editing.id}` : "/api/external-live-sources",
-      {
-        method: editing ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          ...(!editing ? { url: form.url.trim() } : {}),
-          epg: form.epg.trim(),
-          playerType: form.playerType === PLAYER_TYPE_NONE ? null : Number(form.playerType),
-        }),
-      },
-    );
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      hasSnapshot?: boolean;
-    };
-    if (!res.ok) return setError(body.error ?? "保存失败");
-    setFormOpen(false);
-    if (!editing && body.hasSnapshot === false) {
-      notify.warning("已添加，但首次拉取失败，可稍后点「重新拉取」补抓");
-    } else {
-      notify.success(editing ? "已更新" : "已添加并抓取");
+    setSavingForm(true);
+    try {
+      const res = await fetch(
+        editing ? `/api/external-live-sources/${editing.id}` : "/api/external-live-sources",
+        {
+          method: editing ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            ...(!editing ? { url: form.url.trim() } : {}),
+            epg: form.epg.trim(),
+            playerType: form.playerType === PLAYER_TYPE_NONE ? null : Number(form.playerType),
+          }),
+        },
+      );
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        hasSnapshot?: boolean;
+      };
+      if (!res.ok) {
+        setError(body.error ?? "保存失败");
+        return;
+      }
+      setFormOpen(false);
+      if (!editing && body.hasSnapshot === false) {
+        notify.warning("已添加，但首次拉取失败，可稍后点「重新拉取」补抓");
+      } else {
+        notify.success(editing ? "已更新" : "已添加并抓取");
+      }
+      await load();
+    } finally {
+      setSavingForm(false);
     }
-    await load();
   }
 
   async function handleDelete() {
@@ -554,7 +565,10 @@ function ExternalLiveSourcesPage() {
                 <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
                   取消
                 </Button>
-                <Button type="submit">确定</Button>
+                <Button type="submit" disabled={savingForm}>
+                  {savingForm && <Spinner className="py-0" />}
+                  确定
+                </Button>
               </DialogFooter>
             </FieldGroup>
           </form>

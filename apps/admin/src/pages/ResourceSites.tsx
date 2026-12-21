@@ -32,6 +32,7 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
 import { ResourceSiteDrawer, type ResourceSiteDrawerMode } from "@/components/resource-site-drawer";
@@ -117,7 +118,7 @@ function ResourceSitesPage() {
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (saving || !validateForm()) return;
     setSaving(true);
     try {
       const res = await fetch("/api/resource-sites", {
@@ -573,6 +574,7 @@ function ResourceSitesPage() {
                   取消
                 </Button>
                 <Button type="submit" disabled={saving}>
+                  {saving && <Spinner className="py-0" />}
                   确定
                 </Button>
               </DialogFooter>

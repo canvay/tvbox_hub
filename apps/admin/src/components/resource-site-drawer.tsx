@@ -124,7 +124,7 @@ export function ResourceSiteDrawer({
 
   async function handleSaveSite(e: FormEvent) {
     e.preventDefault();
-    if (!detail || !validateSiteForm()) return;
+    if (!detail || savingSite || !validateSiteForm()) return;
     setSavingSite(true);
     try {
       const res = await fetch(`/api/resource-sites/${detail.site.id}`, {
@@ -651,6 +651,7 @@ export function ResourceSiteDrawer({
                             form="resource-site-edit-form"
                             disabled={savingSite}
                           >
+                            {savingSite && <Spinner className="py-0" />}
                             保存
                           </Button>
                         </>
