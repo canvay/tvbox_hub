@@ -581,7 +581,7 @@ function SitesPage() {
           }
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "编辑站点接口" : "添加站点接口"}</DialogTitle>
           </DialogHeader>

@@ -58,6 +58,14 @@
   --z-popover: 50;
   --z-toast: 100;
 
+  /* 页面布局常量：长内容区最大高度与宽弹窗宽度（避免页面散落任意值） */
+  --code-view-max-height: 26rem;
+  --code-view-max-height-tall: 32rem;
+  --list-view-max-height: 60vh;
+  --preview-media-max-height: 65vh;
+  --dialog-width-wide: min(92vw, 40rem);
+  --dialog-width-wider: min(92vw, 44rem);
+
   /* 图表色：shadcn-admin 精确色值 */
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);

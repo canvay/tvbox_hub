@@ -374,7 +374,7 @@ function LiveChannelsPage() {
           <DialogHeader>
             <DialogTitle>{viewLinesChannel?.name ?? ""} 的线路</DialogTitle>
           </DialogHeader>
-          <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+          <ol className="flex max-h-(--list-view-max-height) flex-col gap-2 overflow-y-auto">
             {(viewLinesChannel?.urls ?? []).map((line, index) => (
               <li key={index} className="flex flex-col gap-0.5 rounded-md border px-3 py-2">
                 <span className="text-sm font-medium">

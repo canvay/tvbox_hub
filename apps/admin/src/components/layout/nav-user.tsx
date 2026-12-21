@@ -33,7 +33,7 @@ export function NavUser({ user }: NavUserProps) {
               data-testid="account-menu-trigger"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 rounded-lg">
+              <Avatar className="size-8 rounded-lg">
                 <AvatarFallback className="rounded-lg">
                   {user.name.slice(0, 1).toUpperCase()}
                 </AvatarFallback>
@@ -55,7 +55,7 @@ export function NavUser({ user }: NavUserProps) {
           >
             <DropdownMenuLabel className="font-normal">
               <div className="flex items-center gap-2 px-1 py-1.5 text-sm">
-                <Avatar className="h-8 w-8 rounded-lg">
+                <Avatar className="size-8 rounded-lg">
                   <AvatarFallback className="rounded-lg">
                     {user.name.slice(0, 1).toUpperCase()}
                   </AvatarFallback>

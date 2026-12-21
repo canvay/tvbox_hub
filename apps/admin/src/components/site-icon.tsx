@@ -20,7 +20,7 @@ export function SiteIcon({ url, name, host }: { url: string | null; name: string
     <span
       title={name}
       aria-hidden
-      className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] font-semibold leading-none text-muted-foreground"
+      className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-xs font-semibold leading-none text-muted-foreground"
     >
       {name.trim().charAt(0).toUpperCase() || "?"}
     </span>
