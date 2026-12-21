@@ -5,6 +5,7 @@ import {
   type TargetHostResult,
 } from "@tvbox-hub/shared";
 import { extractTargetHostsFromScript, loadRuleText } from "../spider-host.js";
+import { BROWSER_UA, TVBOX_UA } from "../user-agent.js";
 
 export interface HealthCheckResult {
   ok: boolean;
@@ -87,8 +88,6 @@ function siteBaseUrl(normalized: string): string {
 }
 
 const TIMEOUT_MS = 8000;
-const MOBILE_UA =
-  "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
 
 /** 与 URL 类型无关的判定：把 ac=list 参数补齐（已有 ac 参数则原样使用） */
 function withAcList(url: string): string {
@@ -137,7 +136,7 @@ export async function checkHostConnectivity(
     const target = siteBaseUrl(normalized);
     const response = await fetchFn(target, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { "User-Agent": MOBILE_UA },
+      headers: { "User-Agent": BROWSER_UA },
       redirect: "follow",
     });
     // 检测连通性的同时抓一页文本提取站点名称与图标；读取失败不影响连通性判定
@@ -229,7 +228,7 @@ export async function performCheck(
         try {
           await fetchFn(hostUrl(host), {
             signal: AbortSignal.timeout(TIMEOUT_MS),
-            headers: { "User-Agent": MOBILE_UA },
+            headers: { "User-Agent": BROWSER_UA },
             redirect: "follow",
           });
           return { host, ok: true, latencyMs: Date.now() - t0 };
@@ -275,7 +274,7 @@ export async function performCheck(
   try {
     const res = await fetchFn(target, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { "User-Agent": "Mozilla/5.0 (TVBox Hub health check)" },
+      headers: { "User-Agent": TVBOX_UA },
     });
     const latencyMs = elapsed();
 

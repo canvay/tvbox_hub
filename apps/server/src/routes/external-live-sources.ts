@@ -14,9 +14,9 @@ import type { AppDatabase } from "../db/index.js";
 import { externalLiveSources } from "../db/schema.js";
 import { fetchConfigText } from "../config-fetch.js";
 import { importParsedGroups } from "./lives.js";
+import { TVBOX_UA } from "../user-agent.js";
 
 const CHECK_TIMEOUT_MS = 8000;
-const CHECK_UA = "Mozilla/5.0 (TVBox Hub connectivity check)";
 const BATCH_MAX = 100;
 
 /** 连通性探测：GET 订阅地址，2xx 即连通；不解析内容、不改写快照（结果由路由层写入健康状态） */
@@ -28,7 +28,7 @@ async function probeConnectivity(
   try {
     const res = await fetchFn(url, {
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-      headers: { "User-Agent": CHECK_UA },
+      headers: { "User-Agent": TVBOX_UA },
       redirect: "follow",
     });
     const latencyMs = Date.now() - started;

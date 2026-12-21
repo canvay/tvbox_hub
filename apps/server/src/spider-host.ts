@@ -1,5 +1,6 @@
 import { extractHost } from "@tvbox-hub/shared";
 import { fetchRemoteText } from "./config-fetch.js";
+import { TVBOX_UA } from "./user-agent.js";
 
 /** 单条脚本抓取超时与最大读取长度 */
 const RULE_FETCH_TIMEOUT_MS = 12_000;
@@ -41,7 +42,7 @@ export async function fetchRuleText(
 ): Promise<{ text: string; via: string }> {
   return fetchRemoteText(url, fetchFn, {
     timeoutMs: RULE_FETCH_TIMEOUT_MS,
-    userAgent: "Mozilla/5.0 (Linux; Android 13; TVBox Hub spider check)",
+    userAgent: TVBOX_UA,
     maxBytes: RULE_MAX_BYTES,
   });
 }
