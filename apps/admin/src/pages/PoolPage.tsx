@@ -29,8 +29,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 import { WallpaperTile } from "@/components/wallpaper-tile";
@@ -218,6 +218,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
 
   /* 新增 / 编辑弹窗、删除确认 */
   const [form, setForm] = useState<FormState | null>(null);
+  const [formErrors, setFormErrors] = useState<{ name?: string; url?: string; form?: string }>({});
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
@@ -262,6 +263,11 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     })();
   }, [load]);
 
+  function openForm(next: FormState | null) {
+    setFormErrors({});
+    setForm(next);
+  }
+
   async function handleError(res: Response, fallback: string) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     notify.error(body.error ?? fallback);
@@ -273,15 +279,18 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     if (!form) return;
     const name = form.name.trim();
     const url = form.url.trim();
-    if (!name) return notify.error(`${meta.kindLabel}名称不能为空`);
+    const nextErrors: { name?: string; url?: string } = {};
+    if (!name) nextErrors.name = `${meta.kindLabel}名称不能为空`;
     const isEdit = form.mode === "edit";
     /* 壁纸编辑态地址锁定不可改，仅新增时校验地址 */
     if (!(kind === "wallpapers" && isEdit)) {
-      if (!url) return notify.error(`${meta.kindLabel}地址不能为空`);
-      if (!isHttpUrl(url)) {
-        return notify.error(`${meta.kindLabel}地址必须是 http(s):// 开头的 URL`);
+      if (!url) nextErrors.url = `${meta.kindLabel}地址不能为空`;
+      else if (!isHttpUrl(url)) {
+        nextErrors.url = `${meta.kindLabel}地址必须是 http(s):// 开头的 URL`;
       }
     }
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/settings-pools/${meta.path}${isEdit ? `/${form.id}` : ""}`, {
@@ -291,9 +300,13 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
           kind === "spider-jars" ? { name, url, md5: form.md5.trim() } : { name, url },
         ),
       });
-      if (!res.ok) return handleError(res, isEdit ? "保存失败" : "添加失败");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        setFormErrors({ form: body.error ?? (isEdit ? "保存失败" : "添加失败") });
+        return;
+      }
       notify.success(isEdit ? "已保存" : `已添加${meta.kindLabel}：${name}`);
-      setForm(null);
+      openForm(null);
       await load();
     } finally {
       setBusy(false);
@@ -321,7 +334,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   const jarColumns = makeJarColumns({
     onViewInterfaces: (item) => void openInterfaces(item),
     onEdit: (item) =>
-      setForm({
+      openForm({
         mode: "edit",
         id: item.id,
         name: item.name,
@@ -374,7 +387,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         title={meta.title}
         description={meta.description}
         actions={
-          <Button onClick={() => setForm({ mode: "add", ...EMPTY_FIELDS })}>
+          <Button onClick={() => openForm({ mode: "add", ...EMPTY_FIELDS })}>
             <Plus />
             添加
           </Button>
@@ -409,7 +422,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
                 item={item}
                 onPreview={() => setPreviewing(item)}
                 onEdit={() =>
-                  setForm({
+                  openForm({
                     mode: "edit",
                     id: item.id,
                     name: item.name,
@@ -427,7 +440,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
       </div>
 
       {/* 新增 / 编辑弹窗 */}
-      <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>
+      <Dialog open={form !== null} onOpenChange={(open) => !open && openForm(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -436,53 +449,66 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
             </DialogTitle>
           </DialogHeader>
           {form && (
-            <form onSubmit={(e) => void submitForm(e)} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="pool-form-name">{meta.nameLabel}</Label>
-                <Input
-                  id="pool-form-name"
-                  placeholder={
-                    form.mode === "add"
-                      ? `${meta.kindLabel}名称，如 ${kind === "wallpapers" ? "客厅默认" : "社区 jar"}`
-                      : undefined
-                  }
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="pool-form-url">{meta.urlLabel}</Label>
-                <Input
-                  id="pool-form-url"
-                  disabled={kind === "wallpapers" && form.mode === "edit"}
-                  placeholder={
-                    form.mode === "add"
-                      ? `https://…/${kind === "wallpapers" ? "wallpaper.jpg" : "spider.jar"}`
-                      : undefined
-                  }
-                  value={form.url}
-                  onChange={(e) => setForm({ ...form, url: e.target.value })}
-                />
-              </div>
-              {kind === "spider-jars" && (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="pool-form-md5">md5（可选）</Label>
+            <form onSubmit={(e) => void submitForm(e)}>
+              <FieldGroup>
+                <Field data-invalid={!!formErrors.name}>
+                  <FieldLabel htmlFor="pool-form-name">{meta.nameLabel}</FieldLabel>
                   <Input
-                    id="pool-form-md5"
-                    placeholder="粘贴带 ;md5; 后缀的地址会自动解析，也可手工填写"
-                    value={form.md5}
-                    onChange={(e) => setForm({ ...form, md5: e.target.value })}
+                    id="pool-form-name"
+                    placeholder={
+                      form.mode === "add"
+                        ? `${meta.kindLabel}名称，如 ${kind === "wallpapers" ? "客厅默认" : "社区 jar"}`
+                        : undefined
+                    }
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    aria-invalid={!!formErrors.name}
+                    aria-describedby={formErrors.name ? "pool-form-name-error" : undefined}
                   />
-                </div>
-              )}
-              <DialogFooter>
-                <Button type="button" variant="secondary" onClick={() => setForm(null)}>
-                  取消
-                </Button>
-                <Button type="submit" disabled={busy}>
-                  确定
-                </Button>
-              </DialogFooter>
+                  {formErrors.name && (
+                    <FieldError id="pool-form-name-error">{formErrors.name}</FieldError>
+                  )}
+                </Field>
+                <Field data-invalid={!!formErrors.url}>
+                  <FieldLabel htmlFor="pool-form-url">{meta.urlLabel}</FieldLabel>
+                  <Input
+                    id="pool-form-url"
+                    disabled={kind === "wallpapers" && form.mode === "edit"}
+                    placeholder={
+                      form.mode === "add"
+                        ? `https://…/${kind === "wallpapers" ? "wallpaper.jpg" : "spider.jar"}`
+                        : undefined
+                    }
+                    value={form.url}
+                    onChange={(e) => setForm({ ...form, url: e.target.value })}
+                    aria-invalid={!!formErrors.url}
+                    aria-describedby={formErrors.url ? "pool-form-url-error" : undefined}
+                  />
+                  {formErrors.url && (
+                    <FieldError id="pool-form-url-error">{formErrors.url}</FieldError>
+                  )}
+                </Field>
+                {kind === "spider-jars" && (
+                  <Field>
+                    <FieldLabel htmlFor="pool-form-md5">md5（可选）</FieldLabel>
+                    <Input
+                      id="pool-form-md5"
+                      placeholder="粘贴带 ;md5; 后缀的地址会自动解析，也可手工填写"
+                      value={form.md5}
+                      onChange={(e) => setForm({ ...form, md5: e.target.value })}
+                    />
+                  </Field>
+                )}
+                {formErrors.form && <FieldError>{formErrors.form}</FieldError>}
+                <DialogFooter>
+                  <Button type="button" variant="secondary" onClick={() => openForm(null)}>
+                    取消
+                  </Button>
+                  <Button type="submit" disabled={busy}>
+                    确定
+                  </Button>
+                </DialogFooter>
+              </FieldGroup>
             </form>
           )}
         </DialogContent>

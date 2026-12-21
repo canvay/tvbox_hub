@@ -12,6 +12,27 @@ async function closeFacet(page: Page, title: string) {
   if ((await trigger.getAttribute("data-state")) === "open") await trigger.click();
 }
 
+test("外部数据源弹窗空提交：字段内联错误并关联无障碍属性", async ({ page }) => {
+  await page.goto("/");
+  await clickNavLink(page, "配置源");
+  await page.getByRole("button", { name: "添加" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "确定" }).click();
+
+  for (const [label, message] of [
+    ["名称", "名称不能为空"],
+    ["配置地址", "地址必须是 http(s):// 开头的 URL"],
+  ] as const) {
+    const input = dialog.getByLabel(label, { exact: true });
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    const describedBy = await input.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const error = dialog.locator(`#${describedBy}`);
+    await expect(error).toHaveAttribute("role", "alert");
+    await expect(error).toHaveText(message);
+  }
+});
+
 /**
  * 配置管理旅程（票 20）：
  * 接口页无导入入口 → 建站点接口并写备注 → 外部数据源新增/检测 → 详情页解析导入

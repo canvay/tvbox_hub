@@ -22,8 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { LiveLineEditor } from "@/components/live-line-editor";
 import { isLinesTextValid, parseLiveLinesText, serializeLiveLinesText } from "@/lib/live-lines";
 
@@ -47,7 +47,11 @@ function LiveChannelsPage() {
   const [editingChannel, setEditingChannel] = useState<ChannelRow | null>(null);
   const [channelName, setChannelName] = useState("");
   const [channelLines, setChannelLines] = useState("");
-  const [channelError, setChannelError] = useState<string | null>(null);
+  const [channelErrors, setChannelErrors] = useState<{
+    name?: string;
+    lines?: string;
+    form?: string;
+  }>({});
 
   const [viewLinesChannel, setViewLinesChannel] = useState<ChannelRow | null>(null);
   const [deleteChannel, setDeleteChannel] = useState<ChannelRow | null>(null);
@@ -83,16 +87,19 @@ function LiveChannelsPage() {
     setEditingChannel(channel);
     setChannelName(channel?.name ?? "");
     setChannelLines(channel?.urls.length ? serializeLiveLinesText(channel.urls) : "");
-    setChannelError(null);
+    setChannelErrors({});
     setChannelModalOpen(true);
   }, []);
 
   async function handleSaveChannel(e: FormEvent) {
     e.preventDefault();
-    if (!channelName.trim()) return setChannelError("请输入频道名称");
+    const nextErrors: { name?: string; lines?: string } = {};
+    if (!channelName.trim()) nextErrors.name = "请输入频道名称";
     if (!isLinesTextValid(channelLines)) {
-      return setChannelError("每条线路都需填写以 http(s):// 开头的地址，且至少一条");
+      nextErrors.lines = "每条线路都需填写以 http(s):// 开头的地址，且至少一条";
     }
+    setChannelErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
     const res = await fetch(
       editingChannel ? `/api/lives/channels/${editingChannel.id}` : "/api/lives/channels",
@@ -106,7 +113,7 @@ function LiveChannelsPage() {
       },
     );
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) return setChannelError(body.error ?? "保存失败");
+    if (!res.ok) return setChannelErrors({ form: body.error ?? "保存失败" });
 
     notify.success(editingChannel ? "频道已更新" : "频道已添加");
     setChannelModalOpen(false);
@@ -309,34 +316,51 @@ function LiveChannelsPage() {
           <DialogHeader>
             <DialogTitle>{editingChannel ? "编辑频道" : "添加频道"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSaveChannel} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="channel-name">频道名称</Label>
-              <Input
-                id="channel-name"
-                placeholder="如：CCTV-1"
-                maxLength={50}
-                value={channelName}
-                onChange={(e) => setChannelName(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>播放线路</Label>
-              <LiveLineEditor
-                value={channelLines}
-                onChange={(next) => {
-                  setChannelLines(next);
-                  setChannelError(null);
-                }}
-              />
-              {channelError && <p className="text-xs text-danger">{channelError}</p>}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setChannelModalOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit">确定</Button>
-            </DialogFooter>
+          <form onSubmit={handleSaveChannel}>
+            <FieldGroup>
+              <Field data-invalid={!!channelErrors.name}>
+                <FieldLabel htmlFor="channel-name">频道名称</FieldLabel>
+                <Input
+                  id="channel-name"
+                  placeholder="如：CCTV-1"
+                  maxLength={50}
+                  value={channelName}
+                  onChange={(e) => setChannelName(e.target.value)}
+                  aria-invalid={!!channelErrors.name}
+                  aria-describedby={channelErrors.name ? "channel-name-error" : undefined}
+                />
+                {channelErrors.name && (
+                  <FieldError id="channel-name-error">{channelErrors.name}</FieldError>
+                )}
+              </Field>
+              <Field
+                data-invalid={
+                  !!channelErrors.lines || parseLiveLinesText(channelLines).invalid.length > 0
+                }
+              >
+                <FieldLabel htmlFor="channel-lines">播放线路</FieldLabel>
+                <LiveLineEditor
+                  id="channel-lines"
+                  value={channelLines}
+                  error={channelErrors.lines}
+                  onChange={(next) => {
+                    setChannelLines(next);
+                    setChannelErrors((prev) => ({ ...prev, lines: undefined, form: undefined }));
+                  }}
+                />
+              </Field>
+              {channelErrors.form && <FieldError>{channelErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setChannelModalOpen(false)}
+                >
+                  取消
+                </Button>
+                <Button type="submit">确定</Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>
