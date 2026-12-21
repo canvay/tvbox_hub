@@ -178,6 +178,43 @@ test("编辑方案名称为空提交：字段内联错误并关联无障碍属�
   }
 });
 
+test("主从列表键盘可访问性：Tab 聚焦、Enter/Space 选择并显示删除操作", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
+  const res = await page.request.post("/api/profiles", {
+    data: { name: "e2e键盘方案", slug: "e2e-keyboard" },
+  });
+  expect(res.status()).toBe(201);
+  try {
+    await clickNavLink(page, "配置接口");
+    const item = page.getByRole("listitem").filter({ hasText: "e2e键盘方案" });
+    const selectButton = item.getByRole("button", { name: /e2e键盘方案/ });
+    const deleteButton = item.getByRole("button", { name: "删除" });
+
+    await selectButton.focus();
+    await expect(selectButton).toBeFocused();
+    // 键盘聚焦列表项时操作区可见且可 Tab 进入删除按钮
+    await expect(deleteButton.locator("..")).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Tab");
+    await expect(deleteButton).toBeFocused();
+
+    // Enter 选中并打开详情
+    await selectButton.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("方案详情：e2e键盘方案")).toBeVisible();
+    await expect(selectButton).toHaveAttribute("aria-current", "true");
+
+    // Space 同样可选中默认方案
+    const defaultItem = page.getByRole("listitem").filter({ hasText: "默认方案" });
+    const defaultSelect = defaultItem.getByRole("button").first();
+    await defaultSelect.focus();
+    await page.keyboard.press(" ");
+    await expect(page.getByText("方案详情：默认方案")).toBeVisible();
+  } finally {
+    await page.request.delete("/api/profiles/e2e-keyboard").catch(() => {});
+  }
+});
+
 test("方案编辑站点区：站点库 / 未管理站点添加、接口切换、批量移除", async ({ page }) => {
   await page.goto("/");
   // 等应用就绪再发 API 请求

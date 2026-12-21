@@ -1,7 +1,7 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ConfirmDialog, JsonViewThemed, notify, StateEmpty } from "@/components/common";
-import { ArrowLeft, Copy, Layers, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog, JsonViewThemed, MasterDetailLayout, notify } from "@/components/common";
+import { Copy, Layers, Pencil } from "lucide-react";
 import type {
   LiveSubscription,
   Parse,
@@ -25,9 +25,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
 import { ExternalLink } from "@/components/external-link";
 import {
   Select,
@@ -1003,7 +1001,7 @@ function ProfilesPage() {
 
   /** 方案名称 + 输出地址：编辑态与只读态共用，避免重复 JSX */
   const basicInfoBlock = (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <div className="flex flex-col gap-1.5">
         {editing ? (
           <Field data-invalid={!!saveErrors.name}>
@@ -1063,342 +1061,255 @@ function ProfilesPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <section className="relative flex h-full min-h-0 gap-6">
-        {/* 左：方案列表（chats 布局的侧栏列） */}
-        <div className="flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80">
-          <div className="flex items-center justify-between py-2">
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold">接口方案</h1>
-              <Layers size={20} className="text-muted-foreground" />
-            </div>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="新建方案"
-              className="rounded-lg"
-              onClick={() => {
-                setCreateErrors({});
-                setCreateOpen(true);
-              }}
-            >
-              <Plus className="stroke-muted-foreground" />
-            </Button>
-          </div>
-          <ScrollArea className="-mx-3 h-full overflow-scroll p-3">
-            {profiles.length === 0 ? (
-              <StateEmpty description="还没有方案" />
-            ) : (
-              <ul className="divide-y divide-border">
-                {profiles.map((p) => (
-                  <li
-                    key={p.id}
-                    className={cn(
-                      "group flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2 text-start text-sm hover:bg-accent hover:text-accent-foreground",
-                      p.id === selectedId && "sm:bg-muted",
-                    )}
-                    onClick={() => {
-                      setSelectedId(p.id);
-                      setMobilePaneOpen(true);
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 font-medium">
-                        {p.name}
-                        {p.slug === "default" && <Lock className="size-3.5 text-subtle" />}
-                      </div>
-                      <div className="font-mono text-xs text-subtle">
-                        {p.slug === "default"
-                          ? "/api/config/repo.json"
-                          : `/api/config/p/${p.slug}.json`}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      {p.slug !== "default" && (
-                        <Button
-                          variant="link-danger"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTarget(p);
-                          }}
-                        >
-                          <Trash2 />
-                          删除
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+      <MasterDetailLayout
+        title="接口方案"
+        icon={Layers}
+        createLabel="新建方案"
+        onCreate={() => {
+          setCreateErrors({});
+          setCreateOpen(true);
+        }}
+        items={profiles.map((p) => ({
+          id: p.id,
+          title: p.name,
+          subtitle: p.slug === "default" ? "/api/config/repo.json" : `/api/config/p/${p.slug}.json`,
+          locked: p.slug === "default",
+        }))}
+        selectedId={selectedId}
+        onSelect={(id) => {
+          setSelectedId(id);
+          setMobilePaneOpen(true);
+        }}
+        onDelete={(id) => {
+          const target = profiles.find((p) => p.id === id);
+          if (target) setDeleteTarget(target);
+        }}
+        emptyListDescription="还没有方案"
+        hasDetail={current !== null}
+        detailTitle={`${editing ? "编辑方案" : showingContent ? "方案原文" : "方案详情"}：${name}`}
+        detailBadge={isDefault ? <Badge variant="outline">默认方案 · 地址固定</Badge> : undefined}
+        detailActions={
+          <>
+            {!editing && (
+              <Button variant="secondary" size="sm" onClick={toggleContent}>
+                {showingContent ? "返回详情" : "查看内容"}
+              </Button>
             )}
-          </ScrollArea>
-        </div>
-
-        {/* 右：方案详情 / 编辑器（chats 布局的详情面板，移动端覆盖全屏） */}
-        {current ? (
-          <div
-            className={cn(
-              "absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:flex sm:rounded-md",
-              mobilePaneOpen && "inset-s-0 flex",
+            {!editing && (
+              <Button
+                size="sm"
+                aria-label="编辑方案"
+                data-testid="edit-profile"
+                onClick={startEdit}
+              >
+                <Pencil />
+                编辑
+              </Button>
             )}
-          >
-            {/* 面板顶栏：标题 + 操作（保存/取消常驻可见） */}
-            <div className="flex flex-none items-center justify-between gap-2 bg-card p-4 shadow-sm sm:rounded-t-md">
-              <div className="flex min-w-0 items-center gap-2">
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="-ms-2 sm:hidden"
-                  aria-label="返回方案列表"
-                  onClick={() => setMobilePaneOpen(false)}
-                >
-                  <ArrowLeft />
+            {editing && (
+              <>
+                <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>
+                  取消编辑
                 </Button>
-                <div className="flex min-w-0 items-center gap-2 text-base font-semibold">
-                  <span className="truncate">
-                    {editing ? "编辑方案" : showingContent ? "方案原文" : "方案详情"}：{name}
-                  </span>
-                  {isDefault && <Badge variant="outline">默认方案 · 地址固定</Badge>}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {!editing && (
-                  <Button variant="secondary" size="sm" onClick={toggleContent}>
-                    {showingContent ? "返回详情" : "查看内容"}
-                  </Button>
-                )}
-                {!editing && (
-                  <Button
-                    size="sm"
-                    aria-label="编辑方案"
-                    data-testid="edit-profile"
-                    onClick={startEdit}
-                  >
-                    <Pencil />
-                    编辑
-                  </Button>
-                )}
-                {editing && (
-                  <>
-                    <Button variant="secondary" data-testid="cancel-edit" onClick={cancelEdit}>
-                      取消编辑
-                    </Button>
-                    <Button disabled={saving} onClick={() => void handleSave()}>
-                      保存方案
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* 面板内容：滚动 */}
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              {showingContent ? (
-                <div className="flex h-full min-h-0 flex-col" data-testid="config-json-block">
-                  {jsonLoading && <Spinner text="正在读取输出…" />}
-                  {jsonError && <p className="text-xs text-danger">加载失败：{jsonError}</p>}
-                  {jsonConfig && (
-                    <div
-                      data-testid="config-json"
-                      className="min-h-0 flex-1 overflow-auto rounded-base bg-muted p-4 text-xs"
-                    >
-                      <JsonViewThemed
-                        value={jsonConfig}
-                        displayDataTypes={false}
-                        shortenTextAfterLength={80}
-                      />
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-5">
-                  {basicInfoBlock}
-
-                  {!editing ? (
-                    /* ---------------- 只读视图：只展示当前配置 ---------------- */
-                    <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
-                      <TabsContent value="sites" className="flex flex-col gap-5">
-                        <SiteReadonlyTable rows={siteReadonlyRows} />
-                      </TabsContent>
-
-                      <TabsContent value="live" className="flex flex-col gap-5">
-                        <LiveReadonlyTable rows={liveReadonlyRows} />
-                      </TabsContent>
-
-                      <TabsContent value="parse" className="flex flex-col gap-5">
-                        <Section title="解析接口">
-                          <ParseReadonlyTable rows={parseReadonlyRows} />
-                        </Section>
-                        <Section title={`解析标记（已选 ${flagValues.length}）`}>
-                          <div className="flex flex-col gap-2">
-                            <span className="text-xs font-medium text-muted-foreground">
-                              当前方案标记
-                            </span>
-                            <div className="flex min-h-12 flex-wrap items-start gap-2 rounded-base border border-border p-3">
-                              {selectedReadonlyFlags.length === 0 ? (
-                                <span className="text-sm text-subtle">未选择解析标记</span>
-                              ) : (
-                                selectedReadonlyFlags.map((flag) => (
-                                  <span
-                                    key={flag.id}
-                                    className="inline-flex items-center rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium"
-                                  >
-                                    <span className="font-mono">{flag.value}</span>
-                                  </span>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        </Section>
-                      </TabsContent>
-
-                      <TabsContent value="system" className="flex flex-col gap-5">
-                        <Section title="壁纸">
-                          {wallpaperId === "none" ? (
-                            <p className="text-xs text-subtle">不设置</p>
-                          ) : currentWallpaper ? (
-                            <ul className="grid max-w-sm gap-4">
-                              <WallpaperTile
-                                item={currentWallpaper}
-                                onPreview={() =>
-                                  setPreviewingWallpaper({
-                                    name: currentWallpaper.name,
-                                    url: currentWallpaper.url,
-                                  })
-                                }
-                              />
-                            </ul>
-                          ) : (
-                            <p className="text-xs text-subtle">（壁纸已失效）</p>
-                          )}
-                        </Section>
-                      </TabsContent>
-                    </ZoneTabs>
-                  ) : (
-                    /* ---------------- 编辑视图：表格化编辑 + 添加抽屉 ---------------- */
-                    <>
-                      <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
-                        <TabsContent value="sites" className="flex flex-col gap-5">
-                          <Section title="爬虫包（单选，可不设）">
-                            <Field>
-                              <FieldLabel htmlFor="profile-spider" className="sr-only">
-                                爬虫包（单选，可不设）
-                              </FieldLabel>
-                              <Select value={spiderId} onValueChange={setSpiderId}>
-                                <SelectTrigger id="profile-spider" className="w-full">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">不设置</SelectItem>
-                                  {pool.spiderJars.map((j) => (
-                                    <SelectItem key={j.id} value={String(j.id)}>
-                                      {j.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </Field>
-                            {spiderId !== "none" && (
-                              <div className="mt-2 rounded-base border border-border">
-                                <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
-                                  包内 Java 接口（勾选加入方案成员）
-                                </div>
-                                {jarInterfaces.length === 0 ? (
-                                  <p className="px-3 py-3 text-xs text-subtle">
-                                    该爬虫包暂无绑定的 Java 站点接口
-                                  </p>
-                                ) : (
-                                  <ul className="divide-y divide-border">
-                                    {jarInterfaces.map((item) => (
-                                      <li
-                                        key={item.id}
-                                        className="flex items-center gap-2 px-3 py-2"
-                                      >
-                                        <Checkbox
-                                          checked={members.siteIds.has(item.id)}
-                                          onCheckedChange={(checked) =>
-                                            toggleSiteMember(item.id, checked === true)
-                                          }
-                                          aria-label={`选择包内接口 ${item.siteName ?? item.name}`}
-                                        />
-                                        <span className="min-w-0 flex-1 truncate text-sm">
-                                          {item.siteName ?? item.name}
-                                        </span>
-                                        <span className="truncate font-mono text-xs text-subtle">
-                                          {item.url}
-                                        </span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                )}
-                              </div>
-                            )}
-                          </Section>
-                          <SiteMembersEditor
-                            siteIds={members.siteIds}
-                            sites={sites}
-                            resourceSites={resourceSites}
-                            spiderJars={pool.spiderJars}
-                            siteOverrides={siteOverrides}
-                            onSiteIdsChange={handleSiteIdsChange}
-                            onSwapInterface={handleSwapSiteInterface}
-                            onOpenOverride={openOverride}
-                          />
-                        </TabsContent>
-
-                        <TabsContent value="live" className="flex flex-col gap-5">
-                          <LiveMembersEditor
-                            liveMembers={members.liveMembers}
-                            liveGroups={liveGroups}
-                            externalLiveSources={externalLiveSources}
-                            subscriptions={pool.subscriptions}
-                            onChange={(liveMembers) => setMembers((m) => ({ ...m, liveMembers }))}
-                          />
-                        </TabsContent>
-
-                        <TabsContent value="parse" className="flex flex-col gap-5">
-                          <ParseMembersEditor
-                            parses={parses}
-                            parseIds={members.parseIds}
-                            onParseIdsChange={(parseIds) => setMembers((m) => ({ ...m, parseIds }))}
-                            onReloadParses={loadParses}
-                            flagItems={settingsPools.flags}
-                            flagValues={flagValues}
-                            onFlagValuesChange={setFlagValues}
-                          />
-                        </TabsContent>
-
-                        <TabsContent value="system" className="flex flex-col gap-5">
-                          <WallpaperEditor
-                            wallpapers={settingsPools.wallpapers}
-                            wallpaperId={wallpaperId}
-                            onWallpaperIdChange={setWallpaperId}
-                          />
-                        </TabsContent>
-                      </ZoneTabs>
-                      {saveErrors.form && <FieldError>{saveErrors.form}</FieldError>}
-                    </>
-                  )}
+                <Button disabled={saving} onClick={() => void handleSave()}>
+                  保存方案
+                </Button>
+              </>
+            )}
+          </>
+        }
+        mobilePaneOpen={mobilePaneOpen}
+        onMobileBack={() => setMobilePaneOpen(false)}
+        backAriaLabel="返回方案列表"
+        emptyDescription="选择左侧方案，或新建一个方案开始组合"
+      >
+        {current &&
+          (showingContent ? (
+            <div className="flex h-full min-h-0 flex-col" data-testid="config-json-block">
+              {jsonLoading && <Spinner text="正在读取输出…" />}
+              {jsonError && <p className="text-xs text-danger">加载失败：{jsonError}</p>}
+              {jsonConfig && (
+                <div
+                  data-testid="config-json"
+                  className="min-h-0 flex-1 overflow-auto rounded-base bg-muted p-4 text-xs"
+                >
+                  <JsonViewThemed
+                    value={jsonConfig}
+                    displayDataTypes={false}
+                    shortenTextAfterLength={80}
+                  />
                 </div>
               )}
             </div>
-          </div>
-        ) : (
-          <div className="absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col justify-center rounded-md border bg-card shadow-xs sm:static sm:z-auto sm:flex">
-            <div className="flex flex-col items-center space-y-6">
-              <div className="flex size-16 items-center justify-center rounded-full border-2 border-border">
-                <Layers className="size-8 text-muted-foreground" />
-              </div>
-              <div className="space-y-2 text-center">
-                <h2 className="text-xl font-semibold">接口方案</h2>
-                <p className="text-sm text-muted-foreground">
-                  选择左侧方案，或新建一个方案开始组合
-                </p>
-              </div>
+          ) : (
+            <div className="flex flex-col gap-5">
+              {basicInfoBlock}
+
+              {!editing ? (
+                /* ---------------- 只读视图：只展示当前配置 ---------------- */
+                <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
+                  <TabsContent value="sites" className="flex flex-col gap-5">
+                    <SiteReadonlyTable rows={siteReadonlyRows} />
+                  </TabsContent>
+
+                  <TabsContent value="live" className="flex flex-col gap-5">
+                    <LiveReadonlyTable rows={liveReadonlyRows} />
+                  </TabsContent>
+
+                  <TabsContent value="parse" className="flex flex-col gap-5">
+                    <Section title="解析接口">
+                      <ParseReadonlyTable rows={parseReadonlyRows} />
+                    </Section>
+                    <Section title={`解析标记（已选 ${flagValues.length}）`}>
+                      <div className="flex flex-col gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          当前方案标记
+                        </span>
+                        <div className="flex min-h-12 flex-wrap items-start gap-2 rounded-base border border-border p-3">
+                          {selectedReadonlyFlags.length === 0 ? (
+                            <span className="text-sm text-subtle">未选择解析标记</span>
+                          ) : (
+                            selectedReadonlyFlags.map((flag) => (
+                              <span
+                                key={flag.id}
+                                className="inline-flex items-center rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium"
+                              >
+                                <span className="font-mono">{flag.value}</span>
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    </Section>
+                  </TabsContent>
+
+                  <TabsContent value="system" className="flex flex-col gap-5">
+                    <Section title="壁纸">
+                      {wallpaperId === "none" ? (
+                        <p className="text-xs text-subtle">不设置</p>
+                      ) : currentWallpaper ? (
+                        <ul className="grid max-w-sm gap-4">
+                          <WallpaperTile
+                            item={currentWallpaper}
+                            onPreview={() =>
+                              setPreviewingWallpaper({
+                                name: currentWallpaper.name,
+                                url: currentWallpaper.url,
+                              })
+                            }
+                          />
+                        </ul>
+                      ) : (
+                        <p className="text-xs text-subtle">（壁纸已失效）</p>
+                      )}
+                    </Section>
+                  </TabsContent>
+                </ZoneTabs>
+              ) : (
+                /* ---------------- 编辑视图：表格化编辑 + 添加抽屉 ---------------- */
+                <>
+                  <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
+                    <TabsContent value="sites" className="flex flex-col gap-5">
+                      <Section title="爬虫包（单选，可不设）">
+                        <Field>
+                          <FieldLabel htmlFor="profile-spider" className="sr-only">
+                            爬虫包（单选，可不设）
+                          </FieldLabel>
+                          <Select value={spiderId} onValueChange={setSpiderId}>
+                            <SelectTrigger id="profile-spider" className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">不设置</SelectItem>
+                              {pool.spiderJars.map((j) => (
+                                <SelectItem key={j.id} value={String(j.id)}>
+                                  {j.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </Field>
+                        {spiderId !== "none" && (
+                          <div className="mt-2 rounded-base border border-border">
+                            <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
+                              包内 Java 接口（勾选加入方案成员）
+                            </div>
+                            {jarInterfaces.length === 0 ? (
+                              <p className="px-3 py-3 text-xs text-subtle">
+                                该爬虫包暂无绑定的 Java 站点接口
+                              </p>
+                            ) : (
+                              <ul className="divide-y divide-border">
+                                {jarInterfaces.map((item) => (
+                                  <li key={item.id} className="flex items-center gap-2 px-3 py-2">
+                                    <Checkbox
+                                      checked={members.siteIds.has(item.id)}
+                                      onCheckedChange={(checked) =>
+                                        toggleSiteMember(item.id, checked === true)
+                                      }
+                                      aria-label={`选择包内接口 ${item.siteName ?? item.name}`}
+                                    />
+                                    <span className="min-w-0 flex-1 truncate text-sm">
+                                      {item.siteName ?? item.name}
+                                    </span>
+                                    <span className="truncate font-mono text-xs text-subtle">
+                                      {item.url}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+                      </Section>
+                      <SiteMembersEditor
+                        siteIds={members.siteIds}
+                        sites={sites}
+                        resourceSites={resourceSites}
+                        spiderJars={pool.spiderJars}
+                        siteOverrides={siteOverrides}
+                        onSiteIdsChange={handleSiteIdsChange}
+                        onSwapInterface={handleSwapSiteInterface}
+                        onOpenOverride={openOverride}
+                      />
+                    </TabsContent>
+
+                    <TabsContent value="live" className="flex flex-col gap-5">
+                      <LiveMembersEditor
+                        liveMembers={members.liveMembers}
+                        liveGroups={liveGroups}
+                        externalLiveSources={externalLiveSources}
+                        subscriptions={pool.subscriptions}
+                        onChange={(liveMembers) => setMembers((m) => ({ ...m, liveMembers }))}
+                      />
+                    </TabsContent>
+
+                    <TabsContent value="parse" className="flex flex-col gap-5">
+                      <ParseMembersEditor
+                        parses={parses}
+                        parseIds={members.parseIds}
+                        onParseIdsChange={(parseIds) => setMembers((m) => ({ ...m, parseIds }))}
+                        onReloadParses={loadParses}
+                        flagItems={settingsPools.flags}
+                        flagValues={flagValues}
+                        onFlagValuesChange={setFlagValues}
+                      />
+                    </TabsContent>
+
+                    <TabsContent value="system" className="flex flex-col gap-5">
+                      <WallpaperEditor
+                        wallpapers={settingsPools.wallpapers}
+                        wallpaperId={wallpaperId}
+                        onWallpaperIdChange={setWallpaperId}
+                      />
+                    </TabsContent>
+                  </ZoneTabs>
+                  {saveErrors.form && <FieldError>{saveErrors.form}</FieldError>}
+                </>
+              )}
             </div>
-          </div>
-        )}
-      </section>
+          ))}
+      </MasterDetailLayout>
 
       {/* 只读态壁纸大图预览 */}
       <WallpaperPreviewDialog

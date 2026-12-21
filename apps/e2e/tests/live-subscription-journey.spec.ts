@@ -247,3 +247,27 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   });
   expect(await (await page.request.get("/api/config/live.txt")).text()).toContain("e2e订阅频道");
 });
+
+test("直播方案主从列表：键盘可选择并显示删除操作", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
+  const res = await page.request.post("/api/live-subscriptions", {
+    data: { name: "e2e键盘订阅", slug: "e2e-keyboard-sub" },
+  });
+  expect(res.status()).toBe(201);
+  const created = (await res.json()) as { id: number };
+  try {
+    await clickNavLink(page, "直播接口");
+    const item = page.getByRole("listitem").filter({ hasText: "e2e键盘订阅" });
+    const selectButton = item.getByRole("button", { name: /e2e键盘订阅/ });
+    const deleteButton = item.getByRole("button", { name: "删除" });
+
+    await selectButton.focus();
+    await expect(deleteButton.locator("..")).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("订阅详情：e2e键盘订阅")).toBeVisible();
+    await expect(selectButton).toHaveAttribute("aria-current", "true");
+  } finally {
+    await page.request.delete(`/api/live-subscriptions/${created.id}`).catch(() => {});
+  }
+});
