@@ -20,7 +20,7 @@
 ## 实现决策（已定稿）
 
 1. **定位**：组件目录 + 视觉规范活文档；不替代 Playwright 视觉基线（回归仍归 E2E）。
-2. **范围**：`components/ui/` 全部 25 个 + `components/common/` 中 7 个有 UI 的组件（PageHeader、FilterBar、DataTable、DetailSection、StatusBadge、States、ConfirmDialog）；不做 9 个领域组件；`notify.ts` / `index.ts` 无 UI 不计入。
+2. **范围**：`components/ui/` 全部 25 个 + `components/common/` 中有 UI 的共享组件（初始为 PageHeader、FilterBar、DataTable、DetailSection、StatusBadge、States、ConfirmDialog；#151 后 FilterBar 与 DetailSection 已删除，对应 story 同步移除）；不做 9 个领域组件；`notify.ts` / `index.ts` 无 UI 不计入。
 3. **形态与位置**：放进 `apps/admin`（`.storybook/` + `storybook` / `build-storybook` 脚本），用 `@storybook/react-vite`，复用 admin 现有 Vite alias（`@/`→`src/`）、Tailwind 4 插件与 `index.css`。不新建独立 app。
 4. **story 文件放置**：`*.stories.tsx` 集中在 `apps/admin/src/stories/`，镜像 `ui/` 与 `common/` 结构；Storybook 只扫描该目录，组件实现目录保持纯实现文件，无需 CLI 例外规则。
 5. **部署**：仅本地脚本，不接 CI、不部署静态站。
@@ -50,4 +50,4 @@
 ## 进一步说明
 
 - 规格确认后已出子票；收到明确的「开工」指令才开始实现。
-- **当前 story 规模**：共 35 个（`ui/` 24 + `common/` 7 + `layout/` 3 + 根目录 token 1）。本规格与 `storybook-stories-separate-dir.md` 中的「33」是初始范围（ui 25 + common 7 + token 1）；之后 `91af21f` 增补 3 个 layout story，Toaster 两个 story 收敛为 1 个，故 ui 现为 24。
+- **当前 story 规模**：共 33 个（`ui/` 24 + `common/` 5 + `layout/` 3 + 根目录 token 1）。本规格与 `storybook-stories-separate-dir.md` 中的「33」是初始范围（ui 25 + common 7 + token 1）；之后 `91af21f` 增补 3 个 layout story，Toaster 两个 story 收敛为 1 个，故 ui 现为 24；#151 删除 FilterBar 与 DetailSection 后 common 由 7 减为 5。

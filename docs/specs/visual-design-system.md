@@ -43,16 +43,18 @@
 
 ### 共享模式（`components/common/` 与 `components/data-table/`）
 
-| 模式                                                  | 职责                                       | 当前使用                                                                 |
-| ----------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
-| PageHeader                                            | 标题 + 描述 + 右侧操作区                   | 常规 Main 页面（`Profiles` / `LiveSubscriptions` 按 ADR-0014 自写 `h1`） |
-| DataTableView / DataTableToolbar                      | 表格、工具栏、分页、空态、批量操作         | 表格管理页与详情内嵌表格                                                 |
-| CollapsibleSection                                    | 可折叠分区（原文、分组、抽屉分区）         | 详情页、方案/订阅编辑、抽屉                                              |
-| StateEmpty / StateLoading / StateSpinner / StateError | 统一空态、加载骨架、行内加载与错误反馈     | 全站                                                                     |
-| ConfirmDialog                                         | 危险操作确认（`alert-dialog` 用法统一）    | 删除 / 批量操作                                                          |
-| notify                                                | `sonner` 成功/警告/错误通知                | 全站                                                                     |
-| JsonViewThemed                                        | 按当前主题切换亮 / 暗语法主题的 JSON 预览  | 配置原文 / 方案原文                                                      |
-| FilterBar / DetailSection / StatusBadge               | 早期规划中的筛选栏、详情分区与状态标签模式 | 当前 0 页面引用（仅 Storybook）；不属于活跃骨架，去留由 #151 / #150 跟踪 |
+| 模式                                                  | 职责                                      | 当前使用                                                                 |
+| ----------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| PageHeader                                            | 标题 + 描述 + 右侧操作区                  | 常规 Main 页面（`Profiles` / `LiveSubscriptions` 按 ADR-0014 自写 `h1`） |
+| DataTableView / DataTableToolbar                      | 表格、工具栏、分页、空态、批量操作        | 表格管理页与详情内嵌表格                                                 |
+| CollapsibleSection                                    | 可折叠分区（原文、分组、抽屉分区）        | 详情页、方案/订阅编辑、抽屉                                              |
+| StateEmpty / StateLoading / StateSpinner / StateError | 统一空态、加载骨架、行内加载与错误反馈    | 全站                                                                     |
+| ConfirmDialog                                         | 危险操作确认（`alert-dialog` 用法统一）   | 删除 / 批量操作                                                          |
+| notify                                                | `sonner` 成功/警告/错误通知               | 全站                                                                     |
+| JsonViewThemed                                        | 按当前主题切换亮 / 暗语法主题的 JSON 预览 | 配置原文 / 方案原文                                                      |
+| StatusBadge / HealthBadge                             | 状态标签统一入口                          | 无页面直接引用 `StatusBadge`；`HealthBadge` 仅 1 处使用，待 #150 统一    |
+
+筛选栏统一使用 `components/data-table/` 的 `DataTableToolbar`；详情分区使用 `CollapsibleSection` + `Separator`。早期规划的 `FilterBar` 与 `DetailSection` 因 0 页面引用已在 #151 删除（含对应 story 与导出）。
 
 ### 交互与样式规则（遵循 shadcn skill 的 critical rules）
 
@@ -73,7 +75,7 @@
 ## 验收标准
 
 - `apps/admin/components.json` 存在，`pnpm dlx shadcn@latest info --json` 能列出组件；`ui/` 内组件均由 CLI 管理。
-- `components/common/` 与 `components/data-table/` 中上表活跃共享模式至少被两个以上页面实际复用；未接入的 `FilterBar` / `DetailSection` / `StatusBadge` 不属于当前活跃骨架。
+- `components/common/` 与 `components/data-table/` 中上表活跃共享模式至少被两个以上页面实际复用；`FilterBar` / `DetailSection` 已删除（#151），`StatusBadge` 的状态标签统一由 #150 处理。
 - 管理端全部 15 个 Main 页面与独立 `Login` 已完成迁移（页面分类见 ADR-0013 / ADR-0014）；同类元素（按钮、表格、筛选、状态、加载、空态、反馈）跨页一致。
 - `pnpm build` 通过；`pnpm test:e2e` 既有旅程与视觉基线按需回归。
 - grep 检查：`components/` 与 `pages/` 中无硬编码色值（ADR-0010 白名单除外）、无散落间距魔数（应走 token）。
@@ -85,4 +87,4 @@
 - 不做设置页主题切换 UI、不做字体切换、不做布局壳迁移（见 `docs/specs/theme-token-foundation.md`）。
 - 不改后端、API、数据模型与配置输出。
 - 不一次性大爆炸改完全部页面，按批次可独立验收。
-- 不负责其他样式体检 issue 的具体整改（状态标签统一 #150、闲置共享组件去留 #151 等）。
+- 不负责其他样式体检 issue 的具体整改（状态标签统一 #150 等）。
