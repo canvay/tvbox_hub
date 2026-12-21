@@ -40,8 +40,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ExternalLink } from "@/components/external-link";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -488,67 +488,69 @@ function ExternalLiveSourcesPage() {
           <DialogHeader>
             <DialogTitle>{editing ? "编辑外部直播源" : "添加外部直播源"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSave} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="els-url">订阅地址</Label>
-              <Input
-                id="els-url"
-                value={form.url}
-                disabled={!!editing}
-                placeholder="https://example.com/live.txt"
-                onChange={(e) => setForm({ ...form, url: e.target.value })}
-                onBlur={() => {
-                  if (nameTouched) return;
-                  const derived = deriveNameFromUrl(form.url);
-                  if (derived) setForm((prev) => ({ ...prev, name: derived }));
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="els-name">名称</Label>
-              <Input
-                id="els-name"
-                value={form.name}
-                onChange={(e) => {
-                  setNameTouched(true);
-                  setForm({ ...form, name: e.target.value });
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="els-epg">epg</Label>
-              <Input
-                id="els-epg"
-                value={form.epg}
-                onChange={(e) => setForm({ ...form, epg: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="els-player">播放类型</Label>
-              <Select
-                value={form.playerType}
-                onValueChange={(value) => setForm({ ...form, playerType: value })}
-              >
-                <SelectTrigger id="els-player" className="w-full" aria-label="播放类型">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={PLAYER_TYPE_NONE}>不设置</SelectItem>
-                  {PLAYER_TYPE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {error && <p className="text-xs text-danger">{error}</p>}
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit">确定</Button>
-            </DialogFooter>
+          <form onSubmit={handleSave}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="els-url">订阅地址</FieldLabel>
+                <Input
+                  id="els-url"
+                  value={form.url}
+                  disabled={!!editing}
+                  placeholder="https://example.com/live.txt"
+                  onChange={(e) => setForm({ ...form, url: e.target.value })}
+                  onBlur={() => {
+                    if (nameTouched) return;
+                    const derived = deriveNameFromUrl(form.url);
+                    if (derived) setForm((prev) => ({ ...prev, name: derived }));
+                  }}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="els-name">名称</FieldLabel>
+                <Input
+                  id="els-name"
+                  value={form.name}
+                  onChange={(e) => {
+                    setNameTouched(true);
+                    setForm({ ...form, name: e.target.value });
+                  }}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="els-epg">epg</FieldLabel>
+                <Input
+                  id="els-epg"
+                  value={form.epg}
+                  onChange={(e) => setForm({ ...form, epg: e.target.value })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="els-player">播放类型</FieldLabel>
+                <Select
+                  value={form.playerType}
+                  onValueChange={(value) => setForm({ ...form, playerType: value })}
+                >
+                  <SelectTrigger id="els-player" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={PLAYER_TYPE_NONE}>不设置</SelectItem>
+                    {PLAYER_TYPE_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              {error && <FieldError>{error}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit">确定</Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>

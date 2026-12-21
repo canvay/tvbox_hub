@@ -17,8 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -76,7 +76,7 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
   const [editing, setEditing] = useState<Parse | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ParseFormState>(EMPTY_PARSE_FORM);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formErrors, setFormErrors] = useState<{ name?: string; url?: string; form?: string }>({});
   const [deleteTarget, setDeleteTarget] = useState<Parse | null>(null);
 
   const load = useCallback(async () => {
@@ -100,27 +100,24 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
   function openCreate() {
     setEditing(null);
     setForm(EMPTY_PARSE_FORM);
-    setFormError(null);
+    setFormErrors({});
     setFormOpen(true);
   }
 
   function openEdit(parse: Parse) {
     setEditing(parse);
     setForm({ name: parse.name, type: String(parse.type), url: parse.url });
-    setFormError(null);
+    setFormErrors({});
     setFormOpen(true);
   }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (!form.name.trim()) {
-      setFormError("请输入解析接口名称");
-      return;
-    }
-    if (!form.url.trim()) {
-      setFormError("请输入解析地址");
-      return;
-    }
+    const nextErrors: { name?: string; url?: string } = {};
+    if (!form.name.trim()) nextErrors.name = "请输入解析接口名称";
+    if (!form.url.trim()) nextErrors.url = "请输入解析地址";
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     const url = editing ? `/api/parses/${editing.id}` : "/api/parses";
     const res = await fetch(url, {
       method: editing ? "PUT" : "POST",
@@ -133,7 +130,7 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      setFormError(body.error ?? "保存失败");
+      setFormErrors({ form: body.error ?? "保存失败" });
       return;
     }
     notify.success(editing ? "解析接口已更新" : "解析接口已添加");
@@ -221,6 +218,7 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
   const [flags, setFlags] = useState<FlagPoolItem[]>([]);
   const [flagsLoading, setFlagsLoading] = useState(true);
   const [newFlag, setNewFlag] = useState("");
+  const [flagErrors, setFlagErrors] = useState<{ value?: string; form?: string }>({});
   const [flagBusy, setFlagBusy] = useState(false);
   const [flagDeleting, setFlagDeleting] = useState<FlagDeleteTarget | null>(null);
 
@@ -244,8 +242,15 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
   async function handleFlagAdd(e: FormEvent) {
     e.preventDefault();
     const value = newFlag.trim();
-    if (!value) return notify.error("标记值不能为空");
-    if (/\s/.test(newFlag)) return notify.error("标记值不能包含空白字符");
+    if (!value) {
+      setFlagErrors({ value: "标记值不能为空" });
+      return;
+    }
+    if (/\s/.test(newFlag)) {
+      setFlagErrors({ value: "标记值不能包含空白字符" });
+      return;
+    }
+    setFlagErrors({});
     setFlagBusy(true);
     try {
       const res = await fetch("/api/settings-pools/flags", {
@@ -254,7 +259,10 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
         body: JSON.stringify({ value }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) return notify.error(body.error ?? "添加失败");
+      if (!res.ok) {
+        setFlagErrors({ form: body.error ?? "添加失败" });
+        return;
+      }
       notify.success(`已添加标记：${value}`);
       setNewFlag("");
       await loadFlags();
@@ -348,25 +356,39 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                 <Spinner text="加载解析标记…" />
               ) : (
                 <>
-                  <form
-                    onSubmit={(e) => void handleFlagAdd(e)}
-                    className="flex max-w-sm items-center gap-2"
-                  >
-                    <Input
-                      id="flag-add-input"
-                      aria-label="新增标记"
-                      placeholder="输入标记值，回车添加"
-                      value={newFlag}
-                      onChange={(e) => setNewFlag(e.target.value)}
-                    />
-                    <Button
-                      type="submit"
-                      variant="secondary"
-                      disabled={flagBusy || !newFlag.trim()}
-                    >
-                      <Plus />
-                      新增标记
-                    </Button>
+                  <form onSubmit={(e) => void handleFlagAdd(e)} className="max-w-sm">
+                    <FieldGroup>
+                      <Field data-invalid={!!flagErrors.value}>
+                        <FieldLabel htmlFor="flag-add-input" className="sr-only">
+                          新增标记
+                        </FieldLabel>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            id="flag-add-input"
+                            placeholder="输入标记值，回车添加"
+                            value={newFlag}
+                            onChange={(e) => {
+                              setNewFlag(e.target.value);
+                              setFlagErrors({});
+                            }}
+                            aria-invalid={!!flagErrors.value}
+                            aria-describedby={flagErrors.value ? "flag-add-input-error" : undefined}
+                          />
+                          <Button
+                            type="submit"
+                            variant="secondary"
+                            disabled={flagBusy || !newFlag.trim()}
+                          >
+                            <Plus />
+                            新增标记
+                          </Button>
+                        </div>
+                        {flagErrors.value && (
+                          <FieldError id="flag-add-input-error">{flagErrors.value}</FieldError>
+                        )}
+                        {flagErrors.form && <FieldError>{flagErrors.form}</FieldError>}
+                      </Field>
+                    </FieldGroup>
                   </form>
                   <div className="flex min-h-20 flex-wrap items-start gap-2 rounded-base border border-border p-3">
                     {flags.length === 0 ? (
@@ -419,49 +441,59 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
           <DialogHeader>
             <DialogTitle>{editing ? "编辑解析接口" : "添加解析接口"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSave} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="parse-name">名称</Label>
-              <Input
-                id="parse-name"
-                placeholder="如：Json并发"
-                maxLength={50}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="parse-type">类型</Label>
-              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
-                <SelectTrigger id="parse-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TYPE_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="parse-url">解析地址</Label>
-              <Input
-                id="parse-url"
-                placeholder="http(s) 地址；聚合解析可填 Serial / Demo"
-                maxLength={200}
-                value={form.url}
-                onChange={(e) => setForm({ ...form, url: e.target.value })}
-              />
-              {formError && <p className="text-xs text-danger">{formError}</p>}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit">确定</Button>
-            </DialogFooter>
+          <form onSubmit={handleSave}>
+            <FieldGroup>
+              <Field data-invalid={!!formErrors.name}>
+                <FieldLabel htmlFor="parse-name">名称</FieldLabel>
+                <Input
+                  id="parse-name"
+                  placeholder="如：Json并发"
+                  maxLength={50}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  aria-invalid={!!formErrors.name}
+                  aria-describedby={formErrors.name ? "parse-name-error" : undefined}
+                />
+                {formErrors.name && (
+                  <FieldError id="parse-name-error">{formErrors.name}</FieldError>
+                )}
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="parse-type">类型</FieldLabel>
+                <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+                  <SelectTrigger id="parse-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TYPE_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field data-invalid={!!formErrors.url}>
+                <FieldLabel htmlFor="parse-url">解析地址</FieldLabel>
+                <Input
+                  id="parse-url"
+                  placeholder="http(s) 地址；聚合解析可填 Serial / Demo"
+                  maxLength={200}
+                  value={form.url}
+                  onChange={(e) => setForm({ ...form, url: e.target.value })}
+                  aria-invalid={!!formErrors.url}
+                  aria-describedby={formErrors.url ? "parse-url-error" : undefined}
+                />
+                {formErrors.url && <FieldError id="parse-url-error">{formErrors.url}</FieldError>}
+              </Field>
+              {formErrors.form && <FieldError>{formErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit">确定</Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>

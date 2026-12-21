@@ -24,8 +24,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ExternalLink } from "@/components/external-link";
 import ExternalConfigDetail from "@/pages/ExternalConfigDetail";
 
@@ -54,6 +54,7 @@ function ExternalConfigsPage({
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ExternalConfig | null>(null);
   const [form, setForm] = useState<SourceFormState>(EMPTY_SOURCE_FORM);
+  const [formErrors, setFormErrors] = useState<{ name?: string; url?: string; form?: string }>({});
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ExternalConfig | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
@@ -186,21 +187,26 @@ function ExternalConfigsPage({
   function openCreate() {
     setEditing(null);
     setForm(EMPTY_SOURCE_FORM);
+    setFormErrors({});
     setFormOpen(true);
   }
 
   function openEdit(rec: ExternalConfig) {
     setEditing(rec);
     setForm({ name: rec.name, url: rec.url, remark: rec.remark ?? "" });
+    setFormErrors({});
     setFormOpen(true);
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name.trim() || !URL_PATTERN.test(form.url.trim())) {
-      notify.error("名称不能为空，地址必须是 http(s):// 开头的 URL");
-      return;
+    const nextErrors: { name?: string; url?: string } = {};
+    if (!form.name.trim()) nextErrors.name = "名称不能为空";
+    if (!URL_PATTERN.test(form.url.trim())) {
+      nextErrors.url = "地址必须是 http(s):// 开头的 URL";
     }
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setSaving(true);
     try {
       const res = await fetch(
@@ -220,7 +226,7 @@ function ExternalConfigsPage({
         hasConfigJson?: boolean;
       };
       if (!res.ok) {
-        notify.error(body.error ?? "保存失败");
+        setFormErrors({ form: body.error ?? "保存失败" });
         return;
       }
       notify.success(editing ? "外部数据源已更新" : "外部数据源已添加");
@@ -420,44 +426,53 @@ function ExternalConfigsPage({
           <DialogHeader>
             <DialogTitle>{editing ? "编辑外部数据源" : "新增外部数据源"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSave} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ext-name">名称</Label>
-              <Input
-                id="ext-name"
-                placeholder="如：儿童模式源"
-                maxLength={50}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ext-url">配置地址</Label>
-              <Input
-                id="ext-url"
-                placeholder="https://example.com/config.json"
-                value={form.url}
-                onChange={(e) => setForm({ ...form, url: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ext-remark">备注</Label>
-              <Input
-                id="ext-remark"
-                placeholder="选填"
-                maxLength={200}
-                value={form.remark}
-                onChange={(e) => setForm({ ...form, remark: e.target.value })}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit" disabled={saving}>
-                确定
-              </Button>
-            </DialogFooter>
+          <form onSubmit={handleSave}>
+            <FieldGroup>
+              <Field data-invalid={!!formErrors.name}>
+                <FieldLabel htmlFor="ext-name">名称</FieldLabel>
+                <Input
+                  id="ext-name"
+                  placeholder="如：儿童模式源"
+                  maxLength={50}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  aria-invalid={!!formErrors.name}
+                  aria-describedby={formErrors.name ? "ext-name-error" : undefined}
+                />
+                {formErrors.name && <FieldError id="ext-name-error">{formErrors.name}</FieldError>}
+              </Field>
+              <Field data-invalid={!!formErrors.url}>
+                <FieldLabel htmlFor="ext-url">配置地址</FieldLabel>
+                <Input
+                  id="ext-url"
+                  placeholder="https://example.com/config.json"
+                  value={form.url}
+                  onChange={(e) => setForm({ ...form, url: e.target.value })}
+                  aria-invalid={!!formErrors.url}
+                  aria-describedby={formErrors.url ? "ext-url-error" : undefined}
+                />
+                {formErrors.url && <FieldError id="ext-url-error">{formErrors.url}</FieldError>}
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="ext-remark">备注</FieldLabel>
+                <Input
+                  id="ext-remark"
+                  placeholder="选填"
+                  maxLength={200}
+                  value={form.remark}
+                  onChange={(e) => setForm({ ...form, remark: e.target.value })}
+                />
+              </Field>
+              {formErrors.form && <FieldError>{formErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  确定
+                </Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>
