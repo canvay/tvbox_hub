@@ -64,7 +64,7 @@
 - 补齐标准组件：`empty`、`skeleton`、`separator`、`field`/`field-group`、`toggle`/`toggle-group`、`dropdown-menu`、`tooltip`、`tabs`、`sonner`。
 - 共享层 `components/common/`：`PageHeader`、`FilterBar`、`DataTable`、`DetailSection`、`StatusBadge`/`HealthBadge`、`StateEmpty`/`StateLoading`/`StateSpinner`/`StateError`、`ConfirmDialog`、`notify`。
 - 全站统一：`toast.*` → `notify.*`；空态 → `StateEmpty`；表格加载 → `StateLoading`；确认弹窗 → `ConfirmDialog`；健康状态 → `HealthBadge`。
-- 视觉基线：`apps/e2e/tests/visual-baseline.spec.ts`（设置页静态截图 + 5 页统一结构断言）。
+- 视觉基线：`apps/e2e/tests/visual-baseline.spec.ts`（关键页浅 / 深色截图基线与统一结构断言，方案与更新流程见 ADR-0015）。
 - 已知 CLI 副作用：init 覆盖了 `button.tsx`、`utils.ts`、`label.tsx` 且重写主题色；已恢复本地变体（button 的 `link-danger`/`size`、自建 `cn`）与主题，并写入本节「重要」条目。
 
 ## 理由
