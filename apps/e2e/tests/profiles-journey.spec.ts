@@ -304,19 +304,33 @@ test("方案编辑视频解析与外观：已选解析接口、标记已选/剩�
     expect(cfgParses.flags).toContain("e2e方案标记");
     expect(cfgParses.flags).not.toContain("e2e方案待删标记");
 
-    // 外观：展示全部壁纸；无添加/编辑/删除/不设置；点击「设为壁纸」设置；缩略图预览
+    // 外观：编辑区只展示当前壁纸与「选择壁纸」按钮；抽屉中搜索并选择；支持取消选择；缩略图预览
     await page.getByTestId("edit-profile").click();
     await page.getByRole("tab", { name: "外观与系统" }).click();
-    await expect(page.getByText("e2e方案壁纸甲", { exact: true })).toBeVisible();
-    await expect(page.getByText("e2e方案壁纸乙", { exact: true })).toBeVisible();
+    await expect(page.getByText("未选择壁纸")).toBeVisible();
     await expect(page.getByTestId("add-wallpaper")).toHaveCount(0);
     await expect(page.getByTestId("wallpaper-none")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /编辑 壁纸/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /删除 壁纸/ })).toHaveCount(0);
 
-    await page.getByTestId(`wallpaper-select-${wallpaperA.id}`).click();
+    await page.getByTestId("open-wallpaper-picker").click();
+    const wallpaperDrawer = page.getByTestId("wallpaper-picker-drawer");
+    await expect(wallpaperDrawer).toBeVisible();
+    await expect(wallpaperDrawer.getByText("e2e方案壁纸甲", { exact: true })).toBeVisible();
+    await expect(wallpaperDrawer.getByText("e2e方案壁纸乙", { exact: true })).toBeVisible();
+    await wallpaperDrawer.getByLabel("搜索壁纸").fill("壁纸甲");
+    await expect(wallpaperDrawer.getByText("e2e方案壁纸乙", { exact: true })).toHaveCount(0);
+    await wallpaperDrawer.getByRole("checkbox", { name: "选择壁纸 e2e方案壁纸甲" }).check();
+    await expect(wallpaperDrawer).toBeHidden();
     await expect(page.getByTestId(`wallpaper-current-${wallpaperA.id}`)).toBeVisible();
-    await page.getByTestId(`wallpaper-select-${wallpaperB.id}`).click();
+    // 已选壁纸支持取消选择
+    await page.getByTestId(`wallpaper-clear-${wallpaperA.id}`).click();
+    await expect(page.getByText("未选择壁纸")).toBeVisible();
+    // 重新打开抽屉选择替换壁纸
+    await page.getByTestId("open-wallpaper-picker").click();
+    await expect(wallpaperDrawer).toBeVisible();
+    await wallpaperDrawer.getByRole("checkbox", { name: "选择壁纸 e2e方案壁纸乙" }).check();
+    await expect(wallpaperDrawer).toBeHidden();
     await expect(page.getByTestId(`wallpaper-current-${wallpaperB.id}`)).toBeVisible();
     await expect(page.getByTestId(`wallpaper-current-${wallpaperA.id}`)).toHaveCount(0);
 

@@ -17,7 +17,9 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await clickNavLink(page, "直播频道");
   await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("频道名称").fill("e2e订阅频道");
-  await page.getByLabel("播放线路").fill("http://localhost:3198/sub.m3u8$高清");
+  await page
+    .getByLabel("播放线路")
+    .fill("http://localhost:3198/sub.m3u8$高清\nhttp://localhost:3198/sub2.m3u8$备用");
   await page.getByRole("button", { name: /确\s*定/ }).click();
   await expect(page.getByRole("row", { name: /e2e订阅频道/ })).toBeVisible();
 
@@ -101,23 +103,27 @@ test("直播订阅：建组频道、组合订阅、方案内置与外链输出",
   await expect(groupRow1).toContainText("4 个频道");
   await groupRow1.getByRole("button", { name: "展开频道组 e2e订阅专属组" }).click();
   const channelRows = page.locator('[data-testid^="channel-row-"]');
-  await expect(channelRows.filter({ hasText: "e2e订阅频道" })).toContainText("1 条线路");
+  await expect(channelRows.filter({ hasText: "e2e订阅频道" })).toContainText("2 条线路");
   await expect(channelRows.filter({ hasText: "e2e待删频道甲" })).toBeVisible();
   await expect(channelRows.filter({ hasText: "e2e待删频道乙" })).toBeVisible();
 
-  // 点击线路数打开右侧抽屉：在文本框中逐行编辑线路并保存
+  // 点击线路数打开右侧抽屉：线路内容只读，仅可从频道剩余线路中增删
   const mainChannelRow = channelRows.filter({ hasText: "e2e订阅频道" });
   await mainChannelRow.getByRole("button", { name: "编辑 e2e订阅频道 的线路" }).click();
   const lineDrawer = page.getByTestId("channel-lines-drawer");
   await expect(lineDrawer).toBeVisible();
-  await lineDrawer
-    .getByLabel("播放线路")
-    .fill("http://localhost:3198/sub.m3u8$高清\nhttp://localhost:3198/sub2.m3u8$备用");
-  await lineDrawer.getByTestId("save-channel-lines").click();
-  await expect(lineDrawer).toBeHidden();
-  await expect(mainChannelRow).toContainText("2 条线路");
-  await mainChannelRow.getByRole("button", { name: "编辑 e2e订阅频道 的线路" }).click();
-  await lineDrawer.getByLabel("播放线路").fill("http://localhost:3198/sub.m3u8$高清");
+  await expect(lineDrawer.getByText("http://localhost:3198/sub.m3u8")).toBeVisible();
+  await expect(lineDrawer.getByText("http://localhost:3198/sub2.m3u8")).toBeVisible();
+  const backupLineItem = () => lineDrawer.getByRole("listitem").filter({ hasText: "备用" });
+  await backupLineItem().getByRole("button", { name: "删除" }).click();
+  await expect(lineDrawer.getByText("http://localhost:3198/sub2.m3u8")).toHaveCount(0);
+  await lineDrawer.getByRole("checkbox", { name: "选择线路 备用" }).check();
+  await lineDrawer.getByRole("button", { name: /^添加/ }).click();
+  await expect(lineDrawer.getByText("http://localhost:3198/sub2.m3u8")).toBeVisible();
+  // 已添加的线路支持拖动排序
+  await backupLineItem().getByLabel("拖拽排序").dragTo(lineDrawer.getByRole("listitem").first());
+  await expect(lineDrawer.getByRole("listitem").first()).toContainText("备用");
+  await backupLineItem().getByRole("button", { name: "删除" }).click();
   await lineDrawer.getByTestId("save-channel-lines").click();
   await expect(lineDrawer).toBeHidden();
   await expect(mainChannelRow).toContainText("1 条线路");

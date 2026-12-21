@@ -23,8 +23,6 @@ import {
 } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
-import { LiveLineEditor } from "@/components/live-line-editor";
-import { isLinesTextValid, parseLiveLinesText, serializeLiveLinesText } from "@/lib/live-lines";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
@@ -48,6 +46,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
+import { SortableRows, reorder } from "@/components/sortable-list";
 import { cn } from "@/lib/utils";
 
 interface BasicForm {
@@ -110,9 +109,12 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
   const [memberDeleting, setMemberDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  /* 频道线路抽屉 */
+  /* 频道线路抽屉：仅可从频道已有线路中增删，线路内容只读 */
   const [lineChannel, setLineChannel] = useState<LiveChannel | null>(null);
-  const [lineDraft, setLineDraft] = useState("");
+  /** 当前保留的线路在 lineChannel.urls 中的下标 */
+  const [lineDraft, setLineDraft] = useState<number[]>([]);
+  /** 待批量添加的剩余线路下标 */
+  const [lineAddIndices, setLineAddIndices] = useState<number[]>([]);
   const [lineError, setLineError] = useState<string | null>(null);
   const [lineSaving, setLineSaving] = useState(false);
 
@@ -437,14 +439,43 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   function openLineDrawer(channel: LiveChannel) {
     setLineChannel(channel);
-    setLineDraft(serializeLiveLinesText(channel.urls));
+    setLineDraft(channel.urls.map((_, index) => index));
+    setLineAddIndices([]);
+    setLineError(null);
+  }
+
+  function toggleLineAdd(index: number, checked: boolean) {
+    setLineAddIndices((prev) =>
+      checked
+        ? prev.includes(index)
+          ? prev
+          : [...prev, index]
+        : prev.filter((item) => item !== index),
+    );
+  }
+
+  function handleAddLine() {
+    if (lineAddIndices.length === 0) return;
+    setLineDraft((prev) => {
+      const next = [...prev];
+      for (const index of lineAddIndices) {
+        if (!next.includes(index)) next.push(index);
+      }
+      return next;
+    });
+    setLineAddIndices([]);
+    setLineError(null);
+  }
+
+  function handleRemoveLine(index: number) {
+    setLineDraft((prev) => prev.filter((item) => item !== index));
     setLineError(null);
   }
 
   async function handleSaveLines() {
     if (!lineChannel || lineSaving) return;
-    if (!isLinesTextValid(lineDraft)) {
-      setLineError("每条线路都需填写以 http(s):// 开头的地址，且至少一条");
+    if (lineDraft.length === 0) {
+      setLineError("至少保留一条线路");
       return;
     }
     setLineSaving(true);
@@ -452,7 +483,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       const res = await fetch(`/api/lives/channels/${lineChannel.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls: parseLiveLinesText(lineDraft).lines }),
+        body: JSON.stringify({ urls: lineDraft.map((index) => lineChannel.urls[index]) }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -1190,13 +1221,84 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
             <SheetDescription>频道：{lineChannel?.name}</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-            <LiveLineEditor
-              value={lineDraft}
-              onChange={(next) => {
-                setLineDraft(next);
-                setLineError(null);
+            <SortableRows
+              items={lineDraft}
+              getKey={(lineIndex) => String(lineIndex)}
+              emptyText="暂无线路，请在下方添加。"
+              onReorder={(from, to) => setLineDraft((prev) => reorder(prev, from, to))}
+              onRemove={(position) => handleRemoveLine(lineDraft[position]!)}
+              renderItem={(lineIndex) => {
+                const line = lineChannel?.urls[lineIndex];
+                if (!line) return null;
+                return (
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-sm font-medium">
+                      {line.name || `线路 ${lineIndex + 1}`}
+                    </span>
+                    <span className="font-mono text-xs break-all text-muted-foreground">
+                      {line.url}
+                    </span>
+                  </div>
+                );
               }}
             />
+            {(() => {
+              const remaining =
+                lineChannel?.urls
+                  .map((_, index) => index)
+                  .filter((index) => !lineDraft.includes(index)) ?? [];
+              if (remaining.length === 0) {
+                return (
+                  <p className="text-xs text-muted-foreground">该频道的线路已全部在列表中。</p>
+                );
+              }
+              return (
+                <div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium">添加线路</p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={lineAddIndices.length === 0}
+                      onClick={handleAddLine}
+                    >
+                      <Plus className="size-4" />
+                      添加{lineAddIndices.length > 0 ? `（${lineAddIndices.length}）` : ""}
+                    </Button>
+                  </div>
+                  <ul className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+                    {remaining.map((index) => {
+                      const line = lineChannel?.urls[index];
+                      if (!line) return null;
+                      const checkboxId = `line-add-option-${index}`;
+                      return (
+                        <li
+                          key={index}
+                          className="flex items-center gap-2.5 rounded-base px-1 py-1"
+                        >
+                          <Checkbox
+                            id={checkboxId}
+                            checked={lineAddIndices.includes(index)}
+                            onCheckedChange={(value) => toggleLineAdd(index, value === true)}
+                            aria-label={`选择线路 ${line.name || line.url}`}
+                          />
+                          <Label
+                            htmlFor={checkboxId}
+                            className="flex min-w-0 flex-1 cursor-pointer flex-col"
+                          >
+                            <span className="text-sm">{line.name || `线路 ${index + 1}`}</span>
+                            <span className="font-mono text-xs break-all text-muted-foreground">
+                              {line.url}
+                            </span>
+                          </Label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })()}
             {lineError && <p className="text-xs text-danger">{lineError}</p>}
           </div>
           <SheetFooter className="flex-row justify-end border-t border-border">
