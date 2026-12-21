@@ -152,6 +152,8 @@ export const liveChannelGroups = sqliteTable(
     groupId: integer("group_id")
       .notNull()
       .references(() => liveGroups.id, { onDelete: "cascade" }),
+    /** 该频道在组内的展示顺序（升序） */
+    sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.channelId, t.groupId] })],
 );

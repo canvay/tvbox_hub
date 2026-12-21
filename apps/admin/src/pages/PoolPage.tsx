@@ -12,7 +12,7 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ImageOff, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   JarBoundInterface,
   PoolReference,
@@ -33,6 +33,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
+import { WallpaperTile } from "@/components/wallpaper-tile";
+import { WallpaperPreviewDialog } from "@/components/wallpaper-preview-dialog";
 
 /** 池类型：决定 API 路径与条目形态（原 flags 池已并入「视频解析」页） */
 export type PoolKind = "wallpapers" | "spider-jars";
@@ -73,11 +75,11 @@ const POOL_META: Record<
     title: "爬虫包",
     description: "每个方案最多选一个；地址可带 md5 后缀约定。",
     path: "spider-jars",
-    kindLabel: "Spider",
-    nameLabel: "Spider 名称",
-    urlLabel: "Spider 地址",
+    kindLabel: "爬虫包",
+    nameLabel: "爬虫包名称",
+    urlLabel: "爬虫包地址",
     emptyHint: "还没有爬虫包",
-    deleteHint: "删除后，引用它的方案 spider 将回退为空。",
+    deleteHint: "删除后，引用它的方案爬虫包配置将回退为空。",
   },
 };
 
@@ -88,75 +90,6 @@ function isHttpUrl(url: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** 壁纸平铺卡片：点击缩略图预览大图，底部展示名称与编辑/删除操作 */
-function WallpaperTile({
-  item,
-  onPreview,
-  onEdit,
-  onDelete,
-}: {
-  item: WallpaperPoolItem;
-  onPreview: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <li className="flex flex-col overflow-hidden rounded-base border border-border bg-card">
-      <button
-        type="button"
-        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        aria-label={`预览壁纸 ${item.name}`}
-        title="点击预览大图"
-        onClick={onPreview}
-      >
-        {failed ? (
-          <span className="flex size-full flex-col items-center justify-center gap-1 text-subtle">
-            <ImageOff className="size-6" aria-hidden="true" />
-            <span className="text-xs">图片加载失败</span>
-          </span>
-        ) : (
-          <img
-            src={item.url}
-            alt={item.name}
-            loading="lazy"
-            className="size-full object-cover"
-            onError={() => setFailed(true)}
-          />
-        )}
-      </button>
-      <div className="flex items-center gap-1 border-t border-border px-3 py-2">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium" title={item.name}>
-            {item.name}
-          </div>
-          <div className="truncate font-mono text-xs text-subtle" title={item.url}>
-            {item.url}
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`编辑 壁纸 ${item.name}`}
-          title="编辑"
-          onClick={onEdit}
-        >
-          <Pencil />
-        </Button>
-        <Button
-          variant="link-danger"
-          size="icon"
-          aria-label={`删除 壁纸 ${item.name}`}
-          title="删除"
-          onClick={onDelete}
-        >
-          <Trash2 />
-        </Button>
-      </div>
-    </li>
-  );
 }
 
 /** Jar 包表格列：标题 / 地址 / md5 / 接口（可点击查看列表）/ 操作 */
@@ -244,7 +177,7 @@ function makeJarColumns({
       meta: { className: columnWidth.actions },
       cell: ({ row }) => (
         <DataTableRowActions
-          label={`操作 Jar 包 ${row.original.name}`}
+          label={`操作爬虫包 ${row.original.name}`}
           actions={[
             { label: "编辑", icon: Pencil, onSelect: () => onEdit(row.original) },
             {
@@ -556,25 +489,10 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
       </Dialog>
 
       {/* 壁纸大图预览 */}
-      <Dialog open={previewing !== null} onOpenChange={(open) => !open && setPreviewing(null)}>
-        <DialogContent className="sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle className="truncate pr-8">{previewing?.name}</DialogTitle>
-          </DialogHeader>
-          {previewing && (
-            <div className="flex flex-col gap-3">
-              <div className="flex max-h-[65vh] items-center justify-center overflow-hidden rounded-base border border-border bg-muted">
-                <img
-                  src={previewing.url}
-                  alt={previewing.name}
-                  className="max-h-[65vh] w-full object-contain"
-                />
-              </div>
-              <ExternalLink href={previewing.url} className="text-xs" />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <WallpaperPreviewDialog
+        wallpaper={previewing}
+        onOpenChange={(open) => !open && setPreviewing(null)}
+      />
 
       {/* 查看 Jar 包包含的 Java 接口 */}
       <Dialog open={viewingJar !== null} onOpenChange={(open) => !open && setViewingJar(null)}>
@@ -585,7 +503,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
           {viewingLoading ? (
             <Spinner text="加载包内接口…" />
           ) : jarInterfaces.length === 0 ? (
-            <StateEmpty description="该 Jar 包暂无绑定的 Java 站点接口" />
+            <StateEmpty description="该爬虫包暂无绑定的 Java 站点接口" />
           ) : (
             <ul className="divide-y divide-border rounded-base border border-border">
               {jarInterfaces.map((entry) => (

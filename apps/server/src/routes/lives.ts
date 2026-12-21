@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import {
   normalizeLiveLines,
   parseLiveLine,
@@ -29,11 +29,29 @@ async function channelGroupIds(db: AppDatabase["db"], channelId: number): Promis
   return rows.map((r) => r.groupId);
 }
 
+/** 新加入组的频道追加到组内末尾 */
+async function nextChannelSortOrder(db: AppDatabase["db"], groupId: number): Promise<number> {
+  const [last] = await db
+    .select({ sortOrder: liveChannelGroups.sortOrder })
+    .from(liveChannelGroups)
+    .where(eq(liveChannelGroups.groupId, groupId))
+    .orderBy(desc(liveChannelGroups.sortOrder), desc(liveChannelGroups.channelId))
+    .limit(1);
+  return last ? last.sortOrder + 1 : 0;
+}
+
 async function loadGroups(db: AppDatabase["db"]): Promise<LiveGroup[]> {
   const groups = await db.select().from(liveGroups).orderBy(asc(liveGroups.id));
   if (groups.length === 0) return [];
   const channels = await db.select().from(liveChannels).orderBy(asc(liveChannels.id));
-  const links = await db.select().from(liveChannelGroups);
+  const links = await db
+    .select()
+    .from(liveChannelGroups)
+    .orderBy(
+      asc(liveChannelGroups.groupId),
+      asc(liveChannelGroups.sortOrder),
+      asc(liveChannelGroups.channelId),
+    );
   const channelById = new Map(channels.map((c) => [c.id, c] as const));
   const channelsByGroup = new Map<number, LiveChannel[]>();
   for (const link of links) {
@@ -132,10 +150,14 @@ export async function importParsedGroups(
         channelByName.set(ch.name, canonical);
         channelsCreated++;
       }
-      // 关联到当前组（已存在则忽略）
+      // 关联到当前组（已存在则忽略，新关联追加到组内末尾）
       await db
         .insert(liveChannelGroups)
-        .values({ channelId: canonical.id, groupId: groupRow.id })
+        .values({
+          channelId: canonical.id,
+          groupId: groupRow.id,
+          sortOrder: await nextChannelSortOrder(db, groupRow.id),
+        })
         .onConflictDoNothing();
     }
   }
@@ -386,9 +408,42 @@ export function registerLiveRoutes(
       .returning();
     await db
       .insert(liveChannelGroups)
-      .values({ channelId: row!.id, groupId })
+      .values({ channelId: row!.id, groupId, sortOrder: await nextChannelSortOrder(db, groupId) })
       .onConflictDoNothing();
     return c.json(channelToDto(row!), 201);
+  });
+
+  // 调整频道在组内的展示顺序：channelIds 必须恰好是该组当前全部频道
+  router.put("/:id/channels/order", async (c) => {
+    const groupId = Number(c.req.param("id"));
+    if (!Number.isInteger(groupId) || groupId <= 0) return c.json({ error: "非法的分组 id" }, 400);
+    const body = await c.req.json<{ channelIds?: unknown }>().catch(() => null);
+    const channelIds = body?.channelIds;
+    if (!isIdArray(channelIds)) {
+      return c.json({ error: "channelIds 必须是不重复的正整数数组" }, 400);
+    }
+    const [group] = await db.select().from(liveGroups).where(eq(liveGroups.id, groupId));
+    if (!group) return c.json({ error: "分组不存在" }, 404);
+    const current = await db
+      .select({ channelId: liveChannelGroups.channelId })
+      .from(liveChannelGroups)
+      .where(eq(liveChannelGroups.groupId, groupId));
+    const currentIds = new Set(current.map((r) => r.channelId));
+    if (
+      channelIds.length !== currentIds.size ||
+      channelIds.some((channelId) => !currentIds.has(channelId))
+    ) {
+      return c.json({ error: "channelIds 必须包含该分组的全部频道且不重复" }, 400);
+    }
+    for (const [index, channelId] of channelIds.entries()) {
+      await db
+        .update(liveChannelGroups)
+        .set({ sortOrder: index })
+        .where(
+          and(eq(liveChannelGroups.groupId, groupId), eq(liveChannelGroups.channelId, channelId)),
+        );
+    }
+    return c.json({ channelIds });
   });
 
   // 更新频道（改名/改地址），不再接受 groupId；归属用 /channels/:id/groups
@@ -448,11 +503,22 @@ export function registerLiveRoutes(
       const missing = groupIds.filter((gid) => !found.has(gid));
       if (missing.length) return c.json({ error: `分组不存在：${missing.join("、")}` }, 400);
     }
+    const existingLinks = await db
+      .select({ groupId: liveChannelGroups.groupId, sortOrder: liveChannelGroups.sortOrder })
+      .from(liveChannelGroups)
+      .where(eq(liveChannelGroups.channelId, id));
+    const existingOrder = new Map(existingLinks.map((l) => [l.groupId, l.sortOrder] as const));
     await db.delete(liveChannelGroups).where(eq(liveChannelGroups.channelId, id));
     if (groupIds.length) {
-      await db
-        .insert(liveChannelGroups)
-        .values(groupIds.map((groupId) => ({ channelId: id, groupId })));
+      const rows = [];
+      for (const groupId of groupIds) {
+        rows.push({
+          channelId: id,
+          groupId,
+          sortOrder: existingOrder.get(groupId) ?? (await nextChannelSortOrder(db, groupId)),
+        });
+      }
+      await db.insert(liveChannelGroups).values(rows);
     }
     return c.json({ groupIds: await channelGroupIds(db, id) });
   });

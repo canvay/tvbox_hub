@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { flexRender, type Table } from "@tanstack/react-table";
+import type { HTMLAttributes, ReactNode } from "react";
+import { flexRender, type Row, type Table } from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
 import {
   Table as UiTable,
@@ -26,6 +26,8 @@ type DataTableViewProps<TData> = {
   showPagination?: boolean;
   /** 气泡操作条、确认框等，渲染在分页之后 */
   children?: ReactNode;
+  /** 给每个数据行附加属性（拖拽排序、data-testid 等） */
+  getRowProps?: (row: Row<TData>) => HTMLAttributes<HTMLTableRowElement>;
 };
 
 /** 纯渲染层：工具栏 → 表头/表体 → 分页；表格状态由页面通过 useReactTable 提供 */
@@ -39,6 +41,7 @@ export function DataTableView<TData>({
   bordered = true,
   showPagination = true,
   children,
+  getRowProps,
 }: DataTableViewProps<TData>) {
   const rows = table.getRowModel().rows;
   const leafColumns = table.getVisibleLeafColumns();
@@ -80,26 +83,31 @@ export function DataTableView<TData>({
                 </TableCell>
               </TableRow>
             ) : rows.length > 0 ? (
-              rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  data-state={row.getIsSelected() && "selected"}
-                  className="group/row"
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      className={cn(
-                        "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
-                        cell.column.columnDef.meta?.className,
-                        cell.column.columnDef.meta?.tdClassName,
-                      )}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
+              rows.map((row) => {
+                const rowProps = getRowProps?.(row);
+                return (
+                  <TableRow
+                    key={row.id}
+                    {...rowProps}
+                    data-state={row.getIsSelected() && "selected"}
+                    className={cn("group/row", rowProps?.className)}
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell
+                        key={cell.id}
+                        className={cn(
+                          "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
+                          cell.column.columnDef.meta?.className,
+                          cell.column.columnDef.meta?.tdClassName,
+                          row.depth > 0 && "bg-muted/30",
+                        )}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                );
+              })
             ) : (
               <TableRow>
                 <TableCell colSpan={colSpan} className="h-24 text-center">

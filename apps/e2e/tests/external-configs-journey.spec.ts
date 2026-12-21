@@ -69,7 +69,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(detail.getByText(/最近拉取：/)).toBeVisible();
 
   // 折叠组默认收起：先展开各区块再断言内容
-  for (const name of [/切换站点/, /切换直播/, /切换内置直播分组/, /切换解析器/, /切换Spider jar/]) {
+  for (const name of [/切换站点/, /切换直播/, /切换内置直播分组/, /切换解析器/, /切换爬虫包/]) {
     const toggle = detail.getByRole("button", { name });
     if (await toggle.count()) await toggle.click();
   }
@@ -119,7 +119,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await clickRowAction(page, sourceRow, "查看详情");
   await expect(page).toHaveURL(/\/#\/external\/\d+/);
   const importDetail = page.locator("main");
-  for (const name of [/切换站点/, /切换直播/, /切换内置直播分组/, /切换解析器/, /切换Spider jar/]) {
+  for (const name of [/切换站点/, /切换直播/, /切换内置直播分组/, /切换解析器/, /切换爬虫包/]) {
     const toggle = importDetail.getByRole("button", { name });
     if (await toggle.count()) await toggle.click();
   }
@@ -162,12 +162,12 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   // 票 21/25：直播、解析器与 spider jar 区块可见，默认均不勾选
   await expect(importDetail.getByText(/直播（1）/)).toBeVisible();
   await expect(importDetail.getByText(/解析器（1）/)).toBeVisible();
-  await expect(importDetail.getByText(/Spider jar（1）/)).toBeVisible();
+  await expect(importDetail.getByText(/爬虫包（1）/)).toBeVisible();
   const checkLive = importDetail.getByRole("checkbox", { name: "选择直播 e2e配置直播组" });
   await expect(checkLive).not.toBeChecked();
   const checkParse = importDetail.getByRole("checkbox", { name: "选择解析器 e2e导入解析器" });
   await expect(checkParse).not.toBeChecked();
-  const checkSpider = importDetail.getByRole("checkbox", { name: /选择 spider e2e导入爬虫\.jar/ });
+  const checkSpider = importDetail.getByRole("checkbox", { name: /选择爬虫包 e2e导入爬虫\.jar/ });
   await expect(checkSpider).not.toBeChecked();
 
   // 各区块表头全选勾选框跟着模块走：逐块全选

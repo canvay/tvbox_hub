@@ -267,6 +267,13 @@
       "when": 1797500014000,
       "tag": "0037_drop-legacy-live-members",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797500015000,
+      "tag": "0038_live-channel-group-order",
+      "breakpoints": true
     }
   ]
 }

@@ -262,3 +262,98 @@ describe("频道多组归属", () => {
     );
   });
 });
+
+describe("频道组内顺序", () => {
+  it("调整组内顺序后列表、输出与后续追加保持一致", async () => {
+    const { req } = await makeApp();
+    const g = await addGroup(req, "顺序组");
+    const a = await addChannel(req, g.id, "频道A");
+    const b = await addChannel(req, g.id, "频道B");
+    const c = await addChannel(req, g.id, "频道C");
+
+    const ids = async () => {
+      const groups = (await (await req("/api/lives")).json()) as {
+        items: Array<{ id: number; channels: Array<{ id: number }> }>;
+      };
+      return groups.items.find((x) => x.id === g.id)!.channels.map((ch) => ch.id);
+    };
+    expect(await ids()).toEqual([a.id, b.id, c.id]);
+
+    // 整体重排
+    const reorder = await req(`/api/lives/${g.id}/channels/order`, {
+      method: "PUT",
+      body: JSON.stringify({ channelIds: [c.id, a.id, b.id] }),
+    });
+    expect(reorder.status).toBe(200);
+    expect(await ids()).toEqual([c.id, a.id, b.id]);
+
+    // 与频道名无关的顺序也体现在导出 txt 中
+    expect(await (await req("/api/lives/export-txt")).text()).toContain(
+      "频道C,http://a.example.com/频道C.m3u8\n频道A,http://a.example.com/频道A.m3u8\n频道B,http://a.example.com/频道B.m3u8",
+    );
+
+    // 新加入的频道追加到末尾
+    const d = await addChannel(req, g.id, "频道D");
+    expect(await ids()).toEqual([c.id, a.id, b.id, d.id]);
+
+    // 校验：遗漏频道、重复、分组不存在
+    const missing = await req(`/api/lives/${g.id}/channels/order`, {
+      method: "PUT",
+      body: JSON.stringify({ channelIds: [c.id, a.id, b.id] }),
+    });
+    expect(missing.status).toBe(400);
+    const dup = await req(`/api/lives/${g.id}/channels/order`, {
+      method: "PUT",
+      body: JSON.stringify({ channelIds: [c.id, c.id, a.id, b.id] }),
+    });
+    expect(dup.status).toBe(400);
+    const notFound = await req("/api/lives/9999/channels/order", {
+      method: "PUT",
+      body: JSON.stringify({ channelIds: [a.id] }),
+    });
+    expect(notFound.status).toBe(404);
+  });
+
+  it("频道加入新组时追加到末尾，重新保存原有归属保留原顺序", async () => {
+    const { req } = await makeApp();
+    const g1 = await addGroup(req, "G1");
+    const g2 = await addGroup(req, "G2");
+    const a = await addChannel(req, g1.id, "A");
+    const b = await addChannel(req, g1.id, "B");
+    const c = await addChannel(req, g2.id, "C");
+
+    // 把 a 加入 g2（同时保留 g1）：g2 中追加在 c 后
+    await req(`/api/lives/channels/${a.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [g1.id, g2.id] }),
+    });
+    let groups = (await (await req("/api/lives")).json()) as {
+      items: Array<{ id: number; channels: Array<{ id: number }> }>;
+    };
+    expect(groups.items.find((x) => x.id === g2.id)!.channels.map((ch) => ch.id)).toEqual([
+      c.id,
+      a.id,
+    ]);
+
+    // g1 重排为 b,a；再把 a 的归属整体保存为 [g1,g2]，g1 内顺序应保持 b,a
+    await req(`/api/lives/${g1.id}/channels/order`, {
+      method: "PUT",
+      body: JSON.stringify({ channelIds: [b.id, a.id] }),
+    });
+    await req(`/api/lives/channels/${a.id}/groups`, {
+      method: "PUT",
+      body: JSON.stringify({ groupIds: [g1.id, g2.id] }),
+    });
+    groups = (await (await req("/api/lives")).json()) as {
+      items: Array<{ id: number; channels: Array<{ id: number }> }>;
+    };
+    expect(groups.items.find((x) => x.id === g1.id)!.channels.map((ch) => ch.id)).toEqual([
+      b.id,
+      a.id,
+    ]);
+    expect(groups.items.find((x) => x.id === g2.id)!.channels.map((ch) => ch.id)).toEqual([
+      c.id,
+      a.id,
+    ]);
+  });
+});
