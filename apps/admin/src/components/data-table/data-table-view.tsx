@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { flexRender, type Row, type Table } from "@tanstack/react-table";
+import type { Row, Table } from "@tanstack/react-table";
 import { cn } from "@/lib/utils";
 import {
   Table as UiTable,
@@ -29,6 +29,17 @@ type DataTableViewProps<TData> = {
   /** 给每个数据行附加属性（拖拽排序、data-testid 等） */
   getRowProps?: (row: Row<TData>) => HTMLAttributes<HTMLTableRowElement>;
 };
+
+/**
+ * 渲染列模板（表头/单元格可能是字符串、ReactNode 或渲染函数）。
+ * 直接调用渲染函数而不是交给 React 当组件类型：页面通常每次渲染都重建 columns，
+ * 内联函数身份变化会让 React 卸载重挂整个单元格子树（例如图标重新加载导致闪烁）。
+ */
+function renderTemplate<P extends object>(template: unknown, props: P): ReactNode {
+  if (typeof template === "function") return (template as (props: P) => ReactNode)(props);
+  if (typeof template === "string") return template;
+  return (template as ReactNode) ?? null;
+}
 
 /** 纯渲染层：工具栏 → 表头/表体 → 分页；表格状态由页面通过 useReactTable 提供 */
 export function DataTableView<TData>({
@@ -69,7 +80,7 @@ export function DataTableView<TData>({
                   >
                     {header.isPlaceholder
                       ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
+                      : renderTemplate(header.column.columnDef.header, header.getContext())}
                   </TableHead>
                 ))}
               </TableRow>
@@ -102,7 +113,7 @@ export function DataTableView<TData>({
                           row.depth > 0 && "bg-muted/30",
                         )}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {renderTemplate(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>
                     ))}
                   </TableRow>

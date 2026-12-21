@@ -34,11 +34,11 @@
   --subtle-foreground: var(--muted-foreground);
   --border-strong: var(--input);
   --danger: var(--destructive);
-  --danger-soft: color-mix(in oklch, var(--destructive) 12%, var(--background));
+  --danger-soft: color-mix(in srgb, var(--destructive) 12%, var(--background));
   --ok: oklch(0.527 0.137 150.1);
-  --ok-soft: color-mix(in oklch, var(--ok) 12%, var(--background));
+  --ok-soft: color-mix(in srgb, var(--ok) 12%, var(--background));
   --warning: oklch(0.564 0.112 86.7);
-  --warning-soft: color-mix(in oklch, var(--warning) 12%, var(--background));
+  --warning-soft: color-mix(in srgb, var(--warning) 12%, var(--background));
 
   /* 圆角沿用 tvbox 现有 4px 观感（配色对齐不改尺寸） */
   --radius: 0.25rem;
@@ -105,11 +105,11 @@
   --subtle-foreground: var(--muted-foreground);
   --border-strong: var(--input);
   --danger: var(--destructive);
-  --danger-soft: color-mix(in oklch, var(--destructive) 18%, var(--background));
+  --danger-soft: color-mix(in srgb, var(--destructive) 18%, var(--background));
   --ok: oklch(0.8 0.182 151.7);
-  --ok-soft: color-mix(in oklch, var(--ok) 18%, var(--background));
+  --ok-soft: color-mix(in srgb, var(--ok) 18%, var(--background));
   --warning: oklch(0.837 0.164 84.4);
-  --warning-soft: color-mix(in oklch, var(--warning) 18%, var(--background));
+  --warning-soft: color-mix(in srgb, var(--warning) 18%, var(--background));
 
   /* 图表色：shadcn-admin 精确色值 */
   --chart-1: oklch(0.488 0.243 264.376);

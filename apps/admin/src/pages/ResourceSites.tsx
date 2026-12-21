@@ -12,7 +12,7 @@ import {
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
-import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
+import type { ResourceSite } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,16 +25,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ExternalLink } from "@/components/external-link";
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
+import { ResourceSiteDrawer, type ResourceSiteDrawerMode } from "@/components/resource-site-drawer";
 import { SiteIcon } from "@/components/site-icon";
 
 interface HealthRecord {
@@ -55,10 +49,9 @@ interface FormState {
   host: string;
   name: string;
   remark: string;
-  defaultInterfaceId: string;
 }
 
-const EMPTY_FORM: FormState = { host: "", name: "", remark: "", defaultInterfaceId: "" };
+const EMPTY_FORM: FormState = { host: "", name: "", remark: "" };
 const HOST_PATTERN = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
 function ResourceSitesPage() {
@@ -66,7 +59,6 @@ function ResourceSitesPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [healthFilter, setHealthFilter] = useState("all");
-  const [editing, setEditing] = useState<ResourceSite | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof FormState, string>>>({});
@@ -80,8 +72,9 @@ function ResourceSitesPage() {
   const [records, setRecords] = useState<HealthRecord[]>([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [detailSiteId, setDetailSiteId] = useState<number | null>(null);
-  const [editInterfaces, setEditInterfaces] = useState<Site[]>([]);
-  const [editInterfacesLoading, setEditInterfacesLoading] = useState(false);
+  const [drawer, setDrawer] = useState<{ siteId: number; mode: ResourceSiteDrawerMode } | null>(
+    null,
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -105,35 +98,9 @@ function ResourceSitesPage() {
   }, [load]);
 
   function openCreate() {
-    setEditing(null);
     setForm(EMPTY_FORM);
     setFormErrors({});
-    setEditInterfaces([]);
     setFormOpen(true);
-  }
-
-  async function openEdit(site: ResourceSite) {
-    setEditing(site);
-    setForm({
-      host: site.host,
-      name: site.name,
-      remark: site.remark ?? "",
-      defaultInterfaceId: site.defaultInterfaceId ? String(site.defaultInterfaceId) : "",
-    });
-    setFormErrors({});
-    setFormOpen(true);
-    setEditInterfaces([]);
-    setEditInterfacesLoading(true);
-    try {
-      const res = await fetch(`/api/resource-sites/${site.id}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as ResourceSiteDetail;
-      setEditInterfaces(body.interfaces);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : "加载站点接口失败");
-    } finally {
-      setEditInterfacesLoading(false);
-    }
   }
 
   function validateForm(): boolean {
@@ -151,33 +118,22 @@ function ResourceSitesPage() {
     if (!validateForm()) return;
     setSaving(true);
     try {
-      const res = await fetch(
-        editing ? `/api/resource-sites/${editing.id}` : "/api/resource-sites",
-        {
-          method: editing ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            host: form.host.trim(),
-            name: form.name.trim(),
-            remark: form.remark.trim() || undefined,
-            ...(editing
-              ? {
-                  defaultInterfaceId: form.defaultInterfaceId
-                    ? Number(form.defaultInterfaceId)
-                    : null,
-                }
-              : {}),
-          }),
-        },
-      );
+      const res = await fetch("/api/resource-sites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          host: form.host.trim(),
+          name: form.name.trim(),
+          remark: form.remark.trim() || undefined,
+        }),
+      });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         notify.error(body.error ?? "保存失败");
         return;
       }
-      notify.success(editing ? "站点已更新" : "站点已添加");
+      notify.success("站点已添加");
       setFormOpen(false);
-      setEditing(null);
       await load();
     } finally {
       setSaving(false);
@@ -344,6 +300,7 @@ function ResourceSitesPage() {
           {`https://${row.original.host}`}
         </ExternalLink>
       ),
+      enableSorting: false,
       meta: {
         label: "网址",
         className: columnWidth.address,
@@ -369,7 +326,7 @@ function ResourceSitesPage() {
     {
       id: "health",
       accessorFn: (site) => site.healthStatus,
-      header: ({ column }) => <DataTableColumnHeader column={column} title="状态（延迟）" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
       cell: ({ row }) => {
         const site = row.original;
         const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
@@ -391,12 +348,14 @@ function ResourceSitesPage() {
         );
       },
       filterFn: healthFilterFn,
-      meta: { label: "状态（延迟）", className: columnWidth.compact },
+      enableSorting: false,
+      meta: { label: "状态", className: columnWidth.compact },
     },
     {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
       cell: ({ row }) => row.original.remark ?? "-",
+      enableSorting: false,
       meta: {
         label: "备注",
         className: columnWidth.remark,
@@ -419,8 +378,16 @@ function ResourceSitesPage() {
                 disabled: checkingId === site.id,
                 onSelect: () => void handleCheck(site),
               },
-              { label: "查看", icon: Eye, onSelect: () => setDetailSiteId(site.id) },
-              { label: "编辑", icon: Pencil, onSelect: () => void openEdit(site) },
+              {
+                label: "查看",
+                icon: Eye,
+                onSelect: () => setDrawer({ siteId: site.id, mode: "view" }),
+              },
+              {
+                label: "编辑",
+                icon: Pencil,
+                onSelect: () => setDrawer({ siteId: site.id, mode: "edit" }),
+              },
               {
                 label: "删除",
                 icon: Trash2,
@@ -546,12 +513,11 @@ function ResourceSitesPage() {
         open={formOpen}
         onOpenChange={(open) => {
           setFormOpen(open);
-          if (!open) setEditing(null);
         }}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? "编辑站点" : "新建站点"}</DialogTitle>
+            <DialogTitle>新建站点</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
@@ -585,32 +551,6 @@ function ResourceSitesPage() {
                 onChange={(e) => setForm({ ...form, remark: e.target.value })}
               />
             </div>
-            {editing && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="resource-site-default">默认接口</Label>
-                <Select
-                  value={form.defaultInterfaceId || "__none__"}
-                  onValueChange={(value) =>
-                    setForm({ ...form, defaultInterfaceId: value === "__none__" ? "" : value })
-                  }
-                >
-                  <SelectTrigger id="resource-site-default" className="w-full">
-                    <SelectValue
-                      placeholder={editInterfacesLoading ? "加载接口…" : "选择默认接口"}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">不设置（取创建最早的接口）</SelectItem>
-                    {editInterfaces.map((entry) => (
-                      <SelectItem key={entry.id} value={String(entry.id)}>
-                        {entry.name} · #{entry.id}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-subtle">仅可选择该站点下已关联的接口。</p>
-              </div>
-            )}
             <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
                 取消
@@ -665,6 +605,13 @@ function ResourceSitesPage() {
       </Dialog>
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />
+
+      <ResourceSiteDrawer
+        siteId={drawer?.siteId ?? null}
+        mode={drawer?.mode ?? "view"}
+        onClose={() => setDrawer(null)}
+        onChanged={load}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
 import {
+  DataTableBulkActions,
   DataTableColumnHeader,
   DataTableRowActions,
   DataTableToolbar,
@@ -11,10 +12,11 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Activity, Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import type { ExternalConfig } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -55,8 +57,35 @@ function ExternalConfigsPage({
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ExternalConfig | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
+  const [batchBusy, setBatchBusy] = useState<"check" | "delete" | null>(null);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
 
   const columns: ColumnDef<ExternalConfig>[] = [
+    {
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="全选本页"
+          className="translate-y-0.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={`选择 ${row.original.name}`}
+          className="translate-y-0.5"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { className: columnWidth.select },
+    },
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
@@ -242,6 +271,72 @@ function ExternalConfigsPage({
     }
   }
 
+  async function handleBatchCheck() {
+    const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+    if (!ids.length) return;
+    setBatchBusy("check");
+    try {
+      const res = await fetch("/api/external-configs/batch/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        checked?: number;
+        missing?: number;
+        results?: Array<{ ok: boolean }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        notify.error(body.error ?? "批量检测失败");
+        return;
+      }
+      const failed = body.results?.filter((r) => !r.ok).length ?? 0;
+      notify.success(
+        `已检测 ${body.checked ?? 0} 个，其中 ${failed} 个不通` +
+          (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
+      table.resetRowSelection();
+      await load();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "批量检测失败");
+    } finally {
+      setBatchBusy(null);
+    }
+  }
+
+  async function handleBatchDelete() {
+    const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+    if (!ids.length) return;
+    setBatchBusy("delete");
+    try {
+      const res = await fetch("/api/external-configs/batch/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        deleted?: number;
+        missing?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        notify.error(body.error ?? "批量删除失败");
+        return;
+      }
+      notify.success(
+        `已删除 ${body.deleted ?? 0} 个` + (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
+      setBatchDeleteOpen(false);
+      table.resetRowSelection();
+      await load();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "批量删除失败");
+    } finally {
+      setBatchBusy(null);
+    }
+  }
+
   function renderLastCheck(rec: ExternalConfig) {
     if (rec.lastCheckStatus === "unknown") {
       return <span className="text-xs text-subtle">未测</span>;
@@ -290,7 +385,28 @@ function ExternalConfigsPage({
         loading={loading}
         toolbar={<DataTableToolbar table={table} />}
         empty={<StateEmpty description="还没有外部数据源——点右上角「添加」" />}
-      />
+      >
+        <DataTableBulkActions table={table} entityName="外部数据源">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={batchBusy !== null}
+            onClick={() => void handleBatchCheck()}
+          >
+            {batchBusy === "check" ? <Loader2 className="animate-spin" /> : <Activity />}
+            批量检测
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={batchBusy !== null}
+            onClick={() => setBatchDeleteOpen(true)}
+          >
+            {batchBusy === "delete" ? <Loader2 className="animate-spin" /> : <Trash2 />}
+            批量删除
+          </Button>
+        </DataTableBulkActions>
+      </DataTableView>
 
       {/* 新增 / 编辑弹窗 */}
       <Dialog
@@ -353,6 +469,22 @@ function ExternalConfigsPage({
         title="确认删除该外部数据源？"
         description={<>删除后「{deleteTarget?.name}」不再出现在列表中；已导入的站点不受影响。</>}
         onConfirm={() => void handleDelete(deleteTarget!)}
+      />
+
+      {/* 批量删除确认 */}
+      <ConfirmDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        title="批量删除已勾选的外部数据源？"
+        description={
+          <>
+            将删除已勾选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
+            个外部数据源；已导入的站点不受影响。
+          </>
+        }
+        confirmLabel="确定删除"
+        busy={batchBusy !== null}
+        onConfirm={() => void handleBatchDelete()}
       />
     </div>
   );

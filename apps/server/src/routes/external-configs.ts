@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { asc, eq } from "drizzle-orm";
-import type { ExternalCheckStatus } from "@tvbox-hub/shared";
+import { asc, eq, inArray } from "drizzle-orm";
+import type { ExternalCheckStatus, ExternalConfigCheckResult } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
 import { externalConfigs, type ExternalConfigRow } from "../db/schema.js";
 import { fetchConfigText } from "../config-fetch.js";
@@ -9,6 +9,58 @@ import { parseTvboxConfig } from "@tvbox-hub/shared";
 const NAME_MAX = 50;
 const URL_MAX = 500;
 const REMARK_MAX = 200;
+const BATCH_MAX = 100;
+
+/** 批量端点入参：正整数 id 数组，去重、单次上限 BATCH_MAX */
+function parseBatchIds(body: unknown): number[] | null {
+  const raw = (body as { ids?: unknown } | null)?.ids;
+  if (!Array.isArray(raw) || raw.length > BATCH_MAX) return null;
+  const ids = raw.map(Number);
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return null;
+  return [...new Set(ids)];
+}
+
+/** 地址级检测并写回记录；单条检测与批量检测共用，保证行为一致 */
+async function checkAndPersist(
+  db: AppDatabase["db"],
+  record: ExternalConfigRow,
+  fetchFn: typeof fetch,
+): Promise<ExternalConfigCheckResult> {
+  // 响应耗时 = 从发起抓取到解析完成的毫秒数（失败路径同样计时）
+  const startedAt = Date.now();
+  let ok: boolean;
+  let siteCount: number | null = null;
+  let reason: string | null = null;
+  let via: string | undefined;
+  try {
+    const fetched = await fetchConfigText(record.url, fetchFn);
+    // baseUrl 供 spider 相对路径补全（相对配置源地址，与 TVBox 客户端一致）
+    const parsed = parseTvboxConfig(fetched.text, { baseUrl: record.url });
+    ok = true;
+    siteCount = parsed.sites.length;
+    via = fetched.via;
+  } catch (err) {
+    // 抓取失败（网络/HTTP）与解析失败（结构不合法）都算地址级检测失败
+    ok = false;
+    reason = String((err as Error).message ?? err).slice(0, 200);
+  }
+  const latencyMs = Date.now() - startedAt;
+
+  const now = new Date();
+  await db
+    .update(externalConfigs)
+    .set({
+      lastCheckStatus: ok ? "ok" : "fail",
+      lastCheckSiteCount: siteCount,
+      lastCheckReason: reason,
+      lastCheckedAt: now,
+      lastCheckLatencyMs: latencyMs,
+      updatedAt: now,
+    })
+    .where(eq(externalConfigs.id, record.id));
+
+  return { ok, siteCount, reason, latencyMs, ...(via ? { via } : {}) };
+}
 
 /** 行 → API 传输形态（时间转 ISO 字符串） */
 function toDto(row: ExternalConfigRow) {
@@ -104,6 +156,31 @@ export function registerExternalConfigRoutes(
   router.get("/", async (c) => {
     const rows = await db.select().from(externalConfigs).orderBy(asc(externalConfigs.id));
     return c.json({ items: rows.map(toDto) });
+  });
+
+  // 批量端点须注册在 /:id/* 之前，避免被动态参数路由抢先匹配
+  router.post("/batch/delete", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    if (!ids.length) return c.json({ deleted: 0, missing: 0 });
+    const rows = await db
+      .delete(externalConfigs)
+      .where(inArray(externalConfigs.id, ids))
+      .returning({ id: externalConfigs.id });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
+  });
+
+  router.post("/batch/check", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    if (!ids.length) return c.json({ checked: 0, missing: 0, results: [] });
+    const rows = await db.select().from(externalConfigs).where(inArray(externalConfigs.id, ids));
+    const results = await Promise.all(rows.map((row) => checkAndPersist(db, row, fetchFn)));
+    return c.json({
+      checked: results.length,
+      missing: ids.length - rows.length,
+      results,
+    });
   });
 
   router.post("/", async (c) => {
@@ -256,41 +333,7 @@ export function registerExternalConfigRoutes(
     }
     const [record] = await db.select().from(externalConfigs).where(eq(externalConfigs.id, id));
     if (!record) return c.json({ error: "外部数据源不存在" }, 404);
-
-    // 响应耗时 = 从发起抓取到解析完成的毫秒数（失败路径同样计时）
-    const startedAt = Date.now();
-    let ok: boolean;
-    let siteCount: number | null = null;
-    let reason: string | null = null;
-    let via: string | undefined;
-    try {
-      const fetched = await fetchConfigText(record.url, fetchFn);
-      // baseUrl 供 spider 相对路径补全（相对配置源地址，与 TVBox 客户端一致）
-      const parsed = parseTvboxConfig(fetched.text, { baseUrl: record.url });
-      ok = true;
-      siteCount = parsed.sites.length;
-      via = fetched.via;
-    } catch (err) {
-      // 抓取失败（网络/HTTP）与解析失败（结构不合法）都算地址级检测失败
-      ok = false;
-      reason = String((err as Error).message ?? err).slice(0, 200);
-    }
-    const latencyMs = Date.now() - startedAt;
-
-    const now = new Date();
-    await db
-      .update(externalConfigs)
-      .set({
-        lastCheckStatus: ok ? "ok" : "fail",
-        lastCheckSiteCount: siteCount,
-        lastCheckReason: reason,
-        lastCheckedAt: now,
-        lastCheckLatencyMs: latencyMs,
-        updatedAt: now,
-      })
-      .where(eq(externalConfigs.id, id));
-
-    return c.json({ ok, siteCount, reason, latencyMs, ...(via ? { via } : {}) });
+    return c.json(await checkAndPersist(db, record, fetchFn));
   });
 
   app.route("/api/external-configs", router);
