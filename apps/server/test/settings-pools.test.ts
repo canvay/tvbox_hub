@@ -11,10 +11,10 @@ const authConfig = {
   ttlHours: 1,
 };
 
-async function makeApp() {
+async function makeApp(fetchFn?: typeof fetch) {
   const appDb = createDb(":memory:");
   migrateDb(appDb);
-  const app = createApp({ db: appDb, auth: authConfig });
+  const app = createApp({ db: appDb, auth: authConfig, fetchFn });
   const login = await app.request("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username: "admin", password: "secret123" }),
@@ -69,6 +69,18 @@ describe("设置项池鉴权", () => {
       ).status,
     ).toBe(401);
     expect((await rawApp("/api/settings-pools/spider-jars/1/interfaces")).status).toBe(401);
+    expect(
+      (await rawApp("/api/settings-pools/spider-jars/1/check", { method: "POST" })).status,
+    ).toBe(401);
+    expect(
+      (
+        await rawApp("/api/settings-pools/spider-jars/batch/check", {
+          method: "POST",
+          body: JSON.stringify({ ids: [1] }),
+          headers: { "Content-Type": "application/json" },
+        })
+      ).status,
+    ).toBe(401);
   });
 });
 
@@ -548,5 +560,151 @@ describe("spider_jars 池 CRUD 与引用清理", () => {
         })
       ).status,
     ).toBe(400);
+  });
+});
+
+describe("spider_jars 地址检测", () => {
+  it("单条检测：GET 干净地址，2xx 可达并落库健康状态与延迟；非 2xx 记失败原因", async () => {
+    let requested = "";
+    const { req, overview } = await makeApp(async (input) => {
+      requested = String(input);
+      return new Response("jar-bytes", { status: 200 });
+    });
+    const created = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "检测包",
+        url: "https://jar.example.com/check.jar;md5;abc123",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const jar = (await created.json()) as { id: number };
+
+    const before = (await overview()).spiderJars.find((j) => j.id === jar.id)!;
+    expect(before.healthStatus).toBe("unknown");
+    expect(before.lastCheck).toBeNull();
+
+    const okRes = await req(`/api/settings-pools/spider-jars/${jar.id}/check`, {
+      method: "POST",
+    });
+    expect(okRes.status).toBe(200);
+    const okBody = (await okRes.json()) as {
+      ok: boolean;
+      latencyMs: number;
+      reason: string | null;
+    };
+    expect(okBody).toMatchObject({ ok: true, reason: null });
+    expect(typeof okBody.latencyMs).toBe("number");
+    // 探测使用拆掉 md5 后缀后的干净地址
+    expect(requested).toBe("https://jar.example.com/check.jar");
+
+    const afterOk = (await overview()).spiderJars.find((j) => j.id === jar.id)!;
+    expect(afterOk.healthStatus).toBe("ok");
+    expect(afterOk.lastCheck).toMatchObject({ ok: true, reason: null });
+    expect(typeof afterOk.lastCheck!.checkedAt).toBe("string");
+
+    const { req: failReq, overview: failOverview } = await makeApp(
+      async () => new Response("nope", { status: 503 }),
+    );
+    const failCreated = await failReq("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "失效包", url: "https://jar.example.com/fail.jar" }),
+    });
+    const failJar = (await failCreated.json()) as { id: number };
+    const failRes = await failReq(`/api/settings-pools/spider-jars/${failJar.id}/check`, {
+      method: "POST",
+    });
+    expect(await failRes.json()).toMatchObject({ ok: false, reason: "HTTP 503" });
+    const afterFail = (await failOverview()).spiderJars.find((j) => j.id === failJar.id)!;
+    expect(afterFail.healthStatus).toBe("failed");
+    expect(afterFail.lastCheck).toMatchObject({ ok: false, reason: "HTTP 503" });
+
+    // 不存在的 id → 404
+    expect(
+      (await req("/api/settings-pools/spider-jars/999/check", { method: "POST" })).status,
+    ).toBe(404);
+  });
+
+  it("修改地址后旧检测结果作废；仅改名或改 md5 时保留", async () => {
+    const { req, overview } = await makeApp(async () => new Response("jar", { status: 200 }));
+    const created = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "原包", url: "https://jar.example.com/a.jar" }),
+    });
+    const jar = (await created.json()) as { id: number };
+    await req(`/api/settings-pools/spider-jars/${jar.id}/check`, { method: "POST" });
+    expect((await overview()).spiderJars.find((j) => j.id === jar.id)!.healthStatus).toBe("ok");
+
+    // 仅改名：保留检测结果
+    const renamed = await req(`/api/settings-pools/spider-jars/${jar.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name: "新名字", url: "https://jar.example.com/a.jar" }),
+    });
+    expect(renamed.status).toBe(200);
+    expect((await overview()).spiderJars.find((j) => j.id === jar.id)!.healthStatus).toBe("ok");
+
+    // 改地址：重置为未测
+    const moved = await req(`/api/settings-pools/spider-jars/${jar.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name: "新名字", url: "https://jar.example.com/b.jar" }),
+    });
+    expect(moved.status).toBe(200);
+    const after = (await overview()).spiderJars.find((j) => j.id === jar.id)!;
+    expect(after.healthStatus).toBe("unknown");
+    expect(after.lastCheck).toBeNull();
+  });
+
+  it("批量检测：并发探测、成功/失败落库、不存在计 missing，非法参数 400", async () => {
+    const { req, overview } = await makeApp(async (url) =>
+      url.includes("fail")
+        ? new Response("nope", { status: 503 })
+        : new Response("jar", { status: 200 }),
+    );
+    const okRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "可用包", url: "https://jar.example.com/ok.jar" }),
+    });
+    const okJar = (await okRes.json()) as { id: number };
+    const failRes = await req("/api/settings-pools/spider-jars", {
+      method: "POST",
+      body: JSON.stringify({ name: "失效包", url: "https://jar.example.com/fail.jar" }),
+    });
+    const failJar = (await failRes.json()) as { id: number };
+
+    const badBodies = [[0], [-1], ["x"], Array.from({ length: 101 }, (_, i) => i + 1)];
+    for (const ids of badBodies) {
+      const res = await req("/api/settings-pools/spider-jars/batch/check", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(
+      await (
+        await req("/api/settings-pools/spider-jars/batch/check", {
+          method: "POST",
+          body: JSON.stringify({ ids: [] }),
+        })
+      ).json(),
+    ).toEqual({ checked: 0, missing: 0, results: [] });
+
+    const res = await req("/api/settings-pools/spider-jars/batch/check", {
+      method: "POST",
+      body: JSON.stringify({ ids: [okJar.id, failJar.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      checked: number;
+      missing: number;
+      results: Array<{ ok: boolean; latencyMs: number; reason: string | null }>;
+    };
+    expect(body.checked).toBe(2);
+    expect(body.missing).toBe(1);
+    expect(body.results.map((r) => r.ok)).toEqual([true, false]);
+
+    const listed = (await overview()).spiderJars;
+    expect(listed.find((j) => j.id === okJar.id)!.healthStatus).toBe("ok");
+    expect(listed.find((j) => j.id === failJar.id)!.healthStatus).toBe("failed");
+    expect(listed.find((j) => j.id === failJar.id)!.lastCheck!.reason).toBe("HTTP 503");
   });
 });

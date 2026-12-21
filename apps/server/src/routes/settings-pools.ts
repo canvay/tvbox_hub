@@ -2,8 +2,10 @@ import { Hono } from "hono";
 import { asc, eq, ne, and, inArray } from "drizzle-orm";
 import {
   parseJarAddress,
+  type HealthStatus,
   type JarInterfacesResponse,
   type SettingsPoolsResponse,
+  type SpiderJarCheckResult,
   type SpiderType,
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
@@ -16,11 +18,58 @@ import {
   spiderJars,
   wallpapers,
 } from "../db/schema.js";
+import { TVBOX_UA } from "../user-agent.js";
 
 const NAME_MAX = 50;
 const VALUE_MAX = 50;
 const URL_MAX = 500;
 const BATCH_MAX = 100;
+const CHECK_TIMEOUT_MS = 8000;
+
+/** 爬虫包地址探测：GET 地址，2xx 即可达；不下载响应体（避免整包传输） */
+async function probeJarAddress(url: string, fetchFn: typeof fetch): Promise<SpiderJarCheckResult> {
+  const started = Date.now();
+  try {
+    const res = await fetchFn(url, {
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      headers: { "User-Agent": TVBOX_UA },
+      redirect: "follow",
+    });
+    const latencyMs = Date.now() - started;
+    // 只看能否请求到资源，不消费响应体；显式取消以中断下载
+    await res.body?.cancel().catch(() => {});
+    return res.ok
+      ? { ok: true, latencyMs, reason: null }
+      : { ok: false, latencyMs, reason: `HTTP ${res.status}` };
+  } catch (err) {
+    const name = (err as { name?: string }).name;
+    const reason =
+      name === "TimeoutError" || name === "AbortError"
+        ? `超时(${CHECK_TIMEOUT_MS / 1000}s)`
+        : String((err as Error).message ?? err).slice(0, 100);
+    return { ok: false, latencyMs: Date.now() - started, reason };
+  }
+}
+
+/** 探测并把结果写入健康状态；单条检测与批量检测共用，保证行为一致 */
+async function checkJarAndPersist(
+  db: AppDatabase["db"],
+  id: number,
+  url: string,
+  fetchFn: typeof fetch,
+): Promise<SpiderJarCheckResult> {
+  const result = await probeJarAddress(url, fetchFn);
+  await db
+    .update(spiderJars)
+    .set({
+      healthStatus: result.ok ? "ok" : "failed",
+      lastCheckLatencyMs: result.latencyMs,
+      lastCheckReason: result.reason,
+      lastCheckedAt: new Date(),
+    })
+    .where(eq(spiderJars.id, id));
+  return result;
+}
 
 /** 从 { ids: number[] } 解析出批量删除 id；非法返回 null */
 function parseBatchIds(body: unknown): number[] | null {
@@ -70,7 +119,11 @@ function parseNamedUrl(
  * 列表携带引用方案（profiles），供删除前提示；实际清理由外键完成
  * （flag_items → profile_flags 级联；wallpapers/spider_jars → profiles 置 null）。
  */
-export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
+export function registerSettingsPoolRoutes(
+  app: Hono,
+  { db }: AppDatabase,
+  { fetchFn = fetch }: { fetchFn?: typeof fetch } = {},
+) {
   const router = new Hono();
 
   async function buildOverview(): Promise<SettingsPoolsResponse> {
@@ -134,6 +187,15 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
         url: row.url,
         md5: row.md5,
         interfaceCount: interfaceCountById.get(row.id) ?? 0,
+        healthStatus: row.healthStatus as HealthStatus,
+        lastCheck: row.lastCheckedAt
+          ? {
+              ok: row.healthStatus === "ok",
+              latencyMs: row.lastCheckLatencyMs,
+              reason: row.lastCheckReason,
+              checkedAt: row.lastCheckedAt.toISOString(),
+            }
+          : null,
         profiles: profileRows
           .filter((p) => p.spiderId === row.id)
           .map((p) => ({ id: p.id, name: p.name })),
@@ -237,6 +299,24 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
     return c.json({ deleted: rows.length, missing: ids.length - rows.length });
   });
 
+  // 批量检测：并发探测地址是否可达并写入健康状态；不存在的 id 计入 missing
+  router.post("/spider-jars/batch/check", async (c) => {
+    const ids = parseBatchIds(await c.req.json().catch(() => null));
+    if (!ids) {
+      return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
+    }
+    if (ids.length === 0) return c.json({ checked: 0, missing: 0, results: [] });
+    const rows = await db.select().from(spiderJars).where(inArray(spiderJars.id, ids));
+    const results = await Promise.all(
+      rows.map((row) => checkJarAndPersist(db, row.id, row.url, fetchFn)),
+    );
+    return c.json({
+      checked: results.length,
+      missing: ids.length - rows.length,
+      results,
+    });
+  });
+
   /** 查询绑定到某 Jar 包的 Java 站点接口，供方案编辑器选包后展开勾选 */
   router.get("/spider-jars/:id/interfaces", async (c) => {
     const id = Number(c.req.param("id"));
@@ -269,6 +349,15 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
       })),
     };
     return c.json(body);
+  });
+
+  // 单条检测：GET 地址 2xx 即可达，即时返回并写入健康状态
+  router.post("/spider-jars/:id/check", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的 spider id" }, 400);
+    const [row] = await db.select().from(spiderJars).where(eq(spiderJars.id, id));
+    if (!row) return c.json({ error: "Spider 不存在" }, 404);
+    return c.json(await checkJarAndPersist(db, id, row.url, fetchFn));
   });
 
   router.post("/spider-jars", async (c) => {
@@ -309,6 +398,8 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
     const parsed = parseNamedUrl(body, { name: "Spider 名称", url: "Spider 地址" });
     if (parsed.error) return c.json({ error: parsed.error }, 400);
     const split = parseJarAddress(parsed.url!);
+    const [current] = await db.select().from(spiderJars).where(eq(spiderJars.id, id));
+    if (!current) return c.json({ error: "Spider 不存在" }, 404);
     // 表单 md5 留空时回退到地址后缀拆出的值，避免空串覆盖解析结果
     const explicitMd5 = typeof body?.md5 === "string" ? body.md5.trim() : "";
     const md5 = explicitMd5 || split.md5;
@@ -317,9 +408,24 @@ export function registerSettingsPoolRoutes(app: Hono, { db }: AppDatabase) {
       .from(spiderJars)
       .where(and(eq(spiderJars.url, split.url), ne(spiderJars.id, id)));
     if (dupe) return c.json({ error: "Jar 包地址已存在" }, 409);
+    // 地址变了，旧的检测结果作废；仅改名或改 md5 时保留
+    const resetHealth = current.url !== split.url;
     const [row] = await db
       .update(spiderJars)
-      .set({ name: parsed.name!, url: split.url, md5, urlSuffix: split.suffix })
+      .set({
+        name: parsed.name!,
+        url: split.url,
+        md5,
+        urlSuffix: split.suffix,
+        ...(resetHealth
+          ? {
+              healthStatus: "unknown",
+              lastCheckLatencyMs: null,
+              lastCheckReason: null,
+              lastCheckedAt: null,
+            }
+          : {}),
+      })
       .where(eq(spiderJars.id, id))
       .returning();
     if (!row) return c.json({ error: "Spider 不存在" }, 404);

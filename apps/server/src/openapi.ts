@@ -492,7 +492,16 @@ export const openapiSpec: OpenApiDocument = {
       },
       SpiderJar: {
         type: "object",
-        required: ["id", "name", "url", "profiles"],
+        required: [
+          "id",
+          "name",
+          "url",
+          "md5",
+          "interfaceCount",
+          "healthStatus",
+          "lastCheck",
+          "profiles",
+        ],
         properties: {
           id: { type: "integer", minimum: 1 },
           name: { type: "string", maxLength: 50, description: "Spider 名称" },
@@ -501,6 +510,21 @@ export const openapiSpec: OpenApiDocument = {
             format: "uri",
             maxLength: 500,
             description: "Spider jar 地址（http(s)://）",
+          },
+          md5: { type: ["string", "null"], description: "从地址后缀拆出的 md5；无有效值时为 null" },
+          interfaceCount: {
+            type: "integer",
+            minimum: 0,
+            description: "绑定该 Jar 包的 Java 站点接口数",
+          },
+          healthStatus: {
+            type: "string",
+            enum: ["unknown", "ok", "failed"],
+            description: "爬虫包地址健康状态：unknown / ok / failed",
+          },
+          lastCheck: {
+            oneOf: [{ $ref: "#/components/schemas/LastCheckInfo" }, { type: "null" }],
+            description: "最近一次检测结果；从未检测为 null",
           },
           profiles: {
             type: "array",
@@ -1059,6 +1083,15 @@ export const openapiSpec: OpenApiDocument = {
           },
         },
         example: { name: "官方 spider", url: "https://example.com/spider.jar" },
+      },
+      SpiderJarCheckResult: {
+        type: "object",
+        required: ["ok", "latencyMs", "reason"],
+        properties: {
+          ok: { type: "boolean", description: "是否能请求到资源（GET 2xx）" },
+          latencyMs: { type: "integer", minimum: 0, description: "请求耗时（毫秒）" },
+          reason: { type: ["string", "null"], description: "失败原因；成功为 null" },
+        },
       },
       ExternalConfigInput: {
         type: "object",
@@ -3442,6 +3475,40 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/settings-pools/spider-jars/batch/check": {
+      post: {
+        tags: ["设置项池"],
+        operationId: "batchCheckSpiderJars",
+        summary: "批量检测 spider jar 地址",
+        description:
+          "对 ids 指定的 spider jar 并发请求其地址，2xx 即判定可请求到资源并写入健康状态，单次最多 100 条；不存在的 id 计入 missing。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "检测完成，返回 checked / missing / results" },
+          "400": {
+            description: "ids 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
     "/api/settings-pools/spider-jars/{id}": {
       put: {
         tags: ["设置项池"],
@@ -3515,6 +3582,46 @@ export const openapiSpec: OpenApiDocument = {
     },
 
     /* ============================== 外部配置源 ============================== */
+    "/api/settings-pools/spider-jars/{id}/check": {
+      post: {
+        tags: ["设置项池"],
+        operationId: "checkSpiderJar",
+        summary: "检测 spider jar 地址是否可请求到资源",
+        description:
+          "GET spider jar 地址，2xx 即判定可请求到资源并返回耗时；即时返回并写入健康状态，不下载响应体。",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+            description: "spider jar id",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "探测结果 ok / latencyMs / reason",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/SpiderJarCheckResult" },
+              },
+            },
+          },
+          "400": {
+            description: "id 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "404": {
+            description: "Spider 不存在",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
     "/api/settings-pools/spider-jars/{id}/interfaces": {
       get: {
         tags: ["设置项池"],
