@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { ExternalLink } from "@/components/external-link";
 import ExternalConfigDetail from "@/pages/ExternalConfigDetail";
 
@@ -205,6 +206,7 @@ function ExternalConfigsPage({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const nextErrors: { name?: string; url?: string } = {};
     if (!form.name.trim()) nextErrors.name = "名称不能为空";
     if (!URL_PATTERN.test(form.url.trim())) {
@@ -468,6 +470,7 @@ function ExternalConfigsPage({
                   取消
                 </Button>
                 <Button type="submit" disabled={saving}>
+                  {saving && <Spinner className="py-0" />}
                   确定
                 </Button>
               </DialogFooter>

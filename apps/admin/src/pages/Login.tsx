@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 
 /** 登录页：受控表单 + 必填校验（错误内联显示，避免 toast 瞬时消失） */
 export default function Login({ onLogin, notice }: { onLogin: () => void; notice?: string }) {
@@ -27,6 +28,7 @@ export default function Login({ onLogin, notice }: { onLogin: () => void; notice
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     const next: typeof errors = {};
     if (!username.trim()) next.username = "请输入用户名";
     if (!password) next.password = "请输入密码";
@@ -103,7 +105,8 @@ export default function Login({ onLogin, notice }: { onLogin: () => void; notice
               </Field>
               {errors.submit && <FieldError>{errors.submit}</FieldError>}
               <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-                {submitting ? "登录中…" : "登录"}
+                {submitting && <Spinner className="py-0" />}
+                登录
               </Button>
             </FieldGroup>
           </form>

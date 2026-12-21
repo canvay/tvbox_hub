@@ -429,6 +429,7 @@ function ProfilesPage() {
     slug?: string;
     form?: string;
   }>({});
+  const [creating, setCreating] = useState(false);
 
   /* 删除确认 */
   const [deleteTarget, setDeleteTarget] = useState<ProfileListItem | null>(null);
@@ -862,7 +863,7 @@ function ProfilesPage() {
   /* ---------------- 保存 ---------------- */
 
   async function handleSave() {
-    if (!current) return;
+    if (!current || saving) return;
     if (!name.trim()) {
       setSaveErrors({ name: "方案名称不能为空" });
       return;
@@ -926,31 +927,37 @@ function ProfilesPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
+    if (creating) return;
     const errors: { name?: string; slug?: string } = {};
     const slugError = validateProfileSlug(newSlug.trim());
     if (!newName.trim()) errors.name = "方案名称不能为空";
     if (slugError) errors.slug = slugError;
     setCreateErrors(errors);
     if (Object.keys(errors).length > 0) return;
-    const res = await fetch("/api/profiles", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newName.trim(), slug: newSlug.trim() }),
-    });
-    const body = (await res.json().catch(() => ({}))) as {
-      id?: number;
-      error?: string;
-    };
-    if (!res.ok) {
-      setCreateErrors({ form: body.error ?? "创建失败" });
-      return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/profiles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newName.trim(), slug: newSlug.trim() }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        id?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        setCreateErrors({ form: body.error ?? "创建失败" });
+        return;
+      }
+      notify.success("方案已创建，点「编辑」添加成员后保存即可生效");
+      setCreateOpen(false);
+      setNewName("");
+      setNewSlug("");
+      setCreateErrors({});
+      await loadProfiles(body.id);
+    } finally {
+      setCreating(false);
     }
-    notify.success("方案已创建，点「编辑」添加成员后保存即可生效");
-    setCreateOpen(false);
-    setNewName("");
-    setNewSlug("");
-    setCreateErrors({});
-    await loadProfiles(body.id);
   }
 
   /* ---------------- JSON 原文视图 ---------------- */
@@ -1112,6 +1119,7 @@ function ProfilesPage() {
                   取消编辑
                 </Button>
                 <Button disabled={saving} onClick={() => void handleSave()}>
+                  {saving && <Spinner className="py-0" />}
                   保存方案
                 </Button>
               </>
@@ -1573,7 +1581,10 @@ function ProfilesPage() {
                 <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
                   取消
                 </Button>
-                <Button type="submit">添加</Button>
+                <Button type="submit" disabled={creating}>
+                  {creating && <Spinner className="py-0" />}
+                  添加
+                </Button>
               </DialogFooter>
             </FieldGroup>
           </form>

@@ -41,6 +41,7 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Sheet,
   SheetContent,
@@ -68,6 +69,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   const [groupName, setGroupName] = useState("");
   const [groupPassword, setGroupPassword] = useState("");
   const [groupErrors, setGroupErrors] = useState<{ name?: string; form?: string }>({});
+  const [savingGroup, setSavingGroup] = useState(false);
 
   /* TXT / M3U 导出 */
   const [txtModalOpen, setTxtModalOpen] = useState(false);
@@ -129,24 +131,30 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
 
   async function handleSaveGroup(e: FormEvent) {
     e.preventDefault();
+    if (savingGroup) return;
     if (!groupName.trim()) {
       setGroupErrors({ name: "请输入分组名称" });
       return;
     }
     setGroupErrors({});
-    const res = await fetch("/api/lives", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: groupName.trim(), password: groupPassword.trim() }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setGroupErrors({ form: body.error ?? "保存失败" });
-      return;
+    setSavingGroup(true);
+    try {
+      const res = await fetch("/api/lives", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: groupName.trim(), password: groupPassword.trim() }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setGroupErrors({ form: body.error ?? "保存失败" });
+        return;
+      }
+      notify.success("分组已添加");
+      setGroupModalOpen(false);
+      await load();
+    } finally {
+      setSavingGroup(false);
     }
-    notify.success("分组已添加");
-    setGroupModalOpen(false);
-    await load();
   }
 
   async function handleDeleteGroup(group: LiveGroup) {
@@ -646,7 +654,10 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                 <Button type="button" variant="secondary" onClick={() => setGroupModalOpen(false)}>
                   取消
                 </Button>
-                <Button type="submit">确定</Button>
+                <Button type="submit" disabled={savingGroup}>
+                  {savingGroup && <Spinner className="py-0" />}
+                  确定
+                </Button>
               </DialogFooter>
             </FieldGroup>
           </form>
@@ -968,6 +979,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                         disabled={savingEdit}
                         onClick={() => void handleSaveEdit()}
                       >
+                        {savingEdit && <Spinner className="py-0" />}
                         保存
                       </Button>
                     </>

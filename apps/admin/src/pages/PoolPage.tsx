@@ -276,7 +276,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   /** 弹窗提交：编辑态 PUT 到条目地址，新增态 POST 到池地址 */
   async function submitForm(e: FormEvent) {
     e.preventDefault();
-    if (!form) return;
+    if (!form || busy) return;
     const name = form.name.trim();
     const url = form.url.trim();
     const nextErrors: { name?: string; url?: string } = {};
@@ -314,7 +314,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   }
 
   async function confirmDelete() {
-    if (!deleting) return;
+    if (!deleting || busy) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/settings-pools/${meta.path}/${deleting.id}`, {
@@ -505,6 +505,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
                     取消
                   </Button>
                   <Button type="submit" disabled={busy}>
+                    {busy && <Spinner className="py-0" />}
                     确定
                   </Button>
                 </DialogFooter>

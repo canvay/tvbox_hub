@@ -67,6 +67,7 @@ import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dial
 import { SiteIcon } from "@/components/site-icon";
 import { ExternalLink } from "@/components/external-link";
 import { siteTypeFacetConfig } from "@/components/type-tree-filter";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
 const TYPE_OPTIONS = SITE_TYPES.map((t) => ({
@@ -272,7 +273,7 @@ function SitesPage() {
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (saving || !validateForm()) return;
     setSaving(true);
     try {
       const res = await fetch(editing ? `/api/sites/${editing.id}` : "/api/sites", {
@@ -806,6 +807,7 @@ function SitesPage() {
                   取消
                 </Button>
                 <Button type="submit" disabled={saving}>
+                  {saving && <Spinner className="py-0" />}
                   确定
                 </Button>
               </DialogFooter>

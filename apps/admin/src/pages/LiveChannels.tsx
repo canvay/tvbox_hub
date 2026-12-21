@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { LiveLineEditor } from "@/components/live-line-editor";
 import { isLinesTextValid, parseLiveLinesText, serializeLiveLinesText } from "@/lib/live-lines";
 
@@ -52,6 +53,7 @@ function LiveChannelsPage() {
     lines?: string;
     form?: string;
   }>({});
+  const [savingChannel, setSavingChannel] = useState(false);
 
   const [viewLinesChannel, setViewLinesChannel] = useState<ChannelRow | null>(null);
   const [deleteChannel, setDeleteChannel] = useState<ChannelRow | null>(null);
@@ -93,6 +95,7 @@ function LiveChannelsPage() {
 
   async function handleSaveChannel(e: FormEvent) {
     e.preventDefault();
+    if (savingChannel) return;
     const nextErrors: { name?: string; lines?: string } = {};
     if (!channelName.trim()) nextErrors.name = "请输入频道名称";
     if (!isLinesTextValid(channelLines)) {
@@ -101,24 +104,32 @@ function LiveChannelsPage() {
     setChannelErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    const res = await fetch(
-      editingChannel ? `/api/lives/channels/${editingChannel.id}` : "/api/lives/channels",
-      {
-        method: editingChannel ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: channelName.trim(),
-          urls: parseLiveLinesText(channelLines).lines,
-        }),
-      },
-    );
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) return setChannelErrors({ form: body.error ?? "保存失败" });
+    setSavingChannel(true);
+    try {
+      const res = await fetch(
+        editingChannel ? `/api/lives/channels/${editingChannel.id}` : "/api/lives/channels",
+        {
+          method: editingChannel ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: channelName.trim(),
+            urls: parseLiveLinesText(channelLines).lines,
+          }),
+        },
+      );
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setChannelErrors({ form: body.error ?? "保存失败" });
+        return;
+      }
 
-    notify.success(editingChannel ? "频道已更新" : "频道已添加");
-    setChannelModalOpen(false);
-    setEditingChannel(null);
-    await load();
+      notify.success(editingChannel ? "频道已更新" : "频道已添加");
+      setChannelModalOpen(false);
+      setEditingChannel(null);
+      await load();
+    } finally {
+      setSavingChannel(false);
+    }
   }
 
   async function handleDeleteChannel(channel: ChannelRow) {
@@ -358,7 +369,10 @@ function LiveChannelsPage() {
                 >
                   取消
                 </Button>
-                <Button type="submit">确定</Button>
+                <Button type="submit" disabled={savingChannel}>
+                  {savingChannel && <Spinner className="py-0" />}
+                  确定
+                </Button>
               </DialogFooter>
             </FieldGroup>
           </form>

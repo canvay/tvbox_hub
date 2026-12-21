@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Spinner } from "@/components/ui/spinner";
+import { StateLoading } from "@/components/common/states";
 import { DataTablePagination } from "./pagination";
 
 type DataTableViewProps<TData> = {
@@ -89,8 +89,8 @@ export function DataTableView<TData>({
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={colSpan}>
-                  <Spinner text="加载中..." />
+                <TableCell colSpan={colSpan} className="p-4">
+                  <StateLoading rows={4} />
                 </TableCell>
               </TableRow>
             ) : rows.length > 0 ? (
