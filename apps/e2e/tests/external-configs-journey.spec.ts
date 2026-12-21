@@ -2,6 +2,9 @@ import { clickNavLink } from "./nav";
 import { test, expect, type Page } from "@playwright/test";
 import { clickRowAction } from "./row-actions";
 
+// 解析导入长旅程在分片并行时步骤较多，放宽默认 30s 超时
+test.setTimeout(60_000);
+
 /** 分面筛选器：打开、选/取消一个选项、关闭 */
 async function openFacet(page: Page, title: string) {
   const trigger = page.getByRole("button", { name: `筛选：${title}` });
@@ -71,7 +74,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(sourceRow).toBeVisible();
 
   // 地址级检测：成功写回站点数与响应耗时（站点数独立成列）
-  await sourceRow.getByRole("button", { name: /检测/ }).click();
+  await clickRowAction(page, sourceRow, "检测");
   await expect(sourceRow.getByRole("cell", { name: "2", exact: true })).toBeVisible();
   await expect(sourceRow.getByText(/可达/)).toBeVisible();
   await expect(sourceRow.getByText(/\d+ms/)).toBeVisible();
@@ -122,8 +125,8 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await detail.getByRole("button", { name: "清空" }).click();
   await expect(detailCheckA).not.toBeChecked();
 
-  // 详情页顶部「重新拉取」：确认后刷新 JSON 与解析块
-  await detail.getByRole("button", { name: "重新拉取" }).click();
+  // 详情页顶部「更新」：确认后刷新 JSON 与解析块
+  await detail.getByRole("button", { name: "更新" }).click();
   const confirmDialog = page.getByRole("alertdialog");
   await expect(confirmDialog.getByText(/重新拉取配置原文/)).toBeVisible();
   await confirmDialog.getByRole("button", { name: "确认拉取" }).click();
@@ -140,6 +143,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await clickRowAction(page, sourceRow, "查看详情");
   await expect(page).toHaveURL(/\/#\/external\/\d+/);
   const importDetail = page.locator("main");
+  await expect(importDetail.getByRole("button", { name: "切换站点" })).toBeVisible();
   for (const name of [/切换站点/, /切换直播/, /切换内置直播分组/, /切换解析器/, /切换爬虫包/]) {
     const toggle = importDetail.getByRole("button", { name });
     if (await toggle.count()) await toggle.click();

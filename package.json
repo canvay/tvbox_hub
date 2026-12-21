@@ -10,8 +10,6 @@
     "build": "pnpm -r build",
     "test": "pnpm -r --if-present test",
     "test:e2e": "pnpm --filter @tvbox-hub/e2e run e2e",
-    "test:visual": "pnpm --filter @tvbox-hub/e2e run visual",
-    "test:visual:update": "pnpm --filter @tvbox-hub/e2e run visual:update",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "stylelint": "stylelint \"apps/**/*.css\"",

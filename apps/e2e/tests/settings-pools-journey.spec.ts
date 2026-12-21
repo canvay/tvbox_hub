@@ -1,6 +1,9 @@
 import { clickNavLink } from "./nav";
 import { test, expect } from "@playwright/test";
 
+// 多池维护与方案编辑长旅程在分片并行时较长，放宽默认 30s 超时
+test.setTimeout(60_000);
+
 // 设置项池旅程：解析标记标签新增/壁纸/spider 弹窗新增 → 方案编辑器可见 → 引用提示 → 删除后引用清空
 test("设置项池旅程：三池维护（flags 在视频解析页）、方案编辑器可见、引用提示与清理", async ({
   page,
@@ -81,7 +84,11 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await page.getByRole("tab", { name: "视频解析" }).click();
   await expect(page.getByRole("checkbox", { name: "e2e池flag2" })).toBeVisible();
   await page.getByRole("tab", { name: "外观与系统" }).click();
-  await expect(page.getByText("e2e池壁纸", { exact: true })).toBeVisible();
+  await page.getByTestId("open-wallpaper-picker").click();
+  const wallpaperPicker = page.getByTestId("wallpaper-picker-drawer");
+  await expect(wallpaperPicker.getByText("e2e池壁纸", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(wallpaperPicker).toBeHidden();
   await page.getByTestId("cancel-edit").click();
 
   // 造一个引用该 flag 的方案，用于删除提示

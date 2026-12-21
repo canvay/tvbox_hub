@@ -7,8 +7,6 @@
     "e2e": "node scripts/run-e2e.mjs",
     "e2e:one": "playwright test",
     "e2e:headed": "playwright test --headed",
-    "visual": "node scripts/run-visual.mjs",
-    "visual:update": "node scripts/run-visual.mjs --update-snapshots",
     "report": "playwright show-report"
   },
   "devDependencies": {

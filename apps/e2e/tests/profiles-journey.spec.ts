@@ -1,6 +1,16 @@
 import { clickNavLink } from "./nav";
 import { clickRowAction } from "./row-actions";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+
+/** 关闭右上角 toast，避免连续保存后的浮层遮住右上角操作按钮 */
+async function dismissToasts(page: Page) {
+  await page.evaluate(() => {
+    document
+      .querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button[data-close-button]")
+      .forEach((button) => button.click());
+  });
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+}
 
 // 方案旅程：准备站点 → 新建方案 → 抽屉添加成员 → 表格搜索 → 拖拽排序 → flags 搭配 →
 // 移出成员 → 原文视图查看 JSON → 删除方案地址失效
@@ -65,6 +75,7 @@ test("方案旅程：新建方案、抽屉添加站点、排序、flags 搭配�
   // 保存 → 输出地址内容与勾选一致
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案已保存")).toBeVisible();
+  await dismissToasts(page);
 
   const cfg1 = (await (await page.request.get("/api/config/p/e2e-plan.json")).json()) as {
     sites: Array<{ name: string }>;
@@ -90,6 +101,7 @@ test("方案旅程：新建方案、抽屉添加站点、排序、flags 搭配�
   await page.getByRole("button", { name: "保存方案" }).click();
   // 回到只读态意味着两个保存请求都已返回，避免与配置读取竞态
   await expect(page.getByText("方案详情：e2e方案")).toBeVisible();
+  await dismissToasts(page);
   const reordered = (await (await page.request.get("/api/config/p/e2e-plan.json")).json()) as {
     sites: Array<{ name: string }>;
   };
@@ -101,6 +113,7 @@ test("方案旅程：新建方案、抽屉添加站点、排序、flags 搭配�
   await clickRowAction(page, page.getByTestId(`site-row-${siteIds["e2e方案站甲"]}`), "移除");
   await page.getByRole("button", { name: "保存方案" }).click();
   await expect(page.getByText("方案详情：e2e方案")).toBeVisible();
+  await dismissToasts(page);
   const cfg2 = (await (await page.request.get("/api/config/p/e2e-plan.json")).json()) as {
     sites: Array<{ name: string }>;
   };
@@ -382,6 +395,7 @@ test("方案编辑视频解析与外观：已选解析接口、标记已选/剩�
 
     await page.getByRole("button", { name: "保存方案" }).click();
     await expect(page.getByText("方案已保存")).toBeVisible();
+    await dismissToasts(page);
     const cfgParses = (await (await page.request.get("/api/config/p/e2e-editors.json")).json()) as {
       parses: Array<{ name: string; url: string }>;
       flags: string[];

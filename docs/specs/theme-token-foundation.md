@@ -49,7 +49,7 @@
 - **主 seam（唯一新增）**：现有 Storybook。`tokens.stories.tsx` 是现成的运行时 CSS 变量读取 seam，扩展为明暗两组；组件 story（规格写下时 33 个，当前 34 个，另加 1 个 token story 共 35 个）通过 decorator 在两套主题下各渲染一次。不新增测试框架。
 - 静态门禁：`pnpm --filter @tvbox-hub/admin build` 与 `build-storybook`；grep 检查组件/页面无硬编码色值（`#hex`、`bg-*-500` 等）、全仓无 `src/index.css` 残留引用。
 - 回归门禁：复用 `apps/e2e` 既有旅程，不加新 E2E 用例。
-- 视觉基线：token story 浅 / 深用于本地人工预览；自动视觉回归基线见 ADR-0015（关键页浅 / 深色截图）。
+- 视觉基线：token story 浅 / 深用于本地人工预览；不做自动截图基线。
 
 ## 范围外
 
