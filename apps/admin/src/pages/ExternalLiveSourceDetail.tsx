@@ -1,7 +1,14 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CollapsibleSection, notify, PageHeader, StateEmpty } from "@/components/common";
+import {
+  CollapsibleSection,
+  ConnectivityBadge,
+  ConnectivitySummaryBadge,
+  notify,
+  PageHeader,
+  StateEmpty,
+} from "@/components/common";
 import {
   DataTableRowActions,
   DataTableView,
@@ -556,11 +563,7 @@ function ExternalLiveSourceDetailPage({
           if (!result) {
             return <span className="text-xs text-muted-foreground">未检测</span>;
           }
-          return (
-            <Badge variant={result.ok ? "ok" : "danger"} className="tabular-nums">
-              {result.ok ? "连通" : "不通"}
-            </Badge>
-          );
+          return <ConnectivityBadge ok={result.ok} className="tabular-nums" />;
         }
         const { ch, ci } = row.original;
         const cKey = keyOf(gi, ci);
@@ -572,9 +575,11 @@ function ExternalLiveSourceDetailPage({
           return <span className="text-xs text-muted-foreground">未检测</span>;
         }
         return (
-          <Badge variant={results.every((r) => r.ok) ? "ok" : "danger"} className="tabular-nums">
-            {results.filter((r) => r.ok).length}/{results.length} 通
-          </Badge>
+          <ConnectivitySummaryBadge
+            okCount={results.filter((r) => r.ok).length}
+            total={results.length}
+            className="tabular-nums"
+          />
         );
       },
       meta: { className: columnWidth.compact },

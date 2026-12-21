@@ -1,7 +1,13 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
+import {
+  ConfirmDialog,
+  ExternalCheckBadge,
+  notify,
+  PageHeader,
+  StateEmpty,
+} from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -14,7 +20,6 @@ import {
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import type { ExternalConfig } from "@tvbox-hub/shared";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -344,16 +349,10 @@ function ExternalConfigsPage({
   }
 
   function renderLastCheck(rec: ExternalConfig) {
-    if (rec.lastCheckStatus === "unknown") {
-      return <span className="text-xs text-subtle">未测</span>;
-    }
-    const ok = rec.lastCheckStatus === "ok";
     const latency = rec.lastCheckLatencyMs == null ? "" : `${rec.lastCheckLatencyMs}ms`;
     return (
       <div className="flex items-center gap-2">
-        <Badge variant={ok ? "ok" : "danger"} className="w-fit">
-          {ok ? "可达" : "失败"}
-        </Badge>
+        <ExternalCheckBadge status={rec.lastCheckStatus} />
         {latency && (
           <span className="text-xs text-muted-foreground whitespace-nowrap">{latency}</span>
         )}

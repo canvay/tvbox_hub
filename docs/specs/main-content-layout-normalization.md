@@ -108,7 +108,8 @@
 - 状态：`StateEmpty` / `StateLoading` / `StateSpinner` / `StateError`（`states.tsx`）。
 - 确认与反馈：`ConfirmDialog`、`notify`（sonner）。
 - JSON 预览：`JsonViewThemed`。
-- 待处理：`StatusBadge` 当前没有页面直接引用（`HealthBadge` 仅外部直播源页使用 1 次），归 #150 统一状态标签处理；`FilterBar`、`DetailSection` 已在 #151 中删除。
+- 状态标签：`status-badge.tsx`（`StatusBadge`、`HealthBadge`、`ExternalCheckBadge`、`ConnectivityBadge`、`ConnectivitySummaryBadge`、`SiteCheckBadge`、`ServerStatusBadge`）；健康状态文案与 tone 映射只保留 `HEALTH_STATUS_META` 一处。
+- `FilterBar`、`DetailSection` 已在 #151 中删除。
 
 ## 测试决策
 

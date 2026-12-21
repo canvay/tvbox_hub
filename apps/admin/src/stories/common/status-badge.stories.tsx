@@ -1,5 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { StatusBadge, HealthBadge, type StatusTone } from "@/components/common/status-badge";
+import {
+  ConnectivityBadge,
+  ConnectivitySummaryBadge,
+  ExternalCheckBadge,
+  HealthBadge,
+  ServerStatusBadge,
+  SiteCheckBadge,
+  StatusBadge,
+  type StatusTone,
+} from "@/components/common/status-badge";
 
 const meta = {
   title: "Common/StatusBadge",
@@ -46,6 +55,49 @@ export const Health: Story = {
       <HealthBadge status="unknown" />
       <HealthBadge status="ok" />
       <HealthBadge status="failed" />
+    </div>
+  ),
+};
+
+export const ExternalCheck: Story = {
+  name: "ExternalCheckBadge（外部数据源可达性）",
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <ExternalCheckBadge status="unknown" />
+      <ExternalCheckBadge status="ok" />
+      <ExternalCheckBadge status="fail" />
+    </div>
+  ),
+};
+
+export const Connectivity: Story = {
+  name: "ConnectivityBadge（线路连通性）",
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <ConnectivityBadge ok />
+      <ConnectivityBadge ok={false} />
+      <ConnectivitySummaryBadge okCount={2} total={2} />
+      <ConnectivitySummaryBadge okCount={1} total={2} />
+    </div>
+  ),
+};
+
+export const SiteCheck: Story = {
+  name: "SiteCheckBadge（站点接口检测结果）",
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <SiteCheckBadge ok latencyMs={42} reason={null} />
+      <SiteCheckBadge ok={false} latencyMs={0} reason="连接超时" />
+    </div>
+  ),
+};
+
+export const ServerStatus: Story = {
+  name: "ServerStatusBadge（服务端状态）",
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <ServerStatusBadge ok />
+      <ServerStatusBadge ok={false} />
     </div>
   ),
 };
