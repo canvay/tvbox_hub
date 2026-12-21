@@ -4,6 +4,7 @@ import {
   CollapsibleSection,
   notify,
   PageHeader,
+  StateEmpty,
   StateLoading,
   StateError,
   ConfirmDialog,
@@ -217,9 +218,7 @@ function ExternalConfigDetailPage({
           onOpenChange={setOpenJson}
         >
           {jsonText === null ? (
-            <p className="px-3 py-4 text-sm text-subtle">
-              还没有拉取过配置原文，点「重新拉取」获取
-            </p>
+            <StateEmpty compact description="还没有拉取过配置原文，点「重新拉取」获取" />
           ) : (
             (() => {
               try {

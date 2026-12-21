@@ -24,6 +24,14 @@ export const EmptyWithAction: Story = {
   },
 };
 
+export const EmptyCompact: Story = {
+  name: "StateEmpty（compact）",
+  args: {
+    compact: true,
+    description: "没有匹配的接口",
+  },
+};
+
 export const Loading: Story = {
   render: () => <StateLoading rows={3} />,
 };

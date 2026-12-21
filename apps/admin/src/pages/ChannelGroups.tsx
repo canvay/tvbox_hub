@@ -753,8 +753,13 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                           加载频道库…
                         </li>
                       ) : filteredLibrary.length === 0 ? (
-                        <li className="py-6 text-center text-sm text-muted-foreground">
-                          {library.length === 0 ? "频道库还没有频道" : "没有匹配的频道"}
+                        <li>
+                          <StateEmpty
+                            compact
+                            description={
+                              library.length === 0 ? "频道库还没有频道" : "没有匹配的频道"
+                            }
+                          />
                         </li>
                       ) : (
                         filteredLibrary.map((ch) => {
@@ -901,11 +906,14 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                       )}
                     </div>
                     {editMemberChannels.length === 0 ? (
-                      <p className="rounded-base border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                        {editReadOnly
-                          ? "该组还没有频道。"
-                          : "该组还没有频道，可点击「添加频道」搜索加入。"}
-                      </p>
+                      <StateEmpty
+                        compact
+                        description={
+                          editReadOnly
+                            ? "该组还没有频道。"
+                            : "该组还没有频道，可点击「添加频道」搜索加入。"
+                        }
+                      />
                     ) : (
                       <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-base border border-border">
                         {editMemberChannels.map((ch, index) => (

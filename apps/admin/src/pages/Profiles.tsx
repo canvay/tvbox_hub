@@ -1,6 +1,12 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ConfirmDialog, JsonViewThemed, MasterDetailLayout, notify } from "@/components/common";
+import {
+  ConfirmDialog,
+  JsonViewThemed,
+  MasterDetailLayout,
+  notify,
+  StateEmpty,
+} from "@/components/common";
 import { Copy, Layers, Pencil } from "lucide-react";
 import type {
   LiveSubscription,
@@ -228,7 +234,7 @@ function OverrideGroup({
 
 /** 只读态解析接口表格：与编辑态同构，展示名称 / 类型 / 解析地址 */
 function ParseReadonlyTable({ rows }: { rows: Parse[] }) {
-  if (rows.length === 0) return <p className="text-xs text-subtle">未添加解析接口</p>;
+  if (rows.length === 0) return <StateEmpty compact description="未添加解析接口" />;
 
   return (
     <div className="rounded-base border border-border">
@@ -279,7 +285,7 @@ function switchLabel(value: string | undefined, fallback: "0" | "1"): string {
 
 /** 只读态影视站点表格：名称 + 接口 + 全局搜索 + 快捷搜索 + 菜单隐藏 */
 function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
-  if (rows.length === 0) return <p className="text-xs text-subtle">未添加站点</p>;
+  if (rows.length === 0) return <StateEmpty compact description="未添加站点" />;
 
   return (
     <div className="rounded-base border border-border">
@@ -331,7 +337,7 @@ type LiveReadonlyRow = {
 
 /** 只读态直播频道表格：名称 / 类型 / 地址，名称点击跳转对应详情 */
 function LiveReadonlyTable({ rows }: { rows: LiveReadonlyRow[] }) {
-  if (rows.length === 0) return <p className="text-xs text-subtle">未添加直播成员</p>;
+  if (rows.length === 0) return <StateEmpty compact description="未添加直播成员" />;
 
   return (
     <div className="rounded-base border border-border">
@@ -1243,9 +1249,7 @@ function ProfilesPage() {
                               包内 Java 接口（勾选加入方案成员）
                             </div>
                             {jarInterfaces.length === 0 ? (
-                              <p className="px-3 py-3 text-xs text-subtle">
-                                该爬虫包暂无绑定的 Java 站点接口
-                              </p>
+                              <StateEmpty compact description="该爬虫包暂无绑定的 Java 站点接口" />
                             ) : (
                               <ul className="divide-y divide-border">
                                 {jarInterfaces.map((item) => (

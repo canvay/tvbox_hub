@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { WallpaperPoolItem } from "@tvbox-hub/shared";
+import { StateEmpty } from "@/components/common/states";
 import { Section } from "@/components/profile-editor/section";
 import { WallpaperPreviewDialog } from "@/components/wallpaper-preview-dialog";
 import { WallpaperTile } from "@/components/wallpaper-tile";
@@ -114,9 +115,9 @@ export function WallpaperEditor({
             />
             <div className="min-h-0 flex-1 overflow-y-auto">
               {wallpapers.length === 0 ? (
-                <p className="text-xs text-subtle">还没有壁纸——请到「壁纸」页添加</p>
+                <StateEmpty compact description="还没有壁纸——请到「壁纸」页添加" />
               ) : filteredWallpapers.length === 0 ? (
-                <p className="text-xs text-subtle">没有匹配的壁纸</p>
+                <StateEmpty compact description="没有匹配的壁纸" />
               ) : (
                 <ul className="grid gap-4 sm:grid-cols-2">
                   {filteredWallpapers.map((item) => {

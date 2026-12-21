@@ -8,7 +8,7 @@ import {
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { ConfirmDialog, MasterDetailLayout, notify } from "@/components/common";
+import { ConfirmDialog, MasterDetailLayout, notify, StateEmpty } from "@/components/common";
 import { DataTableView, columnWidth, useDataTable } from "@/components/data-table";
 import { ChevronRight, Copy, GripVertical, ListVideo, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
@@ -1095,7 +1095,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                   )}
                 </div>
                 {selectedGroups.length === 0 ? (
-                  <p className="text-xs text-subtle">该订阅还没有频道组</p>
+                  <StateEmpty compact description="该订阅还没有频道组" />
                 ) : (
                   <div className="flex flex-col gap-2">
                     {editing &&
@@ -1327,10 +1327,15 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
             <div className="min-h-0 flex-1 overflow-y-auto rounded-base border border-border p-1.5">
               <ul className="flex flex-col gap-0.5">
                 {filteredGroups.length === 0 ? (
-                  <li className="py-6 text-center text-sm text-muted-foreground">
-                    {groups.length === 0
-                      ? "还没有频道组——请先到「频道分组」页添加"
-                      : "没有匹配的频道组"}
+                  <li>
+                    <StateEmpty
+                      compact
+                      description={
+                        groups.length === 0
+                          ? "还没有频道组——请先到「频道分组」页添加"
+                          : "没有匹配的频道组"
+                      }
+                    />
                   </li>
                 ) : (
                   filteredGroups.map((g) => {

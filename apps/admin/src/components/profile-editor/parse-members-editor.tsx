@@ -3,7 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, Trash2, X } from "lucide-react";
 import type { FlagPoolItem, Parse } from "@tvbox-hub/shared";
 import { PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
-import { ConfirmDialog, notify } from "@/components/common";
+import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
 import { DataTableView, columnWidth, useDataTable } from "@/components/data-table";
 import { ExternalLink } from "@/components/external-link";
 import { Section } from "@/components/profile-editor/section";
@@ -174,7 +174,7 @@ export function ParseMembersEditor({
         <DataTableView
           table={parseTable}
           showPagination={false}
-          empty={<span className="text-xs text-subtle">未添加解析接口——点右上角「添加」</span>}
+          empty={<StateEmpty compact description="未添加解析接口——点右上角「添加」" />}
         />
       </Section>
 
@@ -212,11 +212,14 @@ export function ParseMembersEditor({
           <span className="text-xs font-medium text-muted-foreground">标记库中剩余</span>
           <div className="flex min-h-12 flex-wrap items-start gap-2 rounded-base border border-border p-3">
             {remainingFlags.length === 0 ? (
-              <span className="text-sm text-subtle">
-                {flagItems.length === 0
-                  ? "还没有解析标记——请到「视频解析」页添加"
-                  : "标记库中的标记都已加入当前方案"}
-              </span>
+              <StateEmpty
+                compact
+                description={
+                  flagItems.length === 0
+                    ? "还没有解析标记——请到「视频解析」页添加"
+                    : "标记库中的标记都已加入当前方案"
+                }
+              />
             ) : (
               remainingFlags.map((flag) => (
                 <span
@@ -274,10 +277,15 @@ export function ParseMembersEditor({
             <div className="min-h-0 flex-1 overflow-y-auto rounded-base border border-border p-1.5">
               <ul className="flex flex-col gap-0.5">
                 {filteredParseLibrary.length === 0 ? (
-                  <li className="py-6 text-center text-sm text-muted-foreground">
-                    {parses.length === 0
-                      ? "解析接口库还没有接口——请先到「视频解析」页添加"
-                      : "没有匹配的解析接口"}
+                  <li>
+                    <StateEmpty
+                      compact
+                      description={
+                        parses.length === 0
+                          ? "解析接口库还没有接口——请先到「视频解析」页添加"
+                          : "没有匹配的解析接口"
+                      }
+                    />
                   </li>
                 ) : (
                   filteredParseLibrary.map((parse) => {

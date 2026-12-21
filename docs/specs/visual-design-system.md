@@ -64,6 +64,9 @@
 - 表单用 `FieldGroup` + `Field`；2–7 个选项用 `ToggleGroup`；输入内按钮用 `InputGroup`；校验用 `data-invalid` + `aria-invalid`（详见 `docs/specs/form-field-migration.md`）。
 - `Dialog` / `Sheet` 必须有 `Title`（可 `sr-only`）；`Card` 用完整组合；按钮无 `isPending`/`isLoading`，用 `Spinner` + `disabled` 组合。
 - 空态用 `Empty`（封装为 `StateEmpty`）、加载用 `Skeleton`（封装为 `StateLoading`）、提示用 `Alert`、分隔用 `Separator`、标签用 `Badge`——不手写等价 markup。
+  - 页面 / 表格主区域用默认 `StateEmpty`；`DataTableView` 未传 `empty` 时兜底为 `StateEmpty`。
+  - 抽屉、选择器、弹窗、折叠区与面板内小容器用 `StateEmpty compact`，不手写居中 `<p>` / `<li>` 文案。
+  - 例外（轻量提示，不视作空态）：表单字段值占位或失效提示（如「未选择壁纸」「未选择解析标记」「（壁纸已失效）」）、状态徽标（如「暂无接口」Badge）、折叠区标题的 `hint` 文本，可保留普通文本。
 - 页面骨架按 ADR-0013：常规页面 `PageShell(auto)` + `PageHeader` + `flex flex-col gap-4 sm:gap-6`；表格页直接用 `DataTableView` 不套 `Card`；详情页用 `CollapsibleSection` + 分隔线；`Settings` / `Parses` 为左侧 sticky 导航 + 右侧内容双栏；`Card` 仅用于概览统计/图表卡与 `Login`；`Profiles` / `LiveSubscriptions` 使用 `PageShell fixed` 的 chats 主从布局（ADR-0014）。
 
 ### 范围与分批

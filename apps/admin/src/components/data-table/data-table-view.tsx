@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { StateLoading } from "@/components/common/states";
+import { StateEmpty, StateLoading } from "@/components/common/states";
 import { DataTablePagination } from "./pagination";
 
 type DataTableViewProps<TData> = {
@@ -122,7 +122,7 @@ export function DataTableView<TData>({
             ) : (
               <TableRow>
                 <TableCell colSpan={colSpan} className="h-24 text-center">
-                  {empty ?? "暂无数据"}
+                  {empty ?? <StateEmpty />}
                 </TableCell>
               </TableRow>
             )}
