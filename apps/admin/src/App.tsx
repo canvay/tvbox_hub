@@ -4,7 +4,6 @@ import Overview from "./pages/Overview";
 import ResourceSites from "./pages/ResourceSites";
 import Sites from "./pages/Sites";
 import ChannelGroups from "./pages/ChannelGroups";
-import LiveGroupDetail from "./pages/LiveGroupDetail";
 import LiveChannels from "./pages/LiveChannels";
 import LiveSubscriptions from "./pages/LiveSubscriptions";
 import ExternalLiveSources from "./pages/ExternalLiveSources";
@@ -47,21 +46,17 @@ type PageKey = (typeof PAGE_KEYS)[number];
 interface RouteInfo {
   page: PageKey;
   param?: string;
-  mode?: "view" | "edit";
 }
 
 function parseHash(): RouteInfo {
   const raw = window.location.hash.replace(/^#\/?/, "");
-  const [first, second, third] = raw.split("/");
+  const [first, second] = raw.split("/");
   // 旧「Flags」独立页路由兼容：落到「视频解析」页的解析标记 Tab
   if (first === "flags") return { page: "parses", param: "flags" };
   // 旧「频道管理」路由兼容：直接落到拆分后的「直播分组」页
   if (first === "lives") return { page: "liveGroups" };
   if (first === "external-live") return { page: "externalLiveSources", param: second };
-  // 频道组详情：`#/liveGroups/:id`=查看态，`#/liveGroups/:id/edit`=编辑态
-  if (first === "liveGroups" && second && /^\d+$/.test(second)) {
-    return { page: "liveGroups", param: second, mode: third === "edit" ? "edit" : "view" };
-  }
+  // 频道组不再有独立详情页：`#/liveGroups/:id` 落到列表并在只读抽屉中打开对应分组
   if (first && PAGE_KEYS.some((key) => key === first)) {
     return { page: first as PageKey, ...(second ? { param: second } : {}) };
   }
@@ -146,16 +141,7 @@ export default function App() {
                 {route.page === "overview" && <Overview />}
                 {route.page === "resourceSites" && <ResourceSites />}
                 {route.page === "sites" && <Sites />}
-                {route.page === "liveGroups" &&
-                  (route.param ? (
-                    <LiveGroupDetail
-                      id={route.param}
-                      mode={route.mode ?? "view"}
-                      onTitleChange={() => {}}
-                    />
-                  ) : (
-                    <ChannelGroups />
-                  ))}
+                {route.page === "liveGroups" && <ChannelGroups initialGroupId={route.param} />}
                 {route.page === "liveChannels" && <LiveChannels />}
                 {route.page === "liveSubscriptions" && (
                   <LiveSubscriptions initialId={route.param} />
