@@ -14,6 +14,7 @@ import {
 } from "@tvbox-hub/shared";
 import type { AppDatabase } from "../db/index.js";
 import { liveChannelGroups, liveChannels, liveGroups } from "../db/schema.js";
+import { TVBOX_UA } from "../user-agent.js";
 
 function channelToDto(row: { id: number; name: string; urls: string }): LiveChannel {
   return { id: row.id, name: row.name, urls: normalizeLiveLines(JSON.parse(row.urls)) };
@@ -168,7 +169,6 @@ export async function importParsedGroups(
 const LINE_CHECK_TIMEOUT_MS = 8000;
 const LINE_CHECK_MAX = 100;
 const BATCH_MAX = 100;
-const LINE_CHECK_UA = "Mozilla/5.0 (TVBox Hub line check)";
 
 /** 单条播放线路探测；纯探测、不落库 */
 async function probeLine(
@@ -180,7 +180,7 @@ async function probeLine(
     const res = await fetchFn(url, {
       method: "GET",
       signal: AbortSignal.timeout(LINE_CHECK_TIMEOUT_MS),
-      headers: { "User-Agent": LINE_CHECK_UA },
+      headers: { "User-Agent": TVBOX_UA },
       redirect: "follow",
     });
     // 2xx / 3xx 视为连通；3xx 已由 redirect:follow 跟到最终地址
