@@ -38,4 +38,4 @@ Single-context 布局：根目录 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents
 - 完整检查：`pnpm check`（ESLint + Stylelint + Prettier 格式检查）。
 - 自动修复全仓库：`pnpm lint:fix`、`pnpm stylelint:fix`、`pnpm format`。
 - 没有对应规格（spec）的改动不要运行 E2E 测试；E2E 仅用于验证已有规格覆盖的行为。
-- CI（GitHub Actions）在 push/PR 时运行 `pnpm check`、`pnpm build`、`pnpm test`。
+- CI（GitHub Actions）在 push/PR 时运行 `pnpm check`、`pnpm build`、`pnpm test`、`pnpm test:e2e`。
