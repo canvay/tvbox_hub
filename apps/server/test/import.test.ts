@@ -287,6 +287,14 @@ base_url = host
     expect(parsed.list).toEqual([1, 2]);
   });
 
+  it("parseLooseJson：字符串内的原始换行按 \\n 处理（不丢字）", () => {
+    // 源文件里 "优\n酷" 是字符串中未转义的折行，标准 JSON 不允许
+    const text = '{"name": "天下嗅探", "flag": ["优\n酷", "芒果"]}';
+    const parsed = parseLooseJson<{ name: string; flag: string[] }>(text);
+    expect(parsed.name).toBe("天下嗅探");
+    expect(parsed.flag).toEqual(["优\n酷", "芒果"]);
+  });
+
   it("Java 接口绑定：自带 jar 优先、顶层全局 jar 回退、两者皆无效", () => {
     const cfg = JSON.stringify({
       sites: [
