@@ -110,10 +110,16 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
                     type="password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    aria-label="当前密码"
                     aria-invalid={!!errors.currentPassword}
+                    aria-describedby={
+                      errors.currentPassword ? "settings-current-password-error" : undefined
+                    }
                   />
-                  {errors.currentPassword && <FieldError>{errors.currentPassword}</FieldError>}
+                  {errors.currentPassword && (
+                    <FieldError id="settings-current-password-error">
+                      {errors.currentPassword}
+                    </FieldError>
+                  )}
                 </Field>
                 <Field data-invalid={!!errors.username}>
                   <FieldLabel htmlFor="settings-username">新用户名</FieldLabel>
@@ -121,11 +127,19 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
                     id="settings-username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    aria-label="新用户名"
                     aria-invalid={!!errors.username}
+                    aria-describedby={
+                      errors.username
+                        ? "settings-username-description settings-username-error"
+                        : "settings-username-description"
+                    }
                   />
-                  <FieldDescription>1~32 个字符。</FieldDescription>
-                  {errors.username && <FieldError>{errors.username}</FieldError>}
+                  <FieldDescription id="settings-username-description">
+                    1~32 个字符。
+                  </FieldDescription>
+                  {errors.username && (
+                    <FieldError id="settings-username-error">{errors.username}</FieldError>
+                  )}
                 </Field>
                 <Field data-invalid={!!errors.password}>
                   <FieldLabel htmlFor="settings-password">新密码</FieldLabel>
@@ -134,11 +148,19 @@ function SettingsPage({ onSaved }: { onSaved: () => void }) {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    aria-label="新密码"
                     aria-invalid={!!errors.password}
+                    aria-describedby={
+                      errors.password
+                        ? "settings-password-description settings-password-error"
+                        : "settings-password-description"
+                    }
                   />
-                  <FieldDescription>至少 8 位。</FieldDescription>
-                  {errors.password && <FieldError>{errors.password}</FieldError>}
+                  <FieldDescription id="settings-password-description">
+                    至少 8 位。
+                  </FieldDescription>
+                  {errors.password && (
+                    <FieldError id="settings-password-error">{errors.password}</FieldError>
+                  )}
                 </Field>
                 <Button type="submit" disabled={submitting} className="w-fit">
                   {submitting && <Spinner className="py-0" />}

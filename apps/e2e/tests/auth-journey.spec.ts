@@ -62,6 +62,24 @@ test("登录成功：进入概览并看到服务端状态正常", async ({ page 
   expect(layout.pageOverflow).toBeLessThanOrEqual(1);
 });
 
+test("登录页空提交：字段内联错误并关联无障碍属性", async ({ page }) => {
+  await gotoLoginPage(page);
+  await page.getByRole("button", { name: LOGIN_BUTTON }).click();
+
+  for (const [label, message] of [
+    ["用户名", "请输入用户名"],
+    ["密码", "请输入密码"],
+  ] as const) {
+    const input = page.getByLabel(label, { exact: true });
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    const describedBy = await input.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const error = page.locator(`#${describedBy}`);
+    await expect(error).toHaveAttribute("role", "alert");
+    await expect(error).toHaveText(message);
+  }
+});
+
 test("登录失败：错误密码显示提示并留在登录页", async ({ page }) => {
   await gotoLoginPage(page);
   await page.getByPlaceholder("用户名").fill(E2E_ADMIN.username);
