@@ -54,8 +54,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -130,7 +130,9 @@ function SitesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<SiteFormState>(EMPTY_FORM);
   const [spiderTypeTouched, setSpiderTypeTouched] = useState(false);
-  const [formErrors, setFormErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
+  const [formErrors, setFormErrors] = useState<
+    Partial<Record<keyof SiteFormState | "form", string>>
+  >({});
   const [sitePickerOpen, setSitePickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -172,7 +174,7 @@ function SitesPage() {
   function handleAutoMatchSite() {
     const host = extractHost(form.url)?.toLowerCase();
     if (!host) {
-      notify.error("请先填写合法的接口地址");
+      setFormErrors((prev) => ({ ...prev, url: "请先填写合法的接口地址" }));
       return;
     }
     const matched = siteOptions.find((site) => site.host.toLowerCase() === host);
@@ -289,7 +291,7 @@ function SitesPage() {
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        notify.error(body.error ?? "保存失败");
+        setFormErrors({ form: body.error ?? "保存失败" });
         return;
       }
       notify.success(editing ? "站点接口已更新" : "站点接口已添加");
@@ -583,216 +585,231 @@ function SitesPage() {
           <DialogHeader>
             <DialogTitle>{editing ? "编辑站点接口" : "添加站点接口"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSave} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-name">名称</Label>
-              <Input
-                id="site-name"
-                placeholder="如：示例采集站"
-                maxLength={100}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-              {formErrors.name && <p className="text-xs text-danger">{formErrors.name}</p>}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-owner">所属站点</Label>
-              <div className="flex items-center gap-2">
-                <Popover open={sitePickerOpen} onOpenChange={setSitePickerOpen}>
-                  <div className="group/site-owner relative min-w-0 flex-1">
-                    <PopoverTrigger asChild>
-                      <Button
-                        id="site-owner"
-                        type="button"
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={sitePickerOpen}
-                        className={
-                          form.siteId === "none"
-                            ? "h-8 w-full justify-between px-3 font-normal"
-                            : "h-8 w-full justify-between pr-9 pl-3 font-normal"
-                        }
-                      >
-                        <span
-                          className={
-                            form.siteId === "none" ? "truncate text-muted-foreground" : "truncate"
-                          }
-                        >
-                          {selectedSiteLabel}
-                        </span>
-                        <ChevronsUpDown
+          <form onSubmit={handleSave}>
+            <FieldGroup>
+              <Field data-invalid={!!formErrors.name}>
+                <FieldLabel htmlFor="site-name">名称</FieldLabel>
+                <Input
+                  id="site-name"
+                  placeholder="如：示例采集站"
+                  maxLength={100}
+                  value={form.name}
+                  onChange={(e) => {
+                    setForm({ ...form, name: e.target.value });
+                    if (formErrors.name) {
+                      setFormErrors((prev) => ({ ...prev, name: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!formErrors.name}
+                  aria-describedby={formErrors.name ? "site-name-error" : undefined}
+                />
+                {formErrors.name && <FieldError id="site-name-error">{formErrors.name}</FieldError>}
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="site-owner">所属站点</FieldLabel>
+                <div className="flex items-center gap-2">
+                  <Popover open={sitePickerOpen} onOpenChange={setSitePickerOpen}>
+                    <div className="group/site-owner relative min-w-0 flex-1">
+                      <PopoverTrigger asChild>
+                        <Button
+                          id="site-owner"
+                          type="button"
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={sitePickerOpen}
                           className={
                             form.siteId === "none"
-                              ? "size-4 opacity-50"
-                              : "size-4 opacity-50 group-hover/site-owner:invisible"
+                              ? "h-8 w-full justify-between px-3 font-normal"
+                              : "h-8 w-full justify-between pr-9 pl-3 font-normal"
                           }
-                        />
-                      </Button>
-                    </PopoverTrigger>
-                    {form.siteId !== "none" && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="absolute top-1/2 right-2 hidden size-6 -translate-y-1/2 group-hover/site-owner:inline-flex"
-                        aria-label="清除所属站点（设为不关联）"
-                        title="清除所属站点（设为不关联）"
-                        onClick={() => setForm((prev) => ({ ...prev, siteId: "none" }))}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                  <PopoverContent
-                    className="w-(--radix-popover-trigger-width) min-w-64 p-0"
-                    align="start"
+                        >
+                          <span
+                            className={
+                              form.siteId === "none" ? "truncate text-muted-foreground" : "truncate"
+                            }
+                          >
+                            {selectedSiteLabel}
+                          </span>
+                          <ChevronsUpDown
+                            className={
+                              form.siteId === "none"
+                                ? "size-4 opacity-50"
+                                : "size-4 opacity-50 group-hover/site-owner:invisible"
+                            }
+                          />
+                        </Button>
+                      </PopoverTrigger>
+                      {form.siteId !== "none" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="absolute top-1/2 right-2 hidden size-6 -translate-y-1/2 group-hover/site-owner:inline-flex"
+                          aria-label="清除所属站点（设为不关联）"
+                          title="清除所属站点（设为不关联）"
+                          onClick={() => setForm((prev) => ({ ...prev, siteId: "none" }))}
+                        >
+                          <X className="size-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                    <PopoverContent
+                      className="w-(--radix-popover-trigger-width) min-w-64 p-0"
+                      align="start"
+                    >
+                      <Command>
+                        <CommandInput placeholder="搜索站点名称或域名…" />
+                        <CommandList>
+                          <CommandEmpty>无匹配站点</CommandEmpty>
+                          <CommandGroup>
+                            {siteOptions.map((site) => (
+                              <CommandItem
+                                key={site.id}
+                                value={String(site.id)}
+                                keywords={[site.name, site.host]}
+                                data-checked={form.siteId === String(site.id)}
+                                onSelect={() => {
+                                  setForm((prev) => ({ ...prev, siteId: String(site.id) }));
+                                  setSitePickerOpen(false);
+                                }}
+                              >
+                                <Check
+                                  className={
+                                    form.siteId === String(site.id) ? "size-4" : "size-4 invisible"
+                                  }
+                                />
+                                <span className="truncate">
+                                  {site.name}（{site.host}）
+                                </span>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={handleAutoMatchSite}
                   >
-                    <Command>
-                      <CommandInput placeholder="搜索站点名称或域名…" />
-                      <CommandList>
-                        <CommandEmpty>无匹配站点</CommandEmpty>
-                        <CommandGroup>
-                          {siteOptions.map((site) => (
-                            <CommandItem
-                              key={site.id}
-                              value={String(site.id)}
-                              keywords={[site.name, site.host]}
-                              data-checked={form.siteId === String(site.id)}
-                              onSelect={() => {
-                                setForm((prev) => ({ ...prev, siteId: String(site.id) }));
-                                setSitePickerOpen(false);
-                              }}
-                            >
-                              <Check
-                                className={
-                                  form.siteId === String(site.id) ? "size-4" : "size-4 invisible"
-                                }
-                              />
-                              <span className="truncate">
-                                {site.name}（{site.host}）
-                              </span>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={handleAutoMatchSite}
-                >
-                  按 host 匹配
-                </Button>
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-type">类型</Label>
-              <Select
-                value={form.type}
-                onValueChange={(v) => {
-                  setForm({ ...form, type: v });
-                  setSpiderTypeTouched(false);
-                  refreshSpiderType(v, form.url, false);
-                }}
-              >
-                <SelectTrigger id="site-type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TYPE_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {form.type === "3" && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="site-spider-type">爬虫类型</Label>
+                    按 host 匹配
+                  </Button>
+                </div>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="site-type">类型</FieldLabel>
                 <Select
-                  value={form.spiderType}
+                  value={form.type}
                   onValueChange={(v) => {
-                    setSpiderTypeTouched(true);
-                    setForm({ ...form, spiderType: v as SpiderType });
+                    setForm({ ...form, type: v });
+                    setSpiderTypeTouched(false);
+                    refreshSpiderType(v, form.url, false);
                   }}
                 >
-                  <SelectTrigger id="site-spider-type" className="w-full">
+                  <SelectTrigger id="site-type" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {SPIDER_OPTIONS.map((o) => (
+                    {TYPE_OPTIONS.map((o) => (
                       <SelectItem key={o.value} value={o.value}>
                         {o.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-            )}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-url">接口地址</Label>
-              <Input
-                id="site-url"
-                placeholder="https://example.com/api.php/provide/vod"
-                value={form.url}
-                onChange={(e) => {
-                  setForm({ ...form, url: e.target.value });
-                  refreshSpiderType(form.type, e.target.value, spiderTypeTouched);
-                }}
-              />
-              {formErrors.url && <p className="text-xs text-danger">{formErrors.url}</p>}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-remark">备注</Label>
-              <Textarea
-                id="site-remark"
-                rows={2}
-                maxLength={500}
-                value={form.remark}
-                onChange={(e) => setForm({ ...form, remark: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="site-ext">扩展参数（ext）</Label>
-              <Textarea
-                id="site-ext"
-                rows={2}
-                maxLength={2000}
-                value={form.ext}
-                onChange={(e) => setForm({ ...form, ext: e.target.value })}
-              />
-            </div>
-            {isJavaSite && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="site-jar">绑定的爬虫包（Java 爬虫源）</Label>
-                <Select value={form.jarId} onValueChange={(v) => setForm({ ...form, jarId: v })}>
-                  <SelectTrigger id="site-jar">
-                    <SelectValue placeholder="不绑定" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">不绑定</SelectItem>
-                    {jarOptions.map((jar) => (
-                      <SelectItem key={jar.id} value={String(jar.id)}>
-                        {jar.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit" disabled={saving}>
-                确定
-              </Button>
-            </DialogFooter>
+              </Field>
+              {form.type === "3" && (
+                <Field>
+                  <FieldLabel htmlFor="site-spider-type">爬虫类型</FieldLabel>
+                  <Select
+                    value={form.spiderType}
+                    onValueChange={(v) => {
+                      setSpiderTypeTouched(true);
+                      setForm({ ...form, spiderType: v as SpiderType });
+                    }}
+                  >
+                    <SelectTrigger id="site-spider-type" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SPIDER_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              <Field data-invalid={!!formErrors.url}>
+                <FieldLabel htmlFor="site-url">接口地址</FieldLabel>
+                <Input
+                  id="site-url"
+                  placeholder="https://example.com/api.php/provide/vod"
+                  value={form.url}
+                  onChange={(e) => {
+                    setForm({ ...form, url: e.target.value });
+                    if (formErrors.url) {
+                      setFormErrors((prev) => ({ ...prev, url: undefined }));
+                    }
+                    refreshSpiderType(form.type, e.target.value, spiderTypeTouched);
+                  }}
+                  aria-invalid={!!formErrors.url}
+                  aria-describedby={formErrors.url ? "site-url-error" : undefined}
+                />
+                {formErrors.url && <FieldError id="site-url-error">{formErrors.url}</FieldError>}
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="site-remark">备注</FieldLabel>
+                <Textarea
+                  id="site-remark"
+                  rows={2}
+                  maxLength={500}
+                  value={form.remark}
+                  onChange={(e) => setForm({ ...form, remark: e.target.value })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="site-ext">扩展参数（ext）</FieldLabel>
+                <Textarea
+                  id="site-ext"
+                  rows={2}
+                  maxLength={2000}
+                  value={form.ext}
+                  onChange={(e) => setForm({ ...form, ext: e.target.value })}
+                />
+              </Field>
+              {isJavaSite && (
+                <Field>
+                  <FieldLabel htmlFor="site-jar">绑定的爬虫包（Java 爬虫源）</FieldLabel>
+                  <Select value={form.jarId} onValueChange={(v) => setForm({ ...form, jarId: v })}>
+                    <SelectTrigger id="site-jar">
+                      <SelectValue placeholder="不绑定" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">不绑定</SelectItem>
+                      {jarOptions.map((jar) => (
+                        <SelectItem key={jar.id} value={String(jar.id)}>
+                          {jar.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+              {formErrors.form && <FieldError>{formErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  确定
+                </Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>
