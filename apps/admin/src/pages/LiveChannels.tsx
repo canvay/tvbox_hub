@@ -12,8 +12,7 @@ import {
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { LiveChannel, LiveGroup } from "@tvbox-hub/shared";
-import { Badge } from "@/components/ui/badge";
+import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -30,6 +29,11 @@ import { isLinesTextValid, parseLiveLinesText, serializeLiveLinesText } from "@/
 
 type ChannelRow = LiveChannel & { groupIds: number[] };
 
+/** 线路在列表中的简短标识：优先线路名，无名时退回地址 */
+function lineInlineLabel(line: LiveLine) {
+  return line.name?.trim() || line.url;
+}
+
 /**
  * 直播频道：全库频道平铺列表，按名称搜索；频道可归属多个频道组。
  * 频道与播放线路在此维护，新建默认未分组；分组归属在频道组详情页维护，TXT 导入导出在「直播分组」页。
@@ -45,6 +49,7 @@ function LiveChannelsPage() {
   const [channelLines, setChannelLines] = useState("");
   const [channelError, setChannelError] = useState<string | null>(null);
 
+  const [viewLinesChannel, setViewLinesChannel] = useState<ChannelRow | null>(null);
   const [deleteChannel, setDeleteChannel] = useState<ChannelRow | null>(null);
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
@@ -146,53 +151,54 @@ function LiveChannelsPage() {
       },
       {
         accessorKey: "name",
-        header: ({ column }) => <DataTableColumnHeader column={column} title="频道名称" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="频道名" />,
         cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-        meta: { label: "频道名称", className: columnWidth.name, tdClassName: "truncate" },
+        meta: { label: "频道名", className: columnWidth.name, tdClassName: "truncate" },
       },
       {
         id: "groups",
         accessorFn: (ch) =>
           ch.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join(","),
-        header: ({ column }) => <DataTableColumnHeader column={column} title="所属频道分组" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="频道分组" />,
         cell: ({ row }) =>
           row.original.groupIds.length === 0 ? (
             <span className="text-xs text-muted-foreground">未分组</span>
           ) : (
-            <div className="flex flex-wrap gap-1">
-              {row.original.groupIds.map((gid) => (
-                <Button
-                  key={gid}
-                  variant="ghost"
-                  size="sm"
-                  className="h-auto p-0"
-                  aria-label={`查看频道组 ${groupNameById.get(gid) ?? gid}`}
-                  onClick={() => {
-                    window.location.hash = `#/liveGroups/${gid}`;
-                  }}
-                >
-                  <Badge>{groupNameById.get(gid) ?? gid}</Badge>
-                </Button>
-              ))}
-            </div>
+            <span className="block truncate">
+              {row.original.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join("、")}
+            </span>
           ),
-        meta: { label: "所属频道分组" },
+        enableSorting: false,
+        meta: { label: "频道分组", tdClassName: "truncate" },
       },
       {
         id: "lines",
         accessorFn: (ch) => ch.urls.length,
         header: ({ column }) => <DataTableColumnHeader column={column} title="线路" />,
-        cell: ({ row }) => (
-          <Button
-            variant="link"
-            size="sm"
-            aria-label={`编辑 ${row.original.name} 的线路`}
-            onClick={() => openChannelModal(row.original)}
-          >
-            {row.original.urls.length}
-          </Button>
-        ),
-        meta: { label: "线路", className: columnWidth.count, tdClassName: "tabular-nums" },
+        cell: ({ row }) => {
+          const lines = row.original.urls;
+          if (lines.length === 0) {
+            return <span className="text-xs text-muted-foreground">无线路</span>;
+          }
+          const firstLine = lines[0];
+          return (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ms-1 h-auto max-w-full justify-start p-0 hover:bg-transparent"
+              title={lines.length > 1 ? `共 ${lines.length} 条线路，点击查看` : firstLine.url}
+              aria-label={`查看 ${row.original.name} 的线路列表`}
+              onClick={() => setViewLinesChannel(row.original)}
+            >
+              <span className="min-w-0 truncate">{lineInlineLabel(firstLine)}</span>
+              {lines.length > 1 && (
+                <span className="shrink-0 text-xs text-muted-foreground">等 {lines.length} 条</span>
+              )}
+            </Button>
+          );
+        },
+        enableSorting: false,
+        meta: { label: "线路", className: "w-72", tdClassName: "truncate" },
       },
       {
         id: "actions",
@@ -332,6 +338,35 @@ function LiveChannelsPage() {
               <Button type="submit">确定</Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 线路列表弹窗（只读，不提供编辑） */}
+      <Dialog
+        open={viewLinesChannel !== null}
+        onOpenChange={(open) => !open && setViewLinesChannel(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{viewLinesChannel?.name ?? ""} 的线路</DialogTitle>
+          </DialogHeader>
+          <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
+            {(viewLinesChannel?.urls ?? []).map((line, index) => (
+              <li key={index} className="flex flex-col gap-0.5 rounded-md border px-3 py-2">
+                <span className="text-sm font-medium">
+                  {line.name?.trim() || `线路 ${index + 1}`}
+                </span>
+                <span className="font-mono text-xs break-all text-muted-foreground select-all">
+                  {line.url}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setViewLinesChannel(null)}>
+              关闭
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
