@@ -98,11 +98,12 @@
 
 - **滚动**：默认 `PageShell`（`auto`）整页滚动；`fixed` 仅 `Profiles` / `LiveSubscriptions`（`Main` 附加 `overflow-hidden`，页面内 `ScrollArea` + 右面板 `overflow-y-auto`，移动端右面板覆盖全屏并可返回）。`PageShell` 的 `fluid` 属性保留但当前未使用。
 - **间距**：顶层内容块 `flex flex-col gap-4 sm:gap-6`；子块按语义用 `gap-2` / `gap-3` / `gap-4`；卡片内部间距不动。
-- **断点**：以 `sm` / `lg` 为主；`2xl` 仅用于 chats 左列加宽（`2xl:w-80`）。
+- **断点**：以 `sm` / `lg` 为主；不再使用 `xl` / `2xl` 布局断点。
 
 ### 活跃共享模式
 
 - 标题：`components/common/page-header.tsx`（PageHeader）。
+- 主从布局：`components/common/master-detail-layout.tsx`（`MasterDetailLayout`：左列表可键盘选择、操作区焦点/触屏可见，右详情面板与移动端覆盖）；供 `Profiles` / `LiveSubscriptions` 共用。
 - 表格：`components/data-table/`（`DataTableView`、`DataTableToolbar`、`DataTableRowActions`、`DataTableBulkActions`、`useDataTable` 等）；`DataTableToolbar` 承担搜索 / 筛选 / 列显示，早期规划的 `FilterBar` 已删除（#151）。
 - 折叠 / 详情分区：`components/common/collapsible-section.tsx`。
 - 状态：`StateEmpty` / `StateLoading` / `StateSpinner` / `StateError`（`states.tsx`）。

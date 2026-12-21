@@ -48,6 +48,7 @@
 | PageHeader                                            | 标题 + 描述 + 右侧操作区                                                          | 常规 Main 页面（`Profiles` / `LiveSubscriptions` 按 ADR-0014 自写 `h1`） |
 | DataTableView / DataTableToolbar                      | 表格、工具栏、分页、空态、批量操作                                                | 表格管理页与详情内嵌表格                                                 |
 | CollapsibleSection                                    | 可折叠分区（原文、分组、抽屉分区）                                                | 详情页、方案/订阅编辑、抽屉                                              |
+| MasterDetailLayout                                    | chats 主从布局（左列表 + 右详情面板 + 移动端覆盖）                                | `Profiles` / `LiveSubscriptions`                                         |
 | StateEmpty / StateLoading / StateSpinner / StateError | 统一空态、加载骨架、行内加载与错误反馈                                            | 全站                                                                     |
 | ConfirmDialog                                         | 危险操作确认（`alert-dialog` 用法统一）                                           | 删除 / 批量操作                                                          |
 | notify                                                | `sonner` 成功/警告/错误通知                                                       | 全站                                                                     |

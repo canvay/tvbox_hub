@@ -15,7 +15,7 @@
 1. **适用范围**：仅 `Profiles` 与 `LiveSubscriptions` 使用 chats 主从布局与 `<PageShell fixed>`。其余页面保持 `<PageShell>` 默认（`auto`）整页滚动。
 2. **`PageShell fixed` 契约**：
    - `Main` 在 `fixed` 时附加 `overflow-hidden`，页面根容器用 `flex min-h-0 flex-1 flex-col` 撑满可用高度；滚动职责交给页面内部。
-   - **左列**：`flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80`；顶部为页面主标题（自写 `<h1 class="text-2xl font-bold">`）+ 图标 + 主操作图标按钮；下方 `ScrollArea` 渲染列表，空态用 `StateEmpty`。
+   - **左列**：`flex w-full flex-col gap-2 sm:w-56 lg:w-72`；顶部为页面主标题（自写 `<h1 class="text-2xl font-bold">`）+ 图标 + 主操作图标按钮；下方 `ScrollArea` 渲染列表，空态用 `StateEmpty`。列表行使用可键盘聚焦的 `button`，操作区在 `group-hover` / `group-focus-within` 与 `pointer-coarse` 下可见。
    - **右面板**：`flex-1 flex-col border bg-background shadow-xs sm:rounded-md`；顶栏 `flex flex-none items-center justify-between gap-2 bg-card p-4 shadow-sm` 常驻显示当前项名称与操作按钮（查看/编辑/保存/取消）；内容区 `min-h-0 flex-1 overflow-y-auto p-4` 独立滚动。
    - **移动端**：右面板默认 `absolute inset-0 start-full z-50 hidden w-full ... sm:static sm:z-auto sm:flex`；点击左列列表项后通过页面状态追加 `inset-s-0 flex` 覆盖全屏，顶栏提供 `sm:hidden` 返回按钮收起面板。
    - **未选中任何项**：右侧显示居中图标占位（`h2 text-xl font-semibold` + 说明文字）。
@@ -35,4 +35,5 @@
 - `Main` 的 `fixed` 模式从「保留但不使用」变为实际使用；修改 `Main` / `PageShell` 时需保持 `fixed` 下的 `overflow-hidden` 与内部滚动语义。
 - 两页标题层级为 `h1`，与其余页面 `PageHeader`（`h2`）不同；新页面按 ADR-0013 默认使用 `PageHeader`，只有 chats 类页面照本 ADR 实现。
 - 移动端覆盖式详情依赖页面内 `mobilePaneOpen` 状态与 `sm` 断点；相关 E2E 主要在桌面宽度运行，若调整断点需回归移动端交互。
-- 列表区域使用 `ScrollArea` 与 `2xl:w-80` 宽度；内容区独立滚动，页面不再承担整页滚动。
+- 主从骨架由 `components/common/master-detail-layout.tsx`（`MasterDetailLayout`）统一实现，`Profiles` 与 `LiveSubscriptions` 只提供数据、详情内容与操作按钮；布局断点统一为 `sm` / `lg`，不再使用 `2xl` 宽度变体。
+- 列表区域使用 `ScrollArea` 与 `sm:w-56 lg:w-72` 宽度；内容区独立滚动，页面不再承担整页滚动。

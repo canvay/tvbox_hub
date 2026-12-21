@@ -1,6 +1,11 @@
 export { PageHeader } from "./page-header";
 export { CollapsibleSection } from "./collapsible-section";
 export {
+  MasterDetailLayout,
+  type MasterDetailLayoutProps,
+  type MasterDetailNavItem,
+} from "./master-detail-layout";
+export {
   StatusBadge,
   HealthBadge,
   ExternalCheckBadge,
