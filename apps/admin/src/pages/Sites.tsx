@@ -23,7 +23,7 @@ import {
   DataTableView,
   columnWidth,
 } from "@/components/data-table";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
   JAR_LINK_SYMBOL,
@@ -32,10 +32,20 @@ import {
   SPIDER_TYPES,
   SPIDER_TYPE_LABELS,
   SPIDER_TYPE_SHORT_LABELS,
+  extractHost,
   inferSpiderType,
 } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -97,7 +107,7 @@ const EMPTY_FORM: SiteFormState = {
   ext: "",
   jarId: "none",
   spiderType: "unknown",
-  siteId: "auto",
+  siteId: "none",
 };
 
 function SitesPage() {
@@ -121,6 +131,7 @@ function SitesPage() {
   const [form, setForm] = useState<SiteFormState>(EMPTY_FORM);
   const [spiderTypeTouched, setSpiderTypeTouched] = useState(false);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
+  const [sitePickerOpen, setSitePickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
@@ -149,6 +160,29 @@ function SitesPage() {
     () => new Map(siteOptions.map((site) => [site.id, site.iconUrl] as const)),
     [siteOptions],
   );
+
+  /** 所属站点选择框当前选中项文案 */
+  const selectedSiteLabel = useMemo(() => {
+    if (form.siteId === "none") return "不关联";
+    const site = siteOptions.find((o) => String(o.id) === form.siteId);
+    return site ? `${site.name}（${site.host}）` : `站点 #${form.siteId}`;
+  }, [form.siteId, siteOptions]);
+
+  /** 按接口地址的 host 自动匹配资源站，未命中时保持原值并提示 */
+  function handleAutoMatchSite() {
+    const host = extractHost(form.url)?.toLowerCase();
+    if (!host) {
+      notify.error("请先填写合法的接口地址");
+      return;
+    }
+    const matched = siteOptions.find((site) => site.host.toLowerCase() === host);
+    if (!matched) {
+      notify.warning(`未找到 host 为 ${host} 的站点`);
+      return;
+    }
+    setForm((prev) => ({ ...prev, siteId: String(matched.id) }));
+    notify.success(`已匹配站点「${matched.name}」`);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -250,9 +284,7 @@ function SitesPage() {
           ext: form.ext.trim() || null,
           jarId: isJavaSite && form.jarId !== "none" ? Number(form.jarId) : null,
           spiderType: form.type === "3" ? form.spiderType : null,
-          ...(form.siteId === "auto"
-            ? {}
-            : { siteId: form.siteId === "none" ? null : Number(form.siteId) }),
+          siteId: form.siteId === "none" ? null : Number(form.siteId),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -326,6 +358,7 @@ function SitesPage() {
           </Badge>
         );
       },
+      enableSorting: false,
       meta: { label: "类型", className: columnWidth.compact },
     },
     {
@@ -351,6 +384,7 @@ function SitesPage() {
           </div>
         );
       },
+      enableSorting: false,
       meta: {
         label: "接口地址",
         className: columnWidth.address,
@@ -382,12 +416,14 @@ function SitesPage() {
           <span className="text-subtle">未关联</span>
         );
       },
+      enableSorting: false,
       meta: { label: "所属站点", className: columnWidth.medium, tdClassName: "truncate text-sm" },
     },
     {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
       cell: ({ row }) => row.original.remark ?? "-",
+      enableSorting: false,
       meta: {
         label: "备注",
         className: columnWidth.remark,
@@ -537,7 +573,10 @@ function SitesPage() {
         open={formOpen}
         onOpenChange={(open) => {
           setFormOpen(open);
-          if (!open) setEditing(null);
+          if (!open) {
+            setEditing(null);
+            setSitePickerOpen(false);
+          }
         }}
       >
         <DialogContent className="max-h-[85vh] overflow-y-auto">
@@ -558,20 +597,97 @@ function SitesPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="site-owner">所属站点</Label>
-              <Select value={form.siteId} onValueChange={(v) => setForm({ ...form, siteId: v })}>
-                <SelectTrigger id="site-owner" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto">自动按 host 匹配</SelectItem>
-                  <SelectItem value="none">不关联</SelectItem>
-                  {siteOptions.map((site) => (
-                    <SelectItem key={site.id} value={String(site.id)}>
-                      {site.name}（{site.host}）
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex items-center gap-2">
+                <Popover open={sitePickerOpen} onOpenChange={setSitePickerOpen}>
+                  <div className="group/site-owner relative min-w-0 flex-1">
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="site-owner"
+                        type="button"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={sitePickerOpen}
+                        className={
+                          form.siteId === "none"
+                            ? "h-8 w-full justify-between px-3 font-normal"
+                            : "h-8 w-full justify-between pr-9 pl-3 font-normal"
+                        }
+                      >
+                        <span
+                          className={
+                            form.siteId === "none" ? "truncate text-muted-foreground" : "truncate"
+                          }
+                        >
+                          {selectedSiteLabel}
+                        </span>
+                        <ChevronsUpDown
+                          className={
+                            form.siteId === "none"
+                              ? "size-4 opacity-50"
+                              : "size-4 opacity-50 group-hover/site-owner:invisible"
+                          }
+                        />
+                      </Button>
+                    </PopoverTrigger>
+                    {form.siteId !== "none" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="absolute top-1/2 right-2 hidden size-6 -translate-y-1/2 group-hover/site-owner:inline-flex"
+                        aria-label="清除所属站点（设为不关联）"
+                        title="清除所属站点（设为不关联）"
+                        onClick={() => setForm((prev) => ({ ...prev, siteId: "none" }))}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                  <PopoverContent
+                    className="w-(--radix-popover-trigger-width) min-w-64 p-0"
+                    align="start"
+                  >
+                    <Command>
+                      <CommandInput placeholder="搜索站点名称或域名…" />
+                      <CommandList>
+                        <CommandEmpty>无匹配站点</CommandEmpty>
+                        <CommandGroup>
+                          {siteOptions.map((site) => (
+                            <CommandItem
+                              key={site.id}
+                              value={String(site.id)}
+                              keywords={[site.name, site.host]}
+                              data-checked={form.siteId === String(site.id)}
+                              onSelect={() => {
+                                setForm((prev) => ({ ...prev, siteId: String(site.id) }));
+                                setSitePickerOpen(false);
+                              }}
+                            >
+                              <Check
+                                className={
+                                  form.siteId === String(site.id) ? "size-4" : "size-4 invisible"
+                                }
+                              />
+                              <span className="truncate">
+                                {site.name}（{site.host}）
+                              </span>
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={handleAutoMatchSite}
+                >
+                  按 host 匹配
+                </Button>
+              </div>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="site-type">类型</Label>
@@ -662,7 +778,7 @@ function SitesPage() {
                     <SelectItem value="none">不绑定</SelectItem>
                     {jarOptions.map((jar) => (
                       <SelectItem key={jar.id} value={String(jar.id)}>
-                        {jar.name} · {jar.url}
+                        {jar.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
