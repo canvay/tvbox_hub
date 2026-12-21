@@ -1,7 +1,14 @@
 import type { ComponentProps } from "react";
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
+import {
+  ConfirmDialog,
+  HEALTH_STATUS_META,
+  HealthBadge,
+  notify,
+  PageHeader,
+  StateEmpty,
+} from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -12,7 +19,7 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Activity, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import type {
   JarBoundInterface,
   PoolReference,
@@ -73,7 +80,7 @@ const POOL_META: Record<
   },
   "spider-jars": {
     title: "爬虫包",
-    description: "每个方案最多选一个；地址可带 md5 后缀约定。",
+    description: "每个方案最多选一个；地址可带 md5 后缀约定，可检测地址是否可请求到资源。",
     path: "spider-jars",
     kindLabel: "爬虫包",
     nameLabel: "爬虫包名称",
@@ -92,13 +99,20 @@ function isHttpUrl(url: string): boolean {
   }
 }
 
-/** Jar 包表格列：标题 / 地址 / md5 / 接口（可点击查看列表）/ 操作 */
+const healthFilterFn = (row: { getValue: (id: string) => unknown }, id: string, value: unknown) =>
+  !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
+
+/** Jar 包表格列：标题 / 地址 / md5 / 接口（可点击查看列表）/ 状态 / 操作 */
 function makeJarColumns({
   onViewInterfaces,
+  onCheck,
+  checkingId,
   onEdit,
   onDelete,
 }: {
   onViewInterfaces: (item: SpiderJarPoolItem) => void;
+  onCheck: (item: SpiderJarPoolItem) => void;
+  checkingId: number | null;
   onEdit: (item: SpiderJarPoolItem) => void;
   onDelete: (item: SpiderJarPoolItem) => void;
 }): ColumnDef<SpiderJarPoolItem>[] {
@@ -172,6 +186,27 @@ function makeJarColumns({
       meta: { label: "接口", className: columnWidth.count, tdClassName: "tabular-nums" },
     },
     {
+      id: "health",
+      accessorFn: (item) => item.healthStatus,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
+      cell: ({ row }) => {
+        const item = row.original;
+        return (
+          <div className="flex items-center gap-1.5" title={item.lastCheck?.reason ?? undefined}>
+            <HealthBadge status={item.healthStatus} />
+            {item.lastCheck?.latencyMs != null && (
+              <span className="tabular-nums text-xs text-muted-foreground">
+                {item.lastCheck.latencyMs}ms
+              </span>
+            )}
+          </div>
+        );
+      },
+      filterFn: healthFilterFn,
+      enableSorting: false,
+      meta: { label: "状态", className: columnWidth.compact },
+    },
+    {
       id: "actions",
       header: () => null,
       meta: { className: columnWidth.actions },
@@ -179,6 +214,12 @@ function makeJarColumns({
         <DataTableRowActions
           label={`操作爬虫包 ${row.original.name}`}
           actions={[
+            {
+              label: "检测",
+              icon: Activity,
+              disabled: checkingId === row.original.id,
+              onSelect: () => onCheck(row.original),
+            },
             { label: "编辑", icon: Pencil, onSelect: () => onEdit(row.original) },
             {
               label: "删除",
@@ -221,8 +262,10 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   const [formErrors, setFormErrors] = useState<{ name?: string; url?: string; form?: string }>({});
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checkingId, setCheckingId] = useState<number | null>(null);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
+  const [batchChecking, setBatchChecking] = useState(false);
   /* 壁纸大图预览 */
   const [previewing, setPreviewing] = useState<WallpaperPoolItem | null>(null);
   /* 查看 Jar 包包含的接口：弹窗目标包 + 接口列表 */
@@ -333,6 +376,8 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
   const jarRows = items.filter((item): item is SpiderJarPoolItem => "md5" in item);
   const jarColumns = makeJarColumns({
     onViewInterfaces: (item) => void openInterfaces(item),
+    onCheck: (item) => void handleCheck(item),
+    checkingId,
     onEdit: (item) =>
       openForm({
         mode: "edit",
@@ -348,6 +393,66 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     columns: jarColumns,
     getRowId: (item) => String(item.id),
   });
+
+  async function handleCheck(item: SpiderJarPoolItem) {
+    setCheckingId(item.id);
+    try {
+      const res = await fetch(`/api/settings-pools/spider-jars/${item.id}/check`, {
+        method: "POST",
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        latencyMs?: number;
+        reason?: string | null;
+        error?: string;
+      };
+      if (!res.ok) {
+        notify.error(body.error ?? "检测失败");
+        return;
+      }
+      if (body.ok) notify.success(`${item.name}：可用（${body.latencyMs}ms）`);
+      else notify.warning(`${item.name}：失效（${body.reason ?? "未知原因"}）`);
+      await load();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "检测失败");
+    } finally {
+      setCheckingId(null);
+    }
+  }
+
+  async function handleBatchCheck() {
+    const ids = jarTable.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+    if (ids.length === 0) return;
+    setBatchChecking(true);
+    try {
+      const res = await fetch("/api/settings-pools/spider-jars/batch/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        checked?: number;
+        missing?: number;
+        results?: Array<{ ok: boolean }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        notify.error(body.error ?? "批量检测失败");
+        return;
+      }
+      const ok = (body.results ?? []).filter((r) => r.ok).length;
+      notify.success(
+        `已检测 ${body.checked ?? 0} 个爬虫包：${ok} 可用` +
+          (body.missing ? `，${body.missing} 个不存在` : ""),
+      );
+      jarTable.resetRowSelection();
+      await load();
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "批量检测失败");
+    } finally {
+      setBatchChecking(false);
+    }
+  }
 
   async function handleBatchDelete() {
     const ids = jarTable.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
@@ -399,14 +504,41 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
         ) : kind === "spider-jars" ? (
           <DataTableView
             table={jarTable}
-            toolbar={<DataTableToolbar table={jarTable} />}
+            toolbar={
+              <DataTableToolbar
+                table={jarTable}
+                searchPlaceholder="按名称搜索"
+                searchKey="name"
+                filters={[
+                  {
+                    columnId: "health",
+                    title: "状态",
+                    options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
+                      label: meta.label,
+                      value: key,
+                    })),
+                    counts: jarTable.getColumn("health")?.getFacetedUniqueValues() as
+                      Map<string, number> | undefined,
+                  },
+                ]}
+              />
+            }
             empty={<StateEmpty description={meta.emptyHint} />}
           >
             <DataTableBulkActions table={jarTable} entityName="爬虫包">
               <Button
+                variant="secondary"
+                size="sm"
+                disabled={batchChecking || batchDeleting}
+                onClick={() => void handleBatchCheck()}
+              >
+                {batchChecking ? <Loader2 className="animate-spin" /> : <Activity />}
+                批量检测
+              </Button>
+              <Button
                 variant="destructive"
                 size="sm"
-                disabled={batchDeleting}
+                disabled={batchDeleting || batchChecking}
                 onClick={() => setBatchDeleteOpen(true)}
               >
                 <Trash2 className="size-4" />

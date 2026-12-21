@@ -317,6 +317,12 @@ export const spiderJars = sqliteTable("spider_jars", {
   md5: text("md5"),
   /** 原始分号后缀（含 hash），输出时逐字节回拼 */
   urlSuffix: text("url_suffix"),
+  /** 爬虫包地址健康状态：unknown | ok | failed，显式检测写入 */
+  healthStatus: text("health_status").notNull().default("unknown"),
+  /** 最近一次检测：延迟、失败原因、检测时间；未检测时均为 null */
+  lastCheckLatencyMs: integer("last_check_latency_ms"),
+  lastCheckReason: text("last_check_reason"),
+  lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
 });
 
 export type SpiderJarRow = typeof spiderJars.$inferSelect;

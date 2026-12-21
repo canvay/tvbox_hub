@@ -40,7 +40,7 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
   await addDialog.getByRole("button", { name: "确定" }).click();
   // Jar 包页改为表格：列头齐全，条目落在表格行里
   const jarTable = page.locator("main table");
-  for (const header of ["标题", "地址", "md5", "接口"]) {
+  for (const header of ["标题", "地址", "md5", "接口", "状态"]) {
     await expect(jarTable.getByRole("columnheader", { name: header })).toBeVisible();
   }
   const jarRow = jarTable.getByRole("row").filter({ hasText: "e2e池爬虫" });

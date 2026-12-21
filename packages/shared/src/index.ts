@@ -1526,7 +1526,18 @@ export interface SpiderJarPoolItem {
   md5: string | null;
   /** 绑定该 Jar 包的 Java 站点接口数 */
   interfaceCount: number;
+  /** 显式检测写入的健康状态 */
+  healthStatus: HealthStatus;
+  /** 最近一次检测结果；从未检测时为 null */
+  lastCheck: LastCheckInfo | null;
   profiles: PoolReference[];
+}
+
+/** 爬虫包地址探测结果：即时返回，同时写入健康状态 */
+export interface SpiderJarCheckResult {
+  ok: boolean;
+  latencyMs: number;
+  reason: string | null;
 }
 
 /** 三个设置项池的完整视图（GET /api/settings-pools） */
