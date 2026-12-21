@@ -1,5 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { CollapsibleSection, JsonViewThemed, notify } from "@/components/common";
+import {
+  CollapsibleSection,
+  JsonViewThemed,
+  notify,
+  SiteCheckBadge,
+  StatusBadge,
+} from "@/components/common";
 import {
   DataTableRowActions,
   DataTableToolbar,
@@ -466,18 +472,13 @@ export function ParsedBlocks({
         const check = checks[row.index];
         return (
           <div className="flex flex-wrap items-center gap-1.5">
-            {entry.existing && <Badge variant="warning">已存在 · 将跳过</Badge>}
+            {entry.existing && <StatusBadge tone="warning">已存在 · 将跳过</StatusBadge>}
             {entry.spiderType === "java" && !entry.jarBinding && (
-              <Badge variant="danger">无效：缺少爬虫包</Badge>
+              <StatusBadge tone="danger">无效：缺少爬虫包</StatusBadge>
             )}
-            {check &&
-              (check.ok ? (
-                <Badge variant="ok">可用 {check.latencyMs}ms</Badge>
-              ) : (
-                <Badge variant="danger" title={check.reason ?? undefined}>
-                  失效：{check.reason}
-                </Badge>
-              ))}
+            {check && (
+              <SiteCheckBadge ok={check.ok} latencyMs={check.latencyMs} reason={check.reason} />
+            )}
           </div>
         );
       },
@@ -545,7 +546,9 @@ export function ParsedBlocks({
       header: "标记",
       className: columnWidth.medium,
       cell: (row) =>
-        row.entry.sourceExists && <Badge variant="warning">外部直播源已存在 · 导入将更新</Badge>,
+        row.entry.sourceExists && (
+          <StatusBadge tone="warning">外部直播源已存在 · 导入将更新</StatusBadge>
+        ),
     },
     {
       key: "actions",
@@ -615,7 +618,7 @@ export function ParsedBlocks({
       header: "标记",
       className: columnWidth.medium,
       cell: (row) =>
-        row.entry.groupExists && <Badge variant="warning">同名分组已存在 · 将归并</Badge>,
+        row.entry.groupExists && <StatusBadge tone="warning">同名分组已存在 · 将归并</StatusBadge>,
     },
     {
       key: "actions",
@@ -683,7 +686,8 @@ export function ParsedBlocks({
       key: "flags",
       header: "标记",
       className: columnWidth.medium,
-      cell: (row) => row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
+      cell: (row) =>
+        row.entry.existing && <StatusBadge tone="warning">已存在 · 勾选后覆盖更新</StatusBadge>,
     },
   ];
 
@@ -738,7 +742,8 @@ export function ParsedBlocks({
       key: "flags",
       header: "标记",
       className: columnWidth.medium,
-      cell: (row) => row.entry.existing && <Badge variant="warning">已存在 · 勾选后覆盖更新</Badge>,
+      cell: (row) =>
+        row.entry.existing && <StatusBadge tone="warning">已存在 · 勾选后覆盖更新</StatusBadge>,
     },
   ];
 

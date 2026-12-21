@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, HealthBadge, notify, StateEmpty } from "@/components/common";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import { Plus, Trash2 } from "lucide-react";
@@ -25,12 +25,6 @@ import { SiteIcon } from "@/components/site-icon";
 import { cn } from "@/lib/utils";
 
 export type ResourceSiteDrawerMode = "view" | "edit";
-
-const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
-  unknown: { label: "未测", variant: "default" },
-  ok: { label: "可用", variant: "ok" },
-  failed: { label: "失效", variant: "danger" },
-};
 
 const HOST_PATTERN = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
@@ -309,9 +303,6 @@ export function ResourceSiteDrawer({
   const effectiveDefaultId = detail
     ? (detail.site.defaultInterfaceId ?? detail.interfaces[0]?.id ?? null)
     : null;
-  const health = detail
-    ? (HEALTH_LABELS[detail.site.healthStatus] ?? HEALTH_LABELS.unknown!)
-    : HEALTH_LABELS.unknown!;
 
   const query = libraryQuery.trim().toLowerCase();
   const filteredLibrary = library.filter(
@@ -480,7 +471,7 @@ export function ResourceSiteDrawer({
                             </dd>
                             <dt className="text-muted-foreground">状态</dt>
                             <dd className="flex items-center gap-1.5">
-                              <Badge variant={health.variant}>{health.label}</Badge>
+                              <HealthBadge status={detail.site.healthStatus} />
                               {detail.site.lastCheck?.latencyMs != null && (
                                 <span className="tabular-nums text-xs text-muted-foreground">
                                   {detail.site.lastCheck.latencyMs}ms

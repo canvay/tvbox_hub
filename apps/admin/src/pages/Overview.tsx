@@ -11,9 +11,8 @@ import {
   type ResourceSite,
   type Site,
 } from "@tvbox-hub/shared";
-import { PageHeader, StateLoading } from "@/components/common";
+import { PageHeader, ServerStatusBadge, StateLoading } from "@/components/common";
 import { PageShell } from "@/components/layout/page-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -147,7 +146,7 @@ function OverviewPage() {
         {ping.loading && <StateLoading />}
         {!ping.loading && ping.data && (
           <>
-            <Badge variant="ok">正常</Badge>
+            <ServerStatusBadge ok />
             <span className="text-xs text-muted-foreground">
               服务端时间：{new Date(ping.data.serverTime).toLocaleString("zh-CN")}
             </span>
@@ -155,7 +154,7 @@ function OverviewPage() {
         )}
         {!ping.loading && ping.error && (
           <>
-            <Badge variant="danger">异常</Badge>
+            <ServerStatusBadge ok={false} />
             <span className="text-xs text-danger">{ping.error}</span>
           </>
         )}

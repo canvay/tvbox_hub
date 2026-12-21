@@ -14,7 +14,14 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ConfirmDialog, notify, PageHeader, StateEmpty, HealthBadge } from "@/components/common";
+import {
+  ConfirmDialog,
+  HEALTH_STATUS_META,
+  HealthBadge,
+  notify,
+  PageHeader,
+  StateEmpty,
+} from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -443,11 +450,10 @@ function ExternalLiveSourcesPage() {
               {
                 columnId: "health",
                 title: "状态",
-                options: [
-                  { label: "可用", value: "ok" },
-                  { label: "失效", value: "failed" },
-                  { label: "未测", value: "unknown" },
-                ],
+                options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
+                  label: meta.label,
+                  value: key,
+                })),
                 counts: table.getColumn("health")?.getFacetedUniqueValues() as
                   Map<string, number> | undefined,
               },

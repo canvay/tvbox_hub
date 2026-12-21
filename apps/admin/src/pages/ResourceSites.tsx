@@ -1,6 +1,13 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
+import {
+  ConfirmDialog,
+  HEALTH_STATUS_META,
+  HealthBadge,
+  notify,
+  PageHeader,
+  StateEmpty,
+} from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -13,7 +20,6 @@ import {
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import type { ResourceSite } from "@tvbox-hub/shared";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -38,12 +44,6 @@ interface HealthRecord {
   reason: string | null;
   checkedAt: string;
 }
-
-const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
-  unknown: { label: "未测", variant: "default" },
-  ok: { label: "可用", variant: "ok" },
-  failed: { label: "失效", variant: "danger" },
-};
 
 interface FormState {
   host: string;
@@ -331,7 +331,6 @@ function ResourceSitesPage() {
       header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
       cell: ({ row }) => {
         const site = row.original;
-        const health = HEALTH_LABELS[site.healthStatus] ?? HEALTH_LABELS.unknown!;
         return (
           <Button
             variant="ghost"
@@ -340,7 +339,7 @@ function ResourceSitesPage() {
             onClick={() => void openRecords(site)}
             title="查看检测记录"
           >
-            <Badge variant={health.variant}>{health.label}</Badge>
+            <HealthBadge status={site.healthStatus} />
             {site.lastCheck?.latencyMs != null && (
               <span className="tabular-nums text-xs text-muted-foreground">
                 {site.lastCheck.latencyMs}ms
@@ -420,11 +419,7 @@ function ResourceSitesPage() {
       id: "result",
       accessorFn: (r) => (r.ok ? "ok" : "failed"),
       header: "结果",
-      cell: ({ row }) => (
-        <Badge variant={row.original.ok ? "ok" : "danger"}>
-          {row.original.ok ? "可用" : "失效"}
-        </Badge>
-      ),
+      cell: ({ row }) => <HealthBadge status={row.original.ok ? "ok" : "failed"} />,
       meta: { label: "结果", className: columnWidth.short },
     },
     {
@@ -477,8 +472,8 @@ function ResourceSitesPage() {
               {
                 columnId: "health",
                 title: "状态",
-                options: Object.entries(HEALTH_LABELS).map(([key, value]) => ({
-                  label: value.label,
+                options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
+                  label: meta.label,
                   value: key,
                 })),
                 value: healthFilter === "all" ? [] : [healthFilter],

@@ -4,7 +4,7 @@
 - 日期：2026-12-18
 - 相关：票 18（UI 改版：shadcn/ui 全量替换 AntD）、`docs/agents/domain.md`
 
-> 后续修订（2026-12-21，#151）：`FilterBar` 与 `DetailSection` 因 0 页面引用已删除（含 story 与导出）；当前活跃共享模式清单见 `docs/specs/visual-design-system.md` 与 ADR-0013。`StatusBadge` 的状态标签统一由 #150 处理。
+> 后续修订（2026-12-21，#150 / #151）：`FilterBar` 与 `DetailSection` 因 0 页面引用已删除（含 story 与导出）；健康 / 可达 / 连通 / 检测结果 / 服务端状态等标签已统一走 `components/common/status-badge.tsx` 的共享组件与映射（`HEALTH_STATUS_META` 为唯一健康状态映射）。当前活跃共享模式清单见 `docs/specs/visual-design-system.md` 与 ADR-0013。
 
 ## 背景
 
