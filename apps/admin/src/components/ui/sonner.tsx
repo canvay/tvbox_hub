@@ -21,7 +21,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       position="top-right"
       richColors
       closeButton
-      className="toaster group"
+      className="toaster group z-toast!"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

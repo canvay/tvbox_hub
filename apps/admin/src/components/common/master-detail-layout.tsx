@@ -129,7 +129,7 @@ export function MasterDetailLayout({
       {hasDetail ? (
         <div
           className={cn(
-            "absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:flex sm:rounded-md",
+            "absolute inset-0 start-full z-overlay hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:flex sm:rounded-md",
             mobilePaneOpen && "inset-s-0 flex",
           )}
         >
@@ -154,7 +154,7 @@ export function MasterDetailLayout({
           <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         </div>
       ) : (
-        <div className="absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col justify-center rounded-md border bg-card shadow-xs sm:static sm:z-auto sm:flex">
+        <div className="absolute inset-0 start-full z-overlay hidden w-full flex-1 flex-col justify-center rounded-md border bg-card shadow-xs sm:static sm:z-auto sm:flex">
           <div className="flex flex-col items-center gap-6">
             <div className="flex size-16 items-center justify-center rounded-full border-2 border-border">
               <TitleIcon className="size-8 text-muted-foreground" />

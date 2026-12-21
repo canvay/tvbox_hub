@@ -32,7 +32,7 @@ export function Header({ className, children, ...props }: HeaderProps) {
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 h-16 w-full",
+        "sticky top-0 z-overlay h-16 w-full",
         scrolled ? "shadow" : "shadow-none",
         className,
       )}

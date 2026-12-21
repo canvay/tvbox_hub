@@ -800,7 +800,7 @@ function ExternalLiveSourceDetailPage({
 
       {/* 勾选后的悬浮批量操作气泡 */}
       {selected.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 shadow-lg">
+        <div className="fixed bottom-6 left-1/2 z-popover flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 shadow-lg">
           <span className="text-sm font-medium tabular-nums">已选 {selected.size}</span>
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
             清空

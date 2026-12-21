@@ -49,11 +49,11 @@
   /* 间距：Tailwind v4 的 4px 基准；p-1/gap-2/h-8 等即 1/2/8 × 基准 */
   --spacing: 0.25rem;
 
-  /* 圆角派生：rounded-sm/rounded-base 4px、rounded-lg 8px、rounded-full 胶囊（Tailwind 默认） */
+  /* 圆角派生：rounded-base/sm 4px、rounded-md 6px、rounded-lg 8px、rounded-xl 12px、rounded-full 胶囊 */
 
   /* 阴影：shadow-sm / shadow-md / shadow-lg 沿用 Tailwind 语义层级 */
 
-  /* 层级：浮层统一 z-50，toast 最高 */
+  /* 层级：浮层统一 50，toast 最高；经 @theme inline 映射为 z-overlay / z-popover / z-toast */
   --z-overlay: 50;
   --z-popover: 50;
   --z-toast: 100;
@@ -154,7 +154,6 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
   --color-input: var(--input);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -166,6 +165,11 @@
   --radius-md: calc(var(--radius) + 2px);
   --radius-lg: calc(var(--radius) * 2);
   --radius-xl: calc(var(--radius) * 3);
+
+  /* 层级：浮层 / 弹层 / toast 映射为 z-overlay / z-popover / z-toast 工具类 */
+  --z-index-overlay: var(--z-overlay);
+  --z-index-popover: var(--z-popover);
+  --z-index-toast: var(--z-toast);
 
   /* 图表 / 侧栏映射 */
   --color-chart-1: var(--chart-1);

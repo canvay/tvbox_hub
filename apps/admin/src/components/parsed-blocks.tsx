@@ -1147,7 +1147,7 @@ export function ParsedBlocks({
 
           {/* detail 模式：勾选后悬浮批量操作，与「外部直播源」详情一致 */}
           {isDetail && totalSelected > 0 && (
-            <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 shadow-lg">
+            <div className="fixed bottom-6 left-1/2 z-popover flex -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-popover px-4 py-2 shadow-lg">
               <span className="text-sm font-medium tabular-nums">已选 {totalSelected}</span>
               <Button
                 variant="ghost"
