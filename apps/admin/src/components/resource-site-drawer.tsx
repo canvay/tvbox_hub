@@ -1,0 +1,666 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
+import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
+import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
+import { Plus, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ExternalLink } from "@/components/external-link";
+import { SiteIcon } from "@/components/site-icon";
+import { cn } from "@/lib/utils";
+
+export type ResourceSiteDrawerMode = "view" | "edit";
+
+const HEALTH_LABELS: Record<string, { label: string; variant: "default" | "ok" | "danger" }> = {
+  unknown: { label: "未测", variant: "default" },
+  ok: { label: "可用", variant: "ok" },
+  failed: { label: "失效", variant: "danger" },
+};
+
+const HOST_PATTERN = /^[a-z0-9.-]+(:\d{1,5})?$/i;
+
+interface SiteFormState {
+  host: string;
+  name: string;
+  remark: string;
+}
+
+async function fetchSiteDetail(siteId: number): Promise<ResourceSiteDetail> {
+  const res = await fetch(`/api/resource-sites/${siteId}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as ResourceSiteDetail;
+}
+
+/**
+ * 站点查看/编辑抽屉：右侧滑出，交互形式与频道分组编辑抽屉一致。
+ * - 查看：只读展示站点信息与关联接口；
+ * - 编辑：修改站点信息，从接口库搜索添加接口、删除接口及设置默认接口。
+ */
+export function ResourceSiteDrawer({
+  siteId,
+  mode,
+  onClose,
+  onChanged,
+}: {
+  siteId: number | null;
+  mode: ResourceSiteDrawerMode;
+  onClose: () => void;
+  onChanged: () => void | Promise<void>;
+}) {
+  const readOnly = mode === "view";
+  const [detail, setDetail] = useState<ResourceSiteDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [siteForm, setSiteForm] = useState<SiteFormState>({ host: "", name: "", remark: "" });
+  const [siteErrors, setSiteErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
+  const [savingSite, setSavingSite] = useState(false);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [library, setLibrary] = useState<Site[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [pendingIds, setPendingIds] = useState<number[]>([]);
+  const [adding, setAdding] = useState(false);
+
+  const [defaultSaving, setDefaultSaving] = useState(false);
+  const [deleteInterface, setDeleteInterface] = useState<Site | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (siteId === null) return;
+    let cancelled = false;
+    setLoading(true);
+    setDetail(null);
+    setSiteErrors({});
+    resetAddView();
+    setDeleteInterface(null);
+    void fetchSiteDetail(siteId)
+      .then((body) => {
+        if (cancelled) return;
+        setDetail(body);
+        setSiteForm({
+          host: body.site.host,
+          name: body.site.name,
+          remark: body.site.remark ?? "",
+        });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) notify.error(err instanceof Error ? err.message : "加载站点信息失败");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [siteId, mode]);
+
+  function resetAddView() {
+    setAddOpen(false);
+    setLibrary([]);
+    setLibraryQuery("");
+    setPendingIds([]);
+  }
+
+  function validateSiteForm(): boolean {
+    const errors: Partial<Record<keyof SiteFormState, string>> = {};
+    const host = siteForm.host.trim().toLowerCase();
+    if (!host) errors.host = "请输入 host";
+    else if (!HOST_PATTERN.test(host)) errors.host = "host 必须是域名[:端口]格式";
+    if (!siteForm.name.trim()) errors.name = "请输入站点名称";
+    setSiteErrors(errors);
+    return Object.keys(errors).length === 0;
+  }
+
+  async function handleSaveSite(e: FormEvent) {
+    e.preventDefault();
+    if (!detail || !validateSiteForm()) return;
+    setSavingSite(true);
+    try {
+      const res = await fetch(`/api/resource-sites/${detail.site.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          host: siteForm.host.trim(),
+          name: siteForm.name.trim(),
+          remark: siteForm.remark.trim() || null,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as ResourceSite & { error?: string };
+      if (!res.ok) {
+        notify.error(body.error ?? "保存失败");
+        return;
+      }
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              site: {
+                ...prev.site,
+                host: body.host,
+                name: body.name,
+                remark: body.remark,
+                updatedAt: body.updatedAt,
+              },
+            }
+          : prev,
+      );
+      setSiteForm({
+        host: body.host,
+        name: body.name,
+        remark: body.remark ?? "",
+      });
+      notify.success("站点已更新");
+      await onChanged();
+    } finally {
+      setSavingSite(false);
+    }
+  }
+
+  async function openAddInterfaces() {
+    setAddOpen(true);
+    setLibraryQuery("");
+    setPendingIds([]);
+    setLibrary([]);
+    setLibraryLoading(true);
+    try {
+      const res = await fetch("/api/sites");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { items: Site[] };
+      setLibrary(body.items);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "加载接口库失败");
+    } finally {
+      setLibraryLoading(false);
+    }
+  }
+
+  function closeAddInterfaces() {
+    setAddOpen(false);
+    setLibraryQuery("");
+    setPendingIds([]);
+  }
+
+  async function confirmAddInterfaces() {
+    if (!detail || pendingIds.length === 0) return;
+    setAdding(true);
+    try {
+      const results = await Promise.all(
+        pendingIds.map(async (id) => {
+          const res = await fetch(`/api/sites/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ siteId: detail.site.id }),
+          });
+          if (res.ok) return null;
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          return body.error ?? `HTTP ${res.status}`;
+        }),
+      );
+      const failed = results.filter((message): message is string => message !== null);
+      let refreshed: ResourceSiteDetail | null = null;
+      try {
+        refreshed = await fetchSiteDetail(detail.site.id);
+        setDetail(refreshed);
+      } catch {
+        // 刷新失败时保留当前状态，由下面的列表刷新兜底
+      }
+      const remainingIds = refreshed
+        ? pendingIds.filter((id) => !refreshed.interfaces.some((entry) => entry.id === id))
+        : pendingIds;
+      const succeededIds = pendingIds.filter((id) => !remainingIds.includes(id));
+      setPendingIds(remainingIds);
+      if (succeededIds.length > 0) {
+        setLibrary((prev) =>
+          prev.map((entry) =>
+            succeededIds.includes(entry.id)
+              ? { ...entry, siteId: detail.site.id, siteName: detail.site.name }
+              : entry,
+          ),
+        );
+      }
+      await onChanged();
+      if (failed.length > 0) {
+        notify.error(`部分接口添加失败：${failed[0]}`);
+      } else {
+        notify.success(`已添加 ${pendingIds.length} 个接口`);
+        closeAddInterfaces();
+      }
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "添加接口失败");
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleSetDefault(interfaceId: number) {
+    if (!detail) return;
+    setDefaultSaving(true);
+    try {
+      const res = await fetch(`/api/resource-sites/${detail.site.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ defaultInterfaceId: interfaceId }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        notify.error(body.error ?? "设置默认接口失败");
+        return;
+      }
+      setDetail((prev) =>
+        prev ? { ...prev, site: { ...prev.site, defaultInterfaceId: interfaceId } } : prev,
+      );
+      notify.success("已设为默认接口");
+      await onChanged();
+    } finally {
+      setDefaultSaving(false);
+    }
+  }
+
+  async function handleDeleteInterface() {
+    if (!deleteInterface || !detail) return;
+    const target = deleteInterface;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/sites/${target.id}`, { method: "DELETE" });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        notify.error(body.error ?? "删除接口失败");
+        return;
+      }
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              site: {
+                ...prev.site,
+                defaultInterfaceId:
+                  prev.site.defaultInterfaceId === target.id ? null : prev.site.defaultInterfaceId,
+                interfaceCount: Math.max(0, prev.site.interfaceCount - 1),
+              },
+              interfaces: prev.interfaces.filter((entry) => entry.id !== target.id),
+            }
+          : prev,
+      );
+      setDeleteInterface(null);
+      notify.success("接口已删除");
+      await onChanged();
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const effectiveDefaultId = detail
+    ? (detail.site.defaultInterfaceId ?? detail.interfaces[0]?.id ?? null)
+    : null;
+  const health = detail
+    ? (HEALTH_LABELS[detail.site.healthStatus] ?? HEALTH_LABELS.unknown!)
+    : HEALTH_LABELS.unknown!;
+
+  const query = libraryQuery.trim().toLowerCase();
+  const filteredLibrary = library.filter(
+    (entry) =>
+      !query || entry.name.toLowerCase().includes(query) || entry.url.toLowerCase().includes(query),
+  );
+
+  return (
+    <>
+      <Sheet open={siteId !== null} onOpenChange={(open) => !open && onClose()}>
+        <SheetContent
+          side="right"
+          data-testid="resource-site-drawer"
+          data-mode={mode}
+          className="flex w-full flex-col gap-0 overflow-hidden sm:max-w-lg"
+        >
+          <div
+            key={addOpen ? "add" : readOnly ? "view" : "edit"}
+            className={cn(
+              "flex min-h-0 flex-1 flex-col animate-in fade-in-25 duration-300 ease-out",
+              addOpen ? "slide-in-from-end-24" : "slide-in-from-start-24",
+            )}
+          >
+            {addOpen ? (
+              <>
+                <SheetHeader className="border-b border-border">
+                  <SheetTitle>添加接口</SheetTitle>
+                  <SheetDescription>
+                    搜索并多选要关联到「{detail?.site.name ?? ""}
+                    」的接口；属于其他站点的接口会改归本站点。
+                  </SheetDescription>
+                </SheetHeader>
+                <div
+                  data-testid="interface-add-view"
+                  className="flex min-h-0 flex-1 flex-col gap-3 p-4"
+                >
+                  <Input
+                    aria-label="搜索接口库"
+                    placeholder="按接口名称或地址搜索…"
+                    value={libraryQuery}
+                    onChange={(e) => setLibraryQuery(e.target.value)}
+                  />
+                  <div className="min-h-0 flex-1 overflow-y-auto rounded-base border border-border p-1.5">
+                    <ul className="flex flex-col gap-0.5">
+                      {libraryLoading ? (
+                        <li className="py-6 text-center text-sm text-muted-foreground">
+                          加载接口库…
+                        </li>
+                      ) : filteredLibrary.length === 0 ? (
+                        <li className="py-6 text-center text-sm text-muted-foreground">
+                          {library.length === 0 ? "接口库还没有接口" : "没有匹配的接口"}
+                        </li>
+                      ) : (
+                        filteredLibrary.map((entry) => {
+                          const added = detail?.interfaces.some((item) => item.id === entry.id);
+                          const checked = !added && pendingIds.includes(entry.id);
+                          return (
+                            <li
+                              key={entry.id}
+                              className={cn(
+                                "flex items-center gap-2.5 rounded-base px-2 py-1.5",
+                                !added && "hover:bg-muted",
+                              )}
+                            >
+                              <Checkbox
+                                id={`interface-add-option-${entry.id}`}
+                                data-testid={`interface-add-option-${entry.id}`}
+                                checked={checked}
+                                disabled={added}
+                                onCheckedChange={(value) =>
+                                  setPendingIds((prev) =>
+                                    value === true
+                                      ? prev.includes(entry.id)
+                                        ? prev
+                                        : [...prev, entry.id]
+                                      : prev.filter((id) => id !== entry.id),
+                                  )
+                                }
+                                aria-label={`选择接口 ${entry.name}`}
+                              />
+                              <Label
+                                htmlFor={`interface-add-option-${entry.id}`}
+                                className={cn(
+                                  "flex min-w-0 flex-1 flex-col",
+                                  added ? "cursor-default" : "cursor-pointer",
+                                )}
+                              >
+                                <span className="flex items-center gap-2 text-sm font-medium">
+                                  <span className="truncate">{entry.name}</span>
+                                  {added && (
+                                    <Badge variant="outline" className="shrink-0 text-xs">
+                                      已添加
+                                    </Badge>
+                                  )}
+                                  {!added && entry.siteId && (
+                                    <Badge variant="outline" className="shrink-0 text-xs">
+                                      所属：{entry.siteName ?? `站点 #${entry.siteId}`}
+                                    </Badge>
+                                  )}
+                                </span>
+                                <span className="truncate text-xs text-subtle">
+                                  {entry.type} · {SITE_TYPE_LABELS[entry.type]}
+                                </span>
+                                <span className="truncate font-mono text-xs text-muted-foreground">
+                                  {entry.url}
+                                </span>
+                              </Label>
+                            </li>
+                          );
+                        })
+                      )}
+                    </ul>
+                  </div>
+                </div>
+                <SheetFooter className="flex-row justify-end border-t border-border">
+                  <Button variant="secondary" onClick={closeAddInterfaces}>
+                    取消
+                  </Button>
+                  <Button
+                    data-testid="interface-add-confirm"
+                    disabled={pendingIds.length === 0 || adding}
+                    onClick={() => void confirmAddInterfaces()}
+                  >
+                    添加{pendingIds.length > 0 ? `（${pendingIds.length}）` : ""}
+                  </Button>
+                </SheetFooter>
+              </>
+            ) : (
+              <>
+                <SheetHeader className="border-b border-border">
+                  <SheetTitle>{readOnly ? "查看站点" : "编辑站点"}</SheetTitle>
+                  <SheetDescription>
+                    {readOnly
+                      ? "只读查看站点信息与关联接口。"
+                      : "修改站点信息，或搜索接口库添加、删除接口；可设置默认接口。"}
+                  </SheetDescription>
+                </SheetHeader>
+
+                {loading || detail === null ? (
+                  <div className="flex-1 p-4">
+                    {loading ? (
+                      <Spinner text="加载站点信息…" />
+                    ) : (
+                      <StateEmpty description="无法加载站点信息" />
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+                      {readOnly ? (
+                        <div className="flex flex-col gap-3">
+                          <div className="flex items-center gap-2 text-base font-medium">
+                            <SiteIcon
+                              url={detail.site.iconUrl}
+                              name={detail.site.name}
+                              host={detail.site.host}
+                            />
+                            {detail.site.name}
+                          </div>
+                          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-base border border-border px-3 py-2 text-sm">
+                            <dt className="text-muted-foreground">网址</dt>
+                            <dd className="min-w-0 truncate font-mono text-xs">
+                              <ExternalLink href={`https://${detail.site.host}`}>
+                                {`https://${detail.site.host}`}
+                              </ExternalLink>
+                            </dd>
+                            <dt className="text-muted-foreground">状态</dt>
+                            <dd className="flex items-center gap-1.5">
+                              <Badge variant={health.variant}>{health.label}</Badge>
+                              {detail.site.lastCheck?.latencyMs != null && (
+                                <span className="tabular-nums text-xs text-muted-foreground">
+                                  {detail.site.lastCheck.latencyMs}ms
+                                </span>
+                              )}
+                            </dd>
+                            <dt className="text-muted-foreground">备注</dt>
+                            <dd className="min-w-0 truncate">{detail.site.remark ?? "-"}</dd>
+                          </dl>
+                        </div>
+                      ) : (
+                        <form
+                          id="resource-site-edit-form"
+                          onSubmit={handleSaveSite}
+                          className="flex flex-col gap-4"
+                        >
+                          <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="drawer-site-host">Host</Label>
+                            <Input
+                              id="drawer-site-host"
+                              placeholder="如：example.com 或 example.com:8080"
+                              value={siteForm.host}
+                              onChange={(e) => setSiteForm({ ...siteForm, host: e.target.value })}
+                            />
+                            {siteErrors.host && (
+                              <p className="text-xs text-danger">{siteErrors.host}</p>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="drawer-site-name">站点名称</Label>
+                            <Input
+                              id="drawer-site-name"
+                              placeholder="显示在 TVBox 站点列表中"
+                              maxLength={100}
+                              value={siteForm.name}
+                              onChange={(e) => setSiteForm({ ...siteForm, name: e.target.value })}
+                            />
+                            {siteErrors.name && (
+                              <p className="text-xs text-danger">{siteErrors.name}</p>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="drawer-site-remark">备注</Label>
+                            <Textarea
+                              id="drawer-site-remark"
+                              rows={2}
+                              maxLength={500}
+                              value={siteForm.remark}
+                              onChange={(e) => setSiteForm({ ...siteForm, remark: e.target.value })}
+                            />
+                          </div>
+                        </form>
+                      )}
+
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-semibold">
+                            接口{" "}
+                            <span className="font-normal tabular-nums text-muted-foreground">
+                              {detail.interfaces.length} 个
+                            </span>
+                          </h3>
+                          {!readOnly && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              data-testid="open-add-interfaces"
+                              onClick={() => void openAddInterfaces()}
+                            >
+                              <Plus />
+                              添加接口
+                            </Button>
+                          )}
+                        </div>
+
+                        {detail.interfaces.length === 0 ? (
+                          <p className="rounded-base border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                            {readOnly
+                              ? "该站点还没有关联接口。"
+                              : "该站点还没有关联接口，可点击「添加接口」从接口库搜索添加。"}
+                          </p>
+                        ) : (
+                          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-base border border-border">
+                            {detail.interfaces.map((entry) => {
+                              const isEffectiveDefault = entry.id === effectiveDefaultId;
+                              return (
+                                <li key={entry.id} className="flex items-start gap-2 px-3 py-2">
+                                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                    <div className="flex min-w-0 items-center gap-1.5 text-sm">
+                                      <span className="truncate font-medium">{entry.name}</span>
+                                      <Badge variant="outline" className="shrink-0 text-xs">
+                                        {entry.type} · {SITE_TYPE_LABELS[entry.type]}
+                                      </Badge>
+                                      {isEffectiveDefault && (
+                                        <Badge variant="primary" className="shrink-0 text-xs">
+                                          默认
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <span className="block truncate font-mono text-xs text-muted-foreground">
+                                          {entry.url}
+                                        </span>
+                                      </TooltipTrigger>
+                                      <TooltipContent className="max-w-none whitespace-nowrap">
+                                        {entry.url}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </div>
+                                  {!readOnly && (
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      {!isEffectiveDefault && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          disabled={defaultSaving}
+                                          onClick={() => void handleSetDefault(entry.id)}
+                                        >
+                                          设为默认
+                                        </Button>
+                                      )}
+                                      <Button
+                                        variant="link-danger"
+                                        size="icon-sm"
+                                        aria-label={`删除接口 ${entry.name}`}
+                                        title="删除接口"
+                                        onClick={() => setDeleteInterface(entry)}
+                                      >
+                                        <Trash2 />
+                                      </Button>
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+
+                    <SheetFooter className="flex-row justify-end border-t border-border">
+                      {readOnly ? (
+                        <Button variant="secondary" onClick={onClose}>
+                          关闭
+                        </Button>
+                      ) : (
+                        <>
+                          <Button variant="secondary" onClick={onClose}>
+                            取消
+                          </Button>
+                          <Button
+                            type="submit"
+                            form="resource-site-edit-form"
+                            disabled={savingSite}
+                          >
+                            保存
+                          </Button>
+                        </>
+                      )}
+                    </SheetFooter>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <ConfirmDialog
+        open={deleteInterface !== null}
+        onOpenChange={(open) => !open && setDeleteInterface(null)}
+        title="确认删除该接口？"
+        description={
+          <>
+            删除后「{deleteInterface?.name ?? ""}
+            」将从所有方案成员中移除；所属站点的检测记录不受影响。
+          </>
+        }
+        confirmLabel="确定删除"
+        busy={deleting}
+        onConfirm={() => void handleDeleteInterface()}
+      />
+    </>
+  );
+}

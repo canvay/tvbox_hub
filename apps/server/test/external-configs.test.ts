@@ -588,3 +588,121 @@ describe("导入地址判重（地址一致跳过）", () => {
     expect(dupeBody.skipped.some((s) => s.includes("批内重复"))).toBe(true);
   });
 });
+
+describe("外部数据源批量端点", () => {
+  it("鉴权与参数校验：未登录 401，非法 id/超上限 400，空数组返回零统计", async () => {
+    const { req, rawApp } = await makeApp(okFetch);
+    const unauth = await rawApp("/api/external-configs/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [1] }),
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(unauth.status).toBe(401);
+    expect(
+      (
+        await rawApp("/api/external-configs/batch/check", {
+          method: "POST",
+          body: JSON.stringify({ ids: [1] }),
+          headers: { "Content-Type": "application/json" },
+        })
+      ).status,
+    ).toBe(401);
+
+    const invalid = [[0], [-1], ["x"], Array.from({ length: 101 }, (_, i) => i + 1)];
+    for (const ids of invalid) {
+      const res = await req("/api/external-configs/batch/check", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(
+      await (
+        await req("/api/external-configs/batch/delete", {
+          method: "POST",
+          body: JSON.stringify({ ids: [] }),
+        })
+      ).json(),
+    ).toEqual({ deleted: 0, missing: 0 });
+    expect(
+      await (
+        await req("/api/external-configs/batch/check", {
+          method: "POST",
+          body: JSON.stringify({ ids: [] }),
+        })
+      ).json(),
+    ).toEqual({ checked: 0, missing: 0, results: [] });
+  });
+
+  it("批量删除：只删指定、去重、不存在计 missing", async () => {
+    const { req } = await makeApp(okFetch);
+    const a = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "甲", url: "https://a.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+    const b = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "乙", url: "https://b.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+
+    const res = await req("/api/external-configs/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: [a.id, a.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: 1, missing: 1 });
+
+    const listed = (
+      (await (await req("/api/external-configs")).json()) as { items: ExternalConfig[] }
+    ).items;
+    expect(listed.map((s) => s.id)).toEqual([b.id]);
+  });
+
+  it("批量检测：并发检测并落库结果，成功/失败统计正确", async () => {
+    const { req } = await makeApp(async (url) =>
+      String(url).includes("fail")
+        ? new Response("nope", { status: 503 })
+        : new Response(SAMPLE_CONFIG, { status: 200 }),
+    );
+    const okSource = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "好源", url: "https://good.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+    const failSource = (await (
+      await req("/api/external-configs", {
+        method: "POST",
+        body: JSON.stringify({ name: "坏源", url: "https://fail.example.com/config.json" }),
+      })
+    ).json()) as ExternalConfig;
+
+    const res = await req("/api/external-configs/batch/check", {
+      method: "POST",
+      body: JSON.stringify({ ids: [okSource.id, failSource.id, 99999] }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      checked: number;
+      missing: number;
+      results: Array<{ ok: boolean; siteCount: number | null; reason: string | null }>;
+    };
+    expect(body.checked).toBe(2);
+    expect(body.missing).toBe(1);
+    expect(body.results.filter((r) => r.ok)).toHaveLength(1);
+    expect(body.results.filter((r) => !r.ok)).toHaveLength(1);
+    expect(body.results.find((r) => r.ok)?.siteCount).toBe(2);
+
+    const listed = (
+      (await (await req("/api/external-configs")).json()) as { items: ExternalConfig[] }
+    ).items;
+    expect(listed.find((s) => s.id === okSource.id)?.lastCheckStatus).toBe("ok");
+    expect(listed.find((s) => s.id === okSource.id)?.lastCheckSiteCount).toBe(2);
+    expect(listed.find((s) => s.id === failSource.id)?.lastCheckStatus).toBe("fail");
+    expect(listed.find((s) => s.id === failSource.id)?.lastCheckReason).toContain("HTTP 503");
+  });
+});

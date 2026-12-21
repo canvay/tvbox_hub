@@ -3870,6 +3870,76 @@ export const openapiSpec: OpenApiDocument = {
       },
     },
 
+    "/api/external-configs/batch/delete": {
+      post: {
+        tags: ["外部配置源"],
+        operationId: "batchDeleteExternalConfigs",
+        summary: "批量删除外部数据源",
+        description:
+          "按 ids 批量删除外部数据源，单次最多 100 条；不存在的 id 计入 missing。已导入站点不受影响。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "删除完成，返回 deleted / missing" },
+          "400": {
+            description: "ids 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+
+    "/api/external-configs/batch/check": {
+      post: {
+        tags: ["外部配置源"],
+        operationId: "batchCheckExternalConfigs",
+        summary: "批量检测外部数据源地址",
+        description:
+          "对 ids 指定的外部数据源并发执行地址级检测并把结果写回记录，单次最多 100 条；不存在的 id 计入 missing。仅地址级，站点级结果不落库。",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "检测完成，返回 checked / missing / results" },
+          "400": {
+            description: "ids 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+
     /* ============================== 站点检测 ============================== */
     "/api/site-checks/batch": {
       post: {

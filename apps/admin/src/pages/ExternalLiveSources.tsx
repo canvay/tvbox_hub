@@ -314,6 +314,7 @@ function ExternalLiveSourcesPage() {
           <span className="text-xs text-subtle">未识别</span>
         ),
       filterFn: arrayFilter,
+      enableSorting: false,
       meta: { label: "格式", className: columnWidth.short },
     },
     {
@@ -332,6 +333,7 @@ function ExternalLiveSourcesPage() {
       header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
       cell: ({ row }) => renderHealth(row.original),
       filterFn: arrayFilter,
+      enableSorting: false,
       meta: { label: "状态", className: columnWidth.compact },
     },
     {

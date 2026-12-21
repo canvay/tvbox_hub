@@ -25,7 +25,7 @@ ADR-0009 建立了「锌灰极简」视觉体系与 token 治理，但背景相�
 - **色值改为 shadcn-admin 的精确 OKLCH 值**（`:root` 与 `.dark` 共享令牌逐字取自参照项目 `theme.css`），不再保留原锌灰色值。
 - 深色建立三层递进：`background` → `card` → `popover`（亮度递增 0.129 → 0.14 → 0.208；浮层靠亮度而非阴影堆叠）。
 - sidebar 令牌全部改为基础令牌别名，只在 `:root` 定义，删除 `.dark` 中的硬编码 sidebar 块。
-- 保留 tvbox 业务扩展 token 及其语义，但值映射进目标色板：`--subtle-foreground` → `--muted-foreground`，`--border-strong` → `--input`，`--danger` → `--destructive`，`--danger-soft`/`--ok-soft`/`--warning-soft` 用 `color-mix(in oklch, 主色 12~18%, var(--background))` 派生；`--ok`/`--warning` 目标项目无对应令牌，沿用通用绿色/琥珀色 OKLCH 值。
+- 保留 tvbox 业务扩展 token 及其语义，但值映射进目标色板：`--subtle-foreground` → `--muted-foreground`，`--border-strong` → `--input`，`--danger` → `--destructive`，`--danger-soft`/`--ok-soft`/`--warning-soft` 用 `color-mix(in srgb, 主色 12~18%, var(--background))` 派生（不用 `in oklch`：背景令牌显式写出的 hue 为 0，与状态色按 hue 插值会把浅色底带成粉色）；`--ok`/`--warning` 目标项目无对应令牌，沿用通用绿色/琥珀色 OKLCH 值。
 - 圆角保持 tvbox 的 `--radius: 0.25rem`（配色对齐不改尺寸），字体栈与 14px 正文不变。
 
 ### 2. 用法约定

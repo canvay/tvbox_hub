@@ -1,21 +1,16 @@
 import { useEffect, useState } from "react";
 import { notify, StateEmpty } from "@/components/common";
-import {
-  DataTableToolbar,
-  DataTableView,
-  useDataTable,
-  columnWidth,
-} from "@/components/data-table";
+import { DataTableView, useDataTable, columnWidth } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResourceSiteDetail } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { SiteIcon } from "@/components/site-icon";
-import { ExternalLink } from "@/components/external-link";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
- * 站点详情弹窗：展示站点属性与其下挂载的接口列表。
+ * 站点详情弹窗：全量展示站点下挂载的接口列表。
  * 资源站点列表的「接口」按钮、站点接口页的「所属站点」列共用。
  */
 export function ResourceSiteDetailDialog({
@@ -57,22 +52,33 @@ export function ResourceSiteDetailDialog({
       accessorKey: "name",
       header: "名称",
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
+      meta: { label: "名称", className: "w-40", tdClassName: "truncate" },
     },
     {
       accessorKey: "type",
       header: "类型",
       cell: ({ row }) => `${row.original.type} · ${SITE_TYPE_LABELS[row.original.type]}`,
-      meta: { label: "类型", className: columnWidth.compact, tdClassName: "truncate text-xs" },
+      meta: { label: "类型", className: columnWidth.short, tdClassName: "truncate text-xs" },
     },
     {
       accessorKey: "url",
       header: "接口地址",
-      cell: ({ row }) => row.original.url,
+      cell: ({ row }) => (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="block truncate font-mono text-xs text-muted-foreground">
+              {row.original.url}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-none whitespace-nowrap">
+            {row.original.url}
+          </TooltipContent>
+        </Tooltip>
+      ),
       meta: {
         label: "接口地址",
         className: columnWidth.address,
-        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+        tdClassName: "truncate",
       },
     },
   ];
@@ -81,11 +87,12 @@ export function ResourceSiteDetailDialog({
     data: detail?.interfaces ?? [],
     columns,
     getRowId: (entry) => String(entry.id),
+    initialPageSize: Number.MAX_SAFE_INTEGER,
   });
 
   return (
     <Dialog open={siteId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
             {detail ? (
@@ -95,37 +102,21 @@ export function ResourceSiteDetailDialog({
                   name={detail.site.name}
                   host={detail.site.host}
                 />
-                站点详情：{detail.site.name}
+                接口列表 · {detail.site.name}
               </span>
             ) : (
-              "站点详情"
+              "接口列表"
             )}
           </DialogTitle>
         </DialogHeader>
         {loading || detail === null ? (
-          <Spinner text="加载站点详情…" />
+          <Spinner text="加载接口列表…" />
         ) : (
-          <div className="flex flex-col gap-4">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-              <dt className="text-muted-foreground">网址</dt>
-              <dd className="font-mono">
-                <ExternalLink href={`https://${detail.site.host}`}>
-                  {`https://${detail.site.host}`}
-                </ExternalLink>
-              </dd>
-              <dt className="text-muted-foreground">健康</dt>
-              <dd>{detail.site.healthStatus}</dd>
-              <dt className="text-muted-foreground">备注</dt>
-              <dd>{detail.site.remark ?? "-"}</dd>
-              <dt className="text-muted-foreground">接口数</dt>
-              <dd>{detail.interfaces.length}</dd>
-            </dl>
-            <DataTableView
-              table={table}
-              toolbar={<DataTableToolbar table={table} />}
-              empty={<StateEmpty description="该站点暂无关联接口" />}
-            />
-          </div>
+          <DataTableView
+            table={table}
+            showPagination={false}
+            empty={<StateEmpty description="该站点暂无关联接口" />}
+          />
         )}
       </DialogContent>
     </Dialog>
