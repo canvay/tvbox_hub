@@ -63,12 +63,14 @@
 
 ## 视觉规范与组件治理
 
-- **锌灰极简**：管理端现行视觉语言——零彩度中性灰阶、近黑主色，由票 18（shadcn/ui 全量替换 AntD）确立；浅色为基准，深色由同一套灰阶反转派生（票 122）。布局壳迁移保留其配色，只换结构与交互（见 ADR-0009、ADR-0011）。
+- **视觉语言（slate，shadcn-admin 对齐）**：管理端现行配色照搬 shadcn-admin 的 slate 系 OKLCH 精确色值——`:root` 浅色、`.dark` 深色按 `background → card → popover` 三层亮度递进，不再使用原「锌灰极简」色值；圆角 `--radius: 0.25rem`、14px system-ui 字体栈、紧凑尺寸与 outline 焦点环保留。由 ADR-0009 建立 token / CLI 治理，ADR-0010 修订配色与背景令牌（见 ADR-0009、ADR-0010）。
+  _Avoid_: 锌灰极简、中性灰自定义色板
 - **设计 token（Design token）**：集中定义间距（4px 刻度）、字号/行高、圆角、阴影、层级与语义色的 CSS 变量；组件只引用 token，不硬编码色值或间距。调主题只改 token 定义处。
 - **UI 组件层（`components/ui/`）**：`apps/admin/src/components/ui/` 下的标准组件，由 shadcn CLI 独占管理（`components.json` + `add`），不手写；本地自定义变体通过 smart-merge 保留。story 文件集中在 `apps/admin/src/stories/`，不与组件实现同目录，CLI 无需例外规则。
   _Avoid_: 手写 shadcn 组件、手抄组件
-- **业务共享层（`components/common/`）**：跨页面复用的自建共享组件（PageHeader、FilterBar、DataTable 封装、DetailSection、StatusBadge、空态/加载/错误、ConfirmDialog 等），与 `components/ui/` 物理隔离，避免被 CLI `add` 覆盖。
-- **页面骨架模式**：跨页统一的结构约定——列表页为 PageHeader + FilterBar + DataTable，详情页为 DetailSection + 状态/反馈，反馈统一 `sonner`、危险操作统一 `alert-dialog`。
+- **业务共享层（`components/common/`）**：跨页面复用的自建共享组件，与 `components/ui/` 物理隔离，避免被 CLI `add` 覆盖。当前活跃：`PageHeader`、`CollapsibleSection`、`StateEmpty` / `StateLoading` / `StateSpinner` / `StateError`、`ConfirmDialog`、`notify`、`JsonViewThemed`；表格封装位于 `components/data-table/`（`DataTableView`、`DataTableToolbar`、`DataTableRowActions`、`DataTableBulkActions`、`useDataTable` 等）。`FilterBar`、`DetailSection`、`StatusBadge` 当前 0 页面引用（仅 Storybook），不属于活跃骨架，其去留分别由 #151 / #150 跟踪。
+- **页面骨架模式**：跨页统一的内容结构约定（见 ADR-0013、ADR-0014）——常规页面为 `PageShell(auto)` + `PageHeader`（`h2`），按六类布局组织（概览 / 表格管理 / 卡片网格 / 侧栏导航双栏 / 详情页 / 主从对话双栏）；表格页直接 `DataTableView`，详情页用 `CollapsibleSection` + 分隔线；`Profiles` / `LiveSubscriptions` 为 chats 主从布局（`PageShell fixed`，左列自写 `h1` + 右详情面板）；`Card` 仅用于概览统计/图表卡与 `Login` 登录卡。反馈统一 `sonner`、危险操作统一 `alert-dialog`。
+- **主从对话布局（chats）**：`Profiles` 与 `LiveSubscriptions` 专用的主从双栏骨架——左列为列表（`ScrollArea`）与页面 `h1`，右列为带 `bg-card` 顶栏和常驻操作按钮的详情/编辑面板，两列各自内部滚动，移动端选中后详情面板覆盖全屏并可返回。仅此两页使用 `<PageShell fixed>`，见 ADR-0014。_Avoid_: 主从双栏（指旧 `1fr:4fr` 网格约定）
 - **组件目录（Storybook）**：`apps/admin` 内用 `@storybook/react-vite` 搭建的组件浏览器，story 集中在 `apps/admin/src/stories/`（镜像 `ui/` 与 `common/` 结构），覆盖对应组件，作为 ADR-0009 的可视化补充；仅本地脚本、不接 CI/部署，不替代 Playwright 视觉基线。
-- **布局壳（Layout shell）**：管理端的外层结构——侧栏、顶栏、命令面板与响应式抽屉，由 `components/layout/` 组合；以 `D:\Dev\Projects\shadcn-admin` 为蓝本，保留 hash 路由与「锌灰极简」token（见 ADR-0011）。_Avoid_: 页面骨架模式（那是页面内部的内容结构，不是外层壳）
-- **页面外壳（PageShell）**：`components/layout/` 内的组合组件，统一渲染顶栏（SidebarTrigger + 搜索 + 主题切换）与内容区，17 个页面各包一层；顶栏不含面包屑与页面标题，标题由页面自身的 PageHeader 承担。
+- **布局壳（Layout shell）**：管理端的外层结构——侧栏、顶栏、命令面板与响应式抽屉，由 `components/layout/` 组合；以 `D:\Dev\Projects\shadcn-admin` 为蓝本，保留 hash 路由与 ADR-0010 的 slate token（见 ADR-0011）。_Avoid_: 页面骨架模式（那是页面内部的内容结构，不是外层壳）
+- **页面外壳（PageShell）**：`components/layout/` 内的组合组件，统一渲染顶栏（SidebarTrigger + 搜索 + 主题切换）与内容区；15 个 Main 页面通过 13 个 `PageShell` 入口包装（`PoolPage` 复用为壁纸 / 爬虫包两页，`ExternalConfigDetail` 挂在 `ExternalConfigs` 壳内），`Login` 独立不使用。顶栏不含面包屑与页面标题，标题由页面自身的 `PageHeader` 承担（`Profiles` / `LiveSubscriptions` 按 ADR-0014 自写 `h1`）；`fixed` 仅用于这两个主从页，其余使用 `auto` 整页滚动。
