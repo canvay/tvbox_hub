@@ -4,13 +4,15 @@ import type { WallpaperPoolItem } from "@tvbox-hub/shared";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-/** 壁纸平铺卡片：点击缩略图预览大图，底部展示名称与编辑/删除操作；可选选中态与自定义操作 */
+/** 壁纸平铺卡片：点击缩略图预览大图，底部展示名称与编辑/删除操作；可选选中态、角标操作与自定义操作 */
 export function WallpaperTile({
   item,
   onPreview,
   onEdit,
   onDelete,
   selected = false,
+  testId,
+  cornerAction,
   action,
 }: {
   item: Pick<WallpaperPoolItem, "id" | "name" | "url">;
@@ -18,16 +20,21 @@ export function WallpaperTile({
   onEdit?: () => void;
   onDelete?: () => void;
   selected?: boolean;
+  testId?: string;
+  /** 渲染在缩略图右上角的角标操作（如选择复选框） */
+  cornerAction?: ReactNode;
   action?: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
   return (
     <li
+      data-testid={testId}
       className={cn(
-        "flex flex-col overflow-hidden rounded-base border border-border bg-card",
+        "relative flex flex-col overflow-hidden rounded-base border border-border bg-card",
         selected && "border-primary ring-1 ring-primary",
       )}
     >
+      {cornerAction && <div className="absolute end-2 top-2 z-10">{cornerAction}</div>}
       <button
         type="button"
         className="relative aspect-video w-full cursor-pointer overflow-hidden bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
