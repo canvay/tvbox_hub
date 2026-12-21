@@ -489,7 +489,8 @@ const JSON_ESCAPE_CHARS = new Set(['"', "\\", "/", "b", "f", "n", "r", "t", "u"]
 
 /**
  * 宽松 JSON 预处理：剥离字符串外的 // 行注释与块注释、清理 } ] 前的尾逗号，
- * 并把 JS 风格的非法转义（如社区配置里的 \'、\(）按 JSON5 规则当作字面字符。
+ * 并把 JS 风格的非法转义（如社区配置里的 \'、\(）按 JSON5 规则当作字面字符，
+ * 以及字符串内的原始换行/制表符转为合法转义。
  * 字符串内的 "//"（如 URL "https://…"）原样保留。
  */
 function loosenJson(text: string): string {
@@ -519,6 +520,22 @@ function loosenJson(text: string): string {
         }
         out += next;
         i += 2;
+        continue;
+      }
+      // 字符串内未转义的控制字符（社区配置里常见的折行）按 \n 转义，否则 JSON.parse 报错
+      if (ch === "\n") {
+        out += "\\n";
+        i++;
+        continue;
+      }
+      if (ch === "\r") {
+        out += text[i + 1] === "\n" ? "\\n" : "\\r";
+        i += text[i + 1] === "\n" ? 2 : 1;
+        continue;
+      }
+      if (ch === "\t") {
+        out += "\\t";
+        i++;
         continue;
       }
       out += ch;
