@@ -118,6 +118,8 @@ pnpm --filter @tvbox-hub/shared build
 ```bash
 pnpm test        # 服务端 seam 测试（Vitest，内存 SQLite）
 pnpm test:e2e    # 浏览器端到端（Playwright，真实双服务 + 临时数据库）
+# 单条旅程（自动使用独立端口、临时库与会话）
+pnpm --filter @tvbox-hub/e2e e2e:one tests/health-journey.spec.ts
 ```
 
 ## 代码检查
@@ -129,7 +131,7 @@ pnpm stylelint:fix
 pnpm format       # 全仓库 Prettier 格式化
 ```
 
-提交前由 husky + lint-staged 自动对暂存文件运行 ESLint / Stylelint / Prettier；首次克隆后执行 `pnpm install` 会通过 `prepare` 脚本安装 hook。PR 由 GitHub Actions 运行 `pnpm check`、`pnpm build`、`pnpm test`。
+提交前由 husky + lint-staged 自动对暂存文件运行 ESLint / Stylelint / Prettier；首次克隆后执行 `pnpm install` 会通过 `prepare` 脚本安装 hook。PR 由 GitHub Actions 运行 `pnpm check`、`pnpm build`、`pnpm test`、`pnpm test:e2e`。
 
 ## 环境变量
 

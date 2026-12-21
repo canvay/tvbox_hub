@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "e2e": "node scripts/run-e2e.mjs",
-    "e2e:one": "playwright test",
-    "e2e:headed": "playwright test --headed",
+    "e2e:one": "node scripts/run-one.mjs",
+    "e2e:headed": "node scripts/run-one.mjs --headed",
     "report": "playwright show-report"
   },
   "devDependencies": {

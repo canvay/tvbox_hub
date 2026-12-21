@@ -22,3 +22,29 @@ jobs:
       - run: pnpm check
       - run: pnpm build
       - run: pnpm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # GitHub 托管 runner 资源有限，用 2 个分片控制内存与启动开销
+      E2E_SHARDS: 2
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # 服务端与前端通过 workspace 包导出读取 shared 的 dist 产物
+      - run: pnpm --filter @tvbox-hub/shared build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @tvbox-hub/e2e exec playwright install --with-deps chromium
+
+      - run: pnpm test:e2e
