@@ -677,7 +677,7 @@ function ExternalLiveSourceDetailPage({
         onOpenChange={setOpenRaw}
       >
         {snapshot === null ? (
-          <p className="px-3 py-4 text-sm text-subtle">点「更新」联网抓取订阅地址后查看</p>
+          <StateEmpty compact description="点「更新」联网抓取订阅地址后查看" />
         ) : (
           <CodeBlock className="rounded-none border-0">
             <CodeBlockActions>

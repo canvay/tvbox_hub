@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { StateEmpty } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -52,7 +53,7 @@ export function TagMultiFilter({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56 p-2">
         {allTags.length === 0 ? (
-          <p className="px-1 py-2 text-sm text-muted-foreground">暂无标签</p>
+          <StateEmpty compact title="暂无标签" />
         ) : (
           <div className="flex flex-col gap-0.5">
             {allTags.map((tag) => (

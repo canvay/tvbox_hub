@@ -9,7 +9,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowLeftRight, GripVertical, Plus, Settings, Trash2 } from "lucide-react";
 import type { ResourceSite, Site } from "@tvbox-hub/shared";
 import { JAR_LINK_SYMBOL } from "@tvbox-hub/shared";
-import { ConfirmDialog } from "@/components/common";
+import { ConfirmDialog, StateEmpty } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableRowActions,
@@ -493,9 +493,10 @@ export function SiteMembersEditor({
         }
         showPagination={false}
         empty={
-          <span className="text-xs text-subtle">
-            未添加站点——点右上角「添加」从站点库或未管理站点中选择
-          </span>
+          <StateEmpty
+            compact
+            description="未添加站点——点右上角「添加」从站点库或未管理站点中选择"
+          />
         }
         getRowProps={(row) => ({
           "data-testid": `site-row-${row.original.id}`,
@@ -635,8 +636,13 @@ export function SiteMembersEditor({
               <div className="min-h-0 flex-1 overflow-y-auto rounded-base border border-border p-1.5">
                 <ul className="flex flex-col gap-0.5">
                   {filteredLibrary.length === 0 ? (
-                    <li className="py-6 text-center text-sm text-muted-foreground">
-                      {resourceSites.length === 0 ? "站点库还没有站点" : "没有匹配的站点"}
+                    <li>
+                      <StateEmpty
+                        compact
+                        description={
+                          resourceSites.length === 0 ? "站点库还没有站点" : "没有匹配的站点"
+                        }
+                      />
                     </li>
                   ) : (
                     filteredLibrary.map((resource) => {
@@ -702,8 +708,13 @@ export function SiteMembersEditor({
               <div className="min-h-0 flex-1 overflow-y-auto rounded-base border border-border p-1.5">
                 <ul className="flex flex-col gap-0.5">
                   {filteredUnmanaged.length === 0 ? (
-                    <li className="py-6 text-center text-sm text-muted-foreground">
-                      {unmanagedSites.length === 0 ? "没有未关联站点的接口" : "没有匹配的接口"}
+                    <li>
+                      <StateEmpty
+                        compact
+                        description={
+                          unmanagedSites.length === 0 ? "没有未关联站点的接口" : "没有匹配的接口"
+                        }
+                      />
                     </li>
                   ) : (
                     filteredUnmanaged.map((site) => {

@@ -352,8 +352,13 @@ export function ResourceSiteDrawer({
                           加载接口库…
                         </li>
                       ) : filteredLibrary.length === 0 ? (
-                        <li className="py-6 text-center text-sm text-muted-foreground">
-                          {library.length === 0 ? "接口库还没有接口" : "没有匹配的接口"}
+                        <li>
+                          <StateEmpty
+                            compact
+                            description={
+                              library.length === 0 ? "接口库还没有接口" : "没有匹配的接口"
+                            }
+                          />
                         </li>
                       ) : (
                         filteredLibrary.map((entry) => {
@@ -571,11 +576,14 @@ export function ResourceSiteDrawer({
                         </div>
 
                         {detail.interfaces.length === 0 ? (
-                          <p className="rounded-base border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                            {readOnly
-                              ? "该站点还没有关联接口。"
-                              : "该站点还没有关联接口，可点击「添加接口」从接口库搜索添加。"}
-                          </p>
+                          <StateEmpty
+                            compact
+                            description={
+                              readOnly
+                                ? "该站点还没有关联接口。"
+                                : "该站点还没有关联接口，可点击「添加接口」从接口库搜索添加。"
+                            }
+                          />
                         ) : (
                           <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-base border border-border">
                             {detail.interfaces.map((entry) => {

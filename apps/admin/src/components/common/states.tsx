@@ -14,28 +14,42 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-/** 统一空态：用 shadcn Empty，避免各页手写「还没有 XX」。 */
+/**
+ * 统一空态：用 shadcn Empty，避免各页手写「还没有 XX」。
+ * compact 用于抽屉、选择器、折叠区与面板内的小容器。
+ */
 export function StateEmpty({
   title = "暂无数据",
   description,
   action,
   className,
+  compact = false,
 }: {
   title?: string;
   description?: ReactNode;
   action?: ReactNode;
   className?: string;
+  compact?: boolean;
 }) {
   return (
-    <Empty className={cn("py-10", className)}>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
+    <Empty className={cn(compact ? "gap-2 p-3 py-4" : "py-10", className)}>
+      <EmptyHeader className={compact ? "gap-1" : undefined}>
+        <EmptyMedia
+          variant="icon"
+          className={compact ? "mb-0 size-6 [&_svg:not([class*='size-'])]:size-3.5" : undefined}
+        >
           <AlertCircle />
         </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
-        {description && <EmptyDescription>{description}</EmptyDescription>}
+        <EmptyTitle className={compact ? "text-xs" : undefined}>{title}</EmptyTitle>
+        {description && (
+          <EmptyDescription className={compact ? "text-xs" : undefined}>
+            {description}
+          </EmptyDescription>
+        )}
       </EmptyHeader>
-      {action && <EmptyContent>{action}</EmptyContent>}
+      {action && (
+        <EmptyContent className={compact ? "gap-1.5 text-xs" : undefined}>{action}</EmptyContent>
+      )}
     </Empty>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } 
 import type { ColumnDef } from "@tanstack/react-table";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
 import type { LiveLine, LiveSubscription, ProfileLiveMember } from "@tvbox-hub/shared";
+import { StateEmpty } from "@/components/common";
 import { DataTableView, columnWidth, useDataTable } from "@/components/data-table";
 import { Section } from "@/components/profile-editor/section";
 import { reorder } from "@/components/sortable-list";
@@ -339,11 +340,14 @@ export function LiveMembersEditor({
     if (list.length === 0) {
       return (
         <div className="rounded-base border border-border p-1.5">
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            {optionsByKind[kind].length === 0
-              ? `还没有${KIND_LABELS[kind]}——请先到对应管理页添加`
-              : "没有匹配的选项"}
-          </p>
+          <StateEmpty
+            compact
+            description={
+              optionsByKind[kind].length === 0
+                ? `还没有${KIND_LABELS[kind]}——请先到对应管理页添加`
+                : "没有匹配的选项"
+            }
+          />
         </div>
       );
     }
@@ -409,9 +413,10 @@ export function LiveMembersEditor({
           table={table}
           showPagination={false}
           empty={
-            <span className="text-xs text-subtle">
-              尚未添加直播成员——点右上角「添加」选择频道组、外部直播源或直播方案
-            </span>
+            <StateEmpty
+              compact
+              description="尚未添加直播成员——点右上角「添加」选择频道组、外部直播源或直播方案"
+            />
           }
           getRowProps={(row) => ({
             "data-testid": `live-row-${row.original.key}`,

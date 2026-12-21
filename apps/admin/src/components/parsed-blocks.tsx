@@ -4,6 +4,7 @@ import {
   JsonViewThemed,
   notify,
   SiteCheckBadge,
+  StateEmpty,
   StatusBadge,
 } from "@/components/common";
 import {
@@ -991,7 +992,7 @@ export function ParsedBlocks({
                             />
                           </div>
                         ) : (
-                          <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                          <StateEmpty compact description="原文中无对应条目" />
                         );
                       })()}
                     </DialogContent>
@@ -1038,7 +1039,7 @@ export function ParsedBlocks({
                             />
                           </div>
                         ) : (
-                          <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                          <StateEmpty compact description="原文中无对应条目" />
                         );
                       })()}
                     </DialogContent>
@@ -1087,7 +1088,7 @@ export function ParsedBlocks({
                             />
                           </div>
                         ) : (
-                          <p className="py-6 text-center text-sm text-subtle">原文中无对应条目</p>
+                          <StateEmpty compact description="原文中无对应条目" />
                         );
                       })()}
                     </DialogContent>

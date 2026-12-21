@@ -400,9 +400,10 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
                   </form>
                   <div className="flex min-h-20 flex-wrap items-start gap-2 rounded-base border border-border p-3">
                     {flags.length === 0 ? (
-                      <span className="text-sm text-subtle">
-                        还没有解析标记，添加一个后方案编辑器即可勾选
-                      </span>
+                      <StateEmpty
+                        compact
+                        description="还没有解析标记，添加一个后方案编辑器即可勾选"
+                      />
                     ) : (
                       flags.map((flag) => (
                         <span

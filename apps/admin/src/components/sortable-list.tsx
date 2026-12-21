@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { GripVertical, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
+import { StateEmpty } from "./common/states";
 import { cn } from "@/lib/utils";
 
 /**
@@ -26,7 +27,7 @@ export function SortableRows<T>({
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
   if (items.length === 0) {
-    return <p className="text-xs text-subtle">{emptyText ?? "暂无条目"}</p>;
+    return <StateEmpty compact description={emptyText ?? "暂无条目"} />;
   }
 
   return (

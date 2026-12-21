@@ -11,7 +11,7 @@ import {
   type ResourceSite,
   type Site,
 } from "@tvbox-hub/shared";
-import { PageHeader, ServerStatusBadge, StateLoading } from "@/components/common";
+import { PageHeader, ServerStatusBadge, StateEmpty, StateLoading } from "@/components/common";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -271,11 +271,8 @@ function ChartCard({
       </CardHeader>
       <CardContent className="ps-2">
         {data.length === 0 ? (
-          <div
-            className="flex items-center justify-center text-sm text-muted-foreground"
-            style={{ height: CHART_HEIGHT }}
-          >
-            {emptyText}
+          <div className="flex items-center justify-center" style={{ height: CHART_HEIGHT }}>
+            <StateEmpty compact description={emptyText} />
           </div>
         ) : (
           <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
