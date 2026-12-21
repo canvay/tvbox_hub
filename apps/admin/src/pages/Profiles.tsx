@@ -410,6 +410,7 @@ function ProfilesPage() {
     Array<{ id: number; name: string; url: string; siteName: string | null }>
   >([]);
   const [saving, setSaving] = useState(false);
+  const [saveErrors, setSaveErrors] = useState<{ name?: string; form?: string }>({});
 
   /* 详情 / 原文 / 编辑模式；baseline 为进入编辑时的草稿快照 */
   const [mode, setMode] = useState<"view" | "content" | "edit">("view");
@@ -657,11 +658,13 @@ function ProfilesPage() {
 
   function startEdit() {
     setBaseline(snapshot());
+    setSaveErrors({});
     setMode("edit");
   }
 
   function cancelEdit() {
     if (baseline) applyDraft(baseline);
+    setSaveErrors({});
     setMode("view");
   }
 
@@ -863,9 +866,10 @@ function ProfilesPage() {
   async function handleSave() {
     if (!current) return;
     if (!name.trim()) {
-      notify.error("方案名称不能为空");
+      setSaveErrors({ name: "方案名称不能为空" });
       return;
     }
+    setSaveErrors({});
     setSaving(true);
     try {
       const settingsRes = await fetch(`/api/profiles/${current.id}`, {
@@ -880,7 +884,7 @@ function ProfilesPage() {
       });
       if (!settingsRes.ok) {
         const body = (await settingsRes.json().catch(() => ({}))) as { error?: string };
-        notify.error(body.error ?? "保存失败");
+        setSaveErrors({ form: body.error ?? "保存失败" });
         return;
       }
       const membersRes = await fetch(`/api/profiles/${current.id}/members`, {
@@ -908,7 +912,7 @@ function ProfilesPage() {
       });
       if (!membersRes.ok) {
         const body = (await membersRes.json().catch(() => ({}))) as { error?: string };
-        notify.error(body.error ?? "保存失败");
+        setSaveErrors({ form: body.error ?? "保存失败" });
         return;
       }
       notify.success("方案已保存");
@@ -1002,17 +1006,24 @@ function ProfilesPage() {
     <div className="grid gap-4 md:grid-cols-2">
       <div className="flex flex-col gap-1.5">
         {editing ? (
-          <>
-            <Label htmlFor="profile-name">方案名称</Label>
+          <Field data-invalid={!!saveErrors.name}>
+            <FieldLabel htmlFor="profile-name">方案名称</FieldLabel>
             <Input
               id="profile-name"
-              aria-label="方案名称"
               className="h-8"
               value={name}
               maxLength={50}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (saveErrors.name) {
+                  setSaveErrors((prev) => ({ ...prev, name: undefined }));
+                }
+              }}
+              aria-invalid={!!saveErrors.name}
+              aria-describedby={saveErrors.name ? "profile-name-error" : undefined}
             />
-          </>
+            {saveErrors.name && <FieldError id="profile-name-error">{saveErrors.name}</FieldError>}
+          </Field>
         ) : (
           <>
             <Label>方案名称</Label>
@@ -1265,97 +1276,108 @@ function ProfilesPage() {
                     </ZoneTabs>
                   ) : (
                     /* ---------------- 编辑视图：表格化编辑 + 添加抽屉 ---------------- */
-                    <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
-                      <TabsContent value="sites" className="flex flex-col gap-5">
-                        <Section title="爬虫包（单选，可不设）">
-                          <Select value={spiderId} onValueChange={setSpiderId}>
-                            <SelectTrigger className="w-full" aria-label="爬虫包（单选，可不设）">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="none">不设置</SelectItem>
-                              {pool.spiderJars.map((j) => (
-                                <SelectItem key={j.id} value={String(j.id)}>
-                                  {j.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {spiderId !== "none" && (
-                            <div className="mt-2 rounded-base border border-border">
-                              <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
-                                包内 Java 接口（勾选加入方案成员）
-                              </div>
-                              {jarInterfaces.length === 0 ? (
-                                <p className="px-3 py-3 text-xs text-subtle">
-                                  该爬虫包暂无绑定的 Java 站点接口
-                                </p>
-                              ) : (
-                                <ul className="divide-y divide-border">
-                                  {jarInterfaces.map((item) => (
-                                    <li key={item.id} className="flex items-center gap-2 px-3 py-2">
-                                      <Checkbox
-                                        checked={members.siteIds.has(item.id)}
-                                        onCheckedChange={(checked) =>
-                                          toggleSiteMember(item.id, checked === true)
-                                        }
-                                        aria-label={`选择包内接口 ${item.siteName ?? item.name}`}
-                                      />
-                                      <span className="min-w-0 flex-1 truncate text-sm">
-                                        {item.siteName ?? item.name}
-                                      </span>
-                                      <span className="truncate font-mono text-xs text-subtle">
-                                        {item.url}
-                                      </span>
-                                    </li>
+                    <>
+                      <ZoneTabs value={zoneTab} onValueChange={setZoneTab}>
+                        <TabsContent value="sites" className="flex flex-col gap-5">
+                          <Section title="爬虫包（单选，可不设）">
+                            <Field>
+                              <FieldLabel htmlFor="profile-spider" className="sr-only">
+                                爬虫包（单选，可不设）
+                              </FieldLabel>
+                              <Select value={spiderId} onValueChange={setSpiderId}>
+                                <SelectTrigger id="profile-spider" className="w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="none">不设置</SelectItem>
+                                  {pool.spiderJars.map((j) => (
+                                    <SelectItem key={j.id} value={String(j.id)}>
+                                      {j.name}
+                                    </SelectItem>
                                   ))}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-                        </Section>
-                        <SiteMembersEditor
-                          siteIds={members.siteIds}
-                          sites={sites}
-                          resourceSites={resourceSites}
-                          spiderJars={pool.spiderJars}
-                          siteOverrides={siteOverrides}
-                          onSiteIdsChange={handleSiteIdsChange}
-                          onSwapInterface={handleSwapSiteInterface}
-                          onOpenOverride={openOverride}
-                        />
-                      </TabsContent>
+                                </SelectContent>
+                              </Select>
+                            </Field>
+                            {spiderId !== "none" && (
+                              <div className="mt-2 rounded-base border border-border">
+                                <div className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
+                                  包内 Java 接口（勾选加入方案成员）
+                                </div>
+                                {jarInterfaces.length === 0 ? (
+                                  <p className="px-3 py-3 text-xs text-subtle">
+                                    该爬虫包暂无绑定的 Java 站点接口
+                                  </p>
+                                ) : (
+                                  <ul className="divide-y divide-border">
+                                    {jarInterfaces.map((item) => (
+                                      <li
+                                        key={item.id}
+                                        className="flex items-center gap-2 px-3 py-2"
+                                      >
+                                        <Checkbox
+                                          checked={members.siteIds.has(item.id)}
+                                          onCheckedChange={(checked) =>
+                                            toggleSiteMember(item.id, checked === true)
+                                          }
+                                          aria-label={`选择包内接口 ${item.siteName ?? item.name}`}
+                                        />
+                                        <span className="min-w-0 flex-1 truncate text-sm">
+                                          {item.siteName ?? item.name}
+                                        </span>
+                                        <span className="truncate font-mono text-xs text-subtle">
+                                          {item.url}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            )}
+                          </Section>
+                          <SiteMembersEditor
+                            siteIds={members.siteIds}
+                            sites={sites}
+                            resourceSites={resourceSites}
+                            spiderJars={pool.spiderJars}
+                            siteOverrides={siteOverrides}
+                            onSiteIdsChange={handleSiteIdsChange}
+                            onSwapInterface={handleSwapSiteInterface}
+                            onOpenOverride={openOverride}
+                          />
+                        </TabsContent>
 
-                      <TabsContent value="live" className="flex flex-col gap-5">
-                        <LiveMembersEditor
-                          liveMembers={members.liveMembers}
-                          liveGroups={liveGroups}
-                          externalLiveSources={externalLiveSources}
-                          subscriptions={pool.subscriptions}
-                          onChange={(liveMembers) => setMembers((m) => ({ ...m, liveMembers }))}
-                        />
-                      </TabsContent>
+                        <TabsContent value="live" className="flex flex-col gap-5">
+                          <LiveMembersEditor
+                            liveMembers={members.liveMembers}
+                            liveGroups={liveGroups}
+                            externalLiveSources={externalLiveSources}
+                            subscriptions={pool.subscriptions}
+                            onChange={(liveMembers) => setMembers((m) => ({ ...m, liveMembers }))}
+                          />
+                        </TabsContent>
 
-                      <TabsContent value="parse" className="flex flex-col gap-5">
-                        <ParseMembersEditor
-                          parses={parses}
-                          parseIds={members.parseIds}
-                          onParseIdsChange={(parseIds) => setMembers((m) => ({ ...m, parseIds }))}
-                          onReloadParses={loadParses}
-                          flagItems={settingsPools.flags}
-                          flagValues={flagValues}
-                          onFlagValuesChange={setFlagValues}
-                        />
-                      </TabsContent>
+                        <TabsContent value="parse" className="flex flex-col gap-5">
+                          <ParseMembersEditor
+                            parses={parses}
+                            parseIds={members.parseIds}
+                            onParseIdsChange={(parseIds) => setMembers((m) => ({ ...m, parseIds }))}
+                            onReloadParses={loadParses}
+                            flagItems={settingsPools.flags}
+                            flagValues={flagValues}
+                            onFlagValuesChange={setFlagValues}
+                          />
+                        </TabsContent>
 
-                      <TabsContent value="system" className="flex flex-col gap-5">
-                        <WallpaperEditor
-                          wallpapers={settingsPools.wallpapers}
-                          wallpaperId={wallpaperId}
-                          onWallpaperIdChange={setWallpaperId}
-                        />
-                      </TabsContent>
-                    </ZoneTabs>
+                        <TabsContent value="system" className="flex flex-col gap-5">
+                          <WallpaperEditor
+                            wallpapers={settingsPools.wallpapers}
+                            wallpaperId={wallpaperId}
+                            onWallpaperIdChange={setWallpaperId}
+                          />
+                        </TabsContent>
+                      </ZoneTabs>
+                      {saveErrors.form && <FieldError>{saveErrors.form}</FieldError>}
+                    </>
                   )}
                 </div>
               )}
@@ -1403,8 +1425,10 @@ function ProfilesPage() {
                 {(
                   Object.keys(SWITCH_OVERRIDE_LABELS) as Array<keyof typeof SWITCH_OVERRIDE_LABELS>
                 ).map((key) => (
-                  <div key={key} className="flex flex-col gap-1.5">
-                    <Label htmlFor={`override-${key}`}>{SWITCH_OVERRIDE_LABELS[key]}</Label>
+                  <Field key={key}>
+                    <FieldLabel htmlFor={`override-${key}`}>
+                      {SWITCH_OVERRIDE_LABELS[key]}
+                    </FieldLabel>
                     <Select
                       value={overrideDraft[key] || INHERIT}
                       onValueChange={(v) =>
@@ -1420,13 +1444,13 @@ function ProfilesPage() {
                         <SelectItem value="0">否</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
+                  </Field>
                 ))}
               </div>
             </OverrideGroup>
             <OverrideGroup title="分类与展示风格" hint="决定分类入口与封面呈现">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="override-categories">分类白名单 / 重排序</Label>
+              <Field>
+                <FieldLabel htmlFor="override-categories">分类白名单 / 重排序</FieldLabel>
                 <div className="flex gap-2">
                   <Input
                     id="override-categories"
@@ -1440,6 +1464,7 @@ function ProfilesPage() {
                         addOverrideCategory();
                       }
                     }}
+                    aria-describedby="override-categories-description"
                   />
                   <Button type="button" variant="secondary" onClick={addOverrideCategory}>
                     添加
@@ -1468,10 +1493,12 @@ function ProfilesPage() {
                     ))}
                   </div>
                 )}
-                <p className="text-xs text-subtle">留空表示不限制分类；按输入顺序输出。</p>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="override-style-type">展示风格（style）</Label>
+                <FieldDescription id="override-categories-description">
+                  留空表示不限制分类；按输入顺序输出。
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="override-style-type">展示风格（style）</FieldLabel>
                 <Select
                   value={styleDraft.type}
                   onValueChange={(v) =>
@@ -1490,30 +1517,29 @@ function ProfilesPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {styleDraft.type !== STYLE_NONE && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="override-style-ratio">宽高比（ratio）</Label>
-                    <Input
-                      id="override-style-ratio"
-                      type="number"
-                      min={STYLE_RATIO_MIN}
-                      step={0.1}
-                      value={styleDraft.ratio}
-                      onChange={(e) =>
-                        setStyleDraft((prev) => ({ ...prev, ratio: e.target.value }))
-                      }
-                    />
-                    <p className="text-xs text-subtle">
-                      宽高比 = 宽度 / 高度，最小 {STYLE_RATIO_MIN}，默认 {STYLE_RATIO_DEFAULT}
-                      ；决定封面/缩略图尺寸（rect 还决定每行显示列数）。
-                    </p>
-                  </div>
-                )}
-              </div>
+              </Field>
+              {styleDraft.type !== STYLE_NONE && (
+                <Field>
+                  <FieldLabel htmlFor="override-style-ratio">宽高比（ratio）</FieldLabel>
+                  <Input
+                    id="override-style-ratio"
+                    type="number"
+                    min={STYLE_RATIO_MIN}
+                    step={0.1}
+                    value={styleDraft.ratio}
+                    onChange={(e) => setStyleDraft((prev) => ({ ...prev, ratio: e.target.value }))}
+                    aria-describedby="override-style-ratio-description"
+                  />
+                  <FieldDescription id="override-style-ratio-description">
+                    宽高比 = 宽度 / 高度，最小 {STYLE_RATIO_MIN}，默认 {STYLE_RATIO_DEFAULT}
+                    ；决定封面/缩略图尺寸（rect 还决定每行显示列数）。
+                  </FieldDescription>
+                </Field>
+              )}
             </OverrideGroup>
             <OverrideGroup title="播放设置" hint="按设备/场景覆盖播放行为">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="override-player-type">播放器内核</Label>
+              <Field>
+                <FieldLabel htmlFor="override-player-type">播放器内核</FieldLabel>
                 <Select
                   value={overrideDraft.playerType || INHERIT}
                   onValueChange={(v) =>
@@ -1532,9 +1558,9 @@ function ProfilesPage() {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="override-player-url">自定义解析地址（playerUrl）</Label>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="override-player-url">自定义解析地址（playerUrl）</FieldLabel>
                 <Input
                   id="override-player-url"
                   placeholder="留空 = 继承默认"
@@ -1544,9 +1570,11 @@ function ProfilesPage() {
                     setOverrideDraft({ ...overrideDraft, playerUrl: e.target.value })
                   }
                 />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="override-click-selector">网页嗅探点击选择器（clickSelector）</Label>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="override-click-selector">
+                  网页嗅探点击选择器（clickSelector）
+                </FieldLabel>
                 <Input
                   id="override-click-selector"
                   placeholder="留空 = 继承默认；如 ddrk.me;#id"
@@ -1556,7 +1584,7 @@ function ProfilesPage() {
                     setOverrideDraft({ ...overrideDraft, clickSelector: e.target.value })
                   }
                 />
-              </div>
+              </Field>
             </OverrideGroup>
             <p className="text-xs text-subtle">全部选择「继承默认」或留空即取消该站点的覆盖。</p>
             <DialogFooter>

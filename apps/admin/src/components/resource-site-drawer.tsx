@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -65,7 +66,9 @@ export function ResourceSiteDrawer({
   const [detail, setDetail] = useState<ResourceSiteDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [siteForm, setSiteForm] = useState<SiteFormState>({ host: "", name: "", remark: "" });
-  const [siteErrors, setSiteErrors] = useState<Partial<Record<keyof SiteFormState, string>>>({});
+  const [siteErrors, setSiteErrors] = useState<
+    Partial<Record<keyof SiteFormState | "form", string>>
+  >({});
   const [savingSite, setSavingSite] = useState(false);
 
   const [addOpen, setAddOpen] = useState(false);
@@ -116,7 +119,7 @@ export function ResourceSiteDrawer({
   }
 
   function validateSiteForm(): boolean {
-    const errors: Partial<Record<keyof SiteFormState, string>> = {};
+    const errors: Partial<Record<keyof SiteFormState | "form", string>> = {};
     const host = siteForm.host.trim().toLowerCase();
     if (!host) errors.host = "请输入 host";
     else if (!HOST_PATTERN.test(host)) errors.host = "host 必须是域名[:端口]格式";
@@ -141,7 +144,7 @@ export function ResourceSiteDrawer({
       });
       const body = (await res.json().catch(() => ({}))) as ResourceSite & { error?: string };
       if (!res.ok) {
-        notify.error(body.error ?? "保存失败");
+        setSiteErrors({ form: body.error ?? "保存失败" });
         return;
       }
       setDetail((prev) =>
@@ -489,46 +492,69 @@ export function ResourceSiteDrawer({
                           </dl>
                         </div>
                       ) : (
-                        <form
-                          id="resource-site-edit-form"
-                          onSubmit={handleSaveSite}
-                          className="flex flex-col gap-4"
-                        >
-                          <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="drawer-site-host">Host</Label>
-                            <Input
-                              id="drawer-site-host"
-                              placeholder="如：example.com 或 example.com:8080"
-                              value={siteForm.host}
-                              onChange={(e) => setSiteForm({ ...siteForm, host: e.target.value })}
-                            />
-                            {siteErrors.host && (
-                              <p className="text-xs text-danger">{siteErrors.host}</p>
-                            )}
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="drawer-site-name">站点名称</Label>
-                            <Input
-                              id="drawer-site-name"
-                              placeholder="显示在 TVBox 站点列表中"
-                              maxLength={100}
-                              value={siteForm.name}
-                              onChange={(e) => setSiteForm({ ...siteForm, name: e.target.value })}
-                            />
-                            {siteErrors.name && (
-                              <p className="text-xs text-danger">{siteErrors.name}</p>
-                            )}
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="drawer-site-remark">备注</Label>
-                            <Textarea
-                              id="drawer-site-remark"
-                              rows={2}
-                              maxLength={500}
-                              value={siteForm.remark}
-                              onChange={(e) => setSiteForm({ ...siteForm, remark: e.target.value })}
-                            />
-                          </div>
+                        <form id="resource-site-edit-form" onSubmit={handleSaveSite}>
+                          <FieldGroup>
+                            <Field data-invalid={!!siteErrors.host}>
+                              <FieldLabel htmlFor="drawer-site-host">Host</FieldLabel>
+                              <Input
+                                id="drawer-site-host"
+                                placeholder="如：example.com 或 example.com:8080"
+                                value={siteForm.host}
+                                onChange={(e) => {
+                                  setSiteForm({ ...siteForm, host: e.target.value });
+                                  if (siteErrors.host) {
+                                    setSiteErrors((prev) => ({ ...prev, host: undefined }));
+                                  }
+                                }}
+                                aria-invalid={!!siteErrors.host}
+                                aria-describedby={
+                                  siteErrors.host ? "drawer-site-host-error" : undefined
+                                }
+                              />
+                              {siteErrors.host && (
+                                <FieldError id="drawer-site-host-error">
+                                  {siteErrors.host}
+                                </FieldError>
+                              )}
+                            </Field>
+                            <Field data-invalid={!!siteErrors.name}>
+                              <FieldLabel htmlFor="drawer-site-name">站点名称</FieldLabel>
+                              <Input
+                                id="drawer-site-name"
+                                placeholder="显示在 TVBox 站点列表中"
+                                maxLength={100}
+                                value={siteForm.name}
+                                onChange={(e) => {
+                                  setSiteForm({ ...siteForm, name: e.target.value });
+                                  if (siteErrors.name) {
+                                    setSiteErrors((prev) => ({ ...prev, name: undefined }));
+                                  }
+                                }}
+                                aria-invalid={!!siteErrors.name}
+                                aria-describedby={
+                                  siteErrors.name ? "drawer-site-name-error" : undefined
+                                }
+                              />
+                              {siteErrors.name && (
+                                <FieldError id="drawer-site-name-error">
+                                  {siteErrors.name}
+                                </FieldError>
+                              )}
+                            </Field>
+                            <Field>
+                              <FieldLabel htmlFor="drawer-site-remark">备注</FieldLabel>
+                              <Textarea
+                                id="drawer-site-remark"
+                                rows={2}
+                                maxLength={500}
+                                value={siteForm.remark}
+                                onChange={(e) =>
+                                  setSiteForm({ ...siteForm, remark: e.target.value })
+                                }
+                              />
+                            </Field>
+                            {siteErrors.form && <FieldError>{siteErrors.form}</FieldError>}
+                          </FieldGroup>
                         </form>
                       )}
 
