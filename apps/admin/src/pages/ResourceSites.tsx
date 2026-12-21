@@ -23,8 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ExternalLink } from "@/components/external-link";
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
@@ -61,7 +61,9 @@ function ResourceSitesPage() {
   const [healthFilter, setHealthFilter] = useState("all");
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [formErrors, setFormErrors] = useState<Partial<Record<keyof FormState, string>>>({});
+  const [formErrors, setFormErrors] = useState<Partial<Record<keyof FormState | "form", string>>>(
+    {},
+  );
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ResourceSite | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
@@ -129,7 +131,7 @@ function ResourceSitesPage() {
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        notify.error(body.error ?? "保存失败");
+        setFormErrors({ form: body.error ?? "保存失败" });
         return;
       }
       notify.success("站点已添加");
@@ -519,46 +521,67 @@ function ResourceSitesPage() {
           <DialogHeader>
             <DialogTitle>新建站点</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSave} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="resource-site-host">Host</Label>
-              <Input
-                id="resource-site-host"
-                placeholder="如：example.com 或 example.com:8080"
-                value={form.host}
-                onChange={(e) => setForm({ ...form, host: e.target.value })}
-              />
-              {formErrors.host && <p className="text-xs text-danger">{formErrors.host}</p>}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="resource-site-name">站点名称</Label>
-              <Input
-                id="resource-site-name"
-                placeholder="显示在 TVBox 站点列表中"
-                maxLength={100}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-              {formErrors.name && <p className="text-xs text-danger">{formErrors.name}</p>}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="resource-site-remark">备注</Label>
-              <Textarea
-                id="resource-site-remark"
-                rows={2}
-                maxLength={500}
-                value={form.remark}
-                onChange={(e) => setForm({ ...form, remark: e.target.value })}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit" disabled={saving}>
-                确定
-              </Button>
-            </DialogFooter>
+          <form onSubmit={handleSave}>
+            <FieldGroup>
+              <Field data-invalid={!!formErrors.host}>
+                <FieldLabel htmlFor="resource-site-host">Host</FieldLabel>
+                <Input
+                  id="resource-site-host"
+                  placeholder="如：example.com 或 example.com:8080"
+                  value={form.host}
+                  onChange={(e) => {
+                    setForm({ ...form, host: e.target.value });
+                    if (formErrors.host) {
+                      setFormErrors((prev) => ({ ...prev, host: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!formErrors.host}
+                  aria-describedby={formErrors.host ? "resource-site-host-error" : undefined}
+                />
+                {formErrors.host && (
+                  <FieldError id="resource-site-host-error">{formErrors.host}</FieldError>
+                )}
+              </Field>
+              <Field data-invalid={!!formErrors.name}>
+                <FieldLabel htmlFor="resource-site-name">站点名称</FieldLabel>
+                <Input
+                  id="resource-site-name"
+                  placeholder="显示在 TVBox 站点列表中"
+                  maxLength={100}
+                  value={form.name}
+                  onChange={(e) => {
+                    setForm({ ...form, name: e.target.value });
+                    if (formErrors.name) {
+                      setFormErrors((prev) => ({ ...prev, name: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!formErrors.name}
+                  aria-describedby={formErrors.name ? "resource-site-name-error" : undefined}
+                />
+                {formErrors.name && (
+                  <FieldError id="resource-site-name-error">{formErrors.name}</FieldError>
+                )}
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="resource-site-remark">备注</FieldLabel>
+                <Textarea
+                  id="resource-site-remark"
+                  rows={2}
+                  maxLength={500}
+                  value={form.remark}
+                  onChange={(e) => setForm({ ...form, remark: e.target.value })}
+                />
+              </Field>
+              {formErrors.form && <FieldError>{formErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setFormOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  确定
+                </Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>

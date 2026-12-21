@@ -38,6 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -66,7 +67,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [groupPassword, setGroupPassword] = useState("");
-  const [groupError, setGroupError] = useState<string | null>(null);
+  const [groupErrors, setGroupErrors] = useState<{ name?: string; form?: string }>({});
 
   /* TXT / M3U 导出 */
   const [txtModalOpen, setTxtModalOpen] = useState(false);
@@ -122,20 +123,27 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   function openGroupModal() {
     setGroupName("");
     setGroupPassword("");
-    setGroupError(null);
+    setGroupErrors({});
     setGroupModalOpen(true);
   }
 
   async function handleSaveGroup(e: FormEvent) {
     e.preventDefault();
-    if (!groupName.trim()) return setGroupError("请输入分组名称");
+    if (!groupName.trim()) {
+      setGroupErrors({ name: "请输入分组名称" });
+      return;
+    }
+    setGroupErrors({});
     const res = await fetch("/api/lives", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: groupName.trim(), password: groupPassword.trim() }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) return setGroupError(body.error ?? "保存失败");
+    if (!res.ok) {
+      setGroupErrors({ form: body.error ?? "保存失败" });
+      return;
+    }
     notify.success("分组已添加");
     setGroupModalOpen(false);
     await load();
@@ -599,31 +607,45 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
           <DialogHeader>
             <DialogTitle>添加分组</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSaveGroup} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="group-name">分组名称</Label>
-              <Input
-                id="group-name"
-                placeholder="如：央视频道"
-                maxLength={50}
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-              />
-              <Label htmlFor="group-password">分组密码（可选）</Label>
-              <Input
-                id="group-password"
-                placeholder="填写后该分组需密码，TXT 中写作「组名_密码」"
-                value={groupPassword}
-                onChange={(e) => setGroupPassword(e.target.value)}
-              />
-              {groupError && <p className="text-xs text-danger">{groupError}</p>}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setGroupModalOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit">确定</Button>
-            </DialogFooter>
+          <form onSubmit={handleSaveGroup}>
+            <FieldGroup>
+              <Field data-invalid={!!groupErrors.name}>
+                <FieldLabel htmlFor="group-name">分组名称</FieldLabel>
+                <Input
+                  id="group-name"
+                  placeholder="如：央视频道"
+                  maxLength={50}
+                  value={groupName}
+                  onChange={(e) => {
+                    setGroupName(e.target.value);
+                    if (groupErrors.name) {
+                      setGroupErrors((prev) => ({ ...prev, name: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!groupErrors.name}
+                  aria-describedby={groupErrors.name ? "group-name-error" : undefined}
+                />
+                {groupErrors.name && (
+                  <FieldError id="group-name-error">{groupErrors.name}</FieldError>
+                )}
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="group-password">分组密码（可选）</FieldLabel>
+                <Input
+                  id="group-password"
+                  placeholder="填写后该分组需密码，TXT 中写作「组名_密码」"
+                  value={groupPassword}
+                  onChange={(e) => setGroupPassword(e.target.value)}
+                />
+              </Field>
+              {groupErrors.form && <FieldError>{groupErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setGroupModalOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit">确定</Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>

@@ -126,10 +126,16 @@ test("表单校验：URL 不合法时无法提交", async ({ page }) => {
 
   await page.getByRole("button", { name: "添加" }).click();
   await page.getByLabel("名称").fill("坏地址站");
-  await page.getByLabel("接口地址").fill("不是URL");
+  const urlInput = page.getByLabel("接口地址");
+  await urlInput.fill("不是URL");
   await page.getByRole("button", { name: /确\s*定/ }).click();
 
   await expect(page.getByText("必须是 http(s):// 开头的 URL")).toBeVisible();
+  await expect(urlInput).toHaveAttribute("aria-invalid", "true");
+  await expect(urlInput).toHaveAttribute("aria-describedby", "site-url-error");
+  const urlError = page.locator("#site-url-error");
+  await expect(urlError).toHaveAttribute("role", "alert");
+  await expect(urlError).toHaveText("必须是 http(s):// 开头的 URL");
   // 弹窗仍在，未提交
   await expect(page.getByRole("button", { name: /确\s*定/ })).toBeVisible();
 });

@@ -126,6 +126,32 @@ test("方案旅程：新建方案、抽屉添加站点、排序、flags 搭配�
   expect((await page.request.get("/api/config/p/e2e-plan.json")).status()).toBe(404);
 });
 
+test("新建方案弹窗空提交：字段内联错误并关联无障碍属性", async ({ page }) => {
+  await page.goto("/");
+  await clickNavLink(page, "配置接口");
+  await page.getByRole("button", { name: "新建方案" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "添加" }).click();
+
+  const nameInput = dialog.getByLabel("方案名称");
+  await expect(nameInput).toHaveAttribute("aria-invalid", "true");
+  await expect(nameInput).toHaveAttribute("aria-describedby", "profile-new-name-error");
+  const nameError = dialog.locator("#profile-new-name-error");
+  await expect(nameError).toHaveAttribute("role", "alert");
+  await expect(nameError).toHaveText("方案名称不能为空");
+
+  const slugInput = dialog.getByLabel(/slug/);
+  await expect(slugInput).toHaveAttribute("aria-invalid", "true");
+  await expect(slugInput).toHaveAttribute(
+    "aria-describedby",
+    "profile-new-slug-description profile-new-slug-error",
+  );
+  await expect(dialog.locator("#profile-new-slug-description")).toBeVisible();
+  const slugError = dialog.locator("#profile-new-slug-error");
+  await expect(slugError).toHaveAttribute("role", "alert");
+  await expect(slugError).toHaveText("slug 不能为空");
+});
+
 test("方案编辑站点区：站点库 / 未管理站点添加、接口切换、批量移除", async ({ page }) => {
   await page.goto("/");
   // 等应用就绪再发 API 请求

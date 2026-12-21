@@ -22,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -424,7 +425,11 @@ function ProfilesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newSlug, setNewSlug] = useState("");
-  const [createError, setCreateError] = useState<string | null>(null);
+  const [createErrors, setCreateErrors] = useState<{
+    name?: string;
+    slug?: string;
+    form?: string;
+  }>({});
 
   /* 删除确认 */
   const [deleteTarget, setDeleteTarget] = useState<ProfileListItem | null>(null);
@@ -919,15 +924,12 @@ function ProfilesPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
+    const errors: { name?: string; slug?: string } = {};
     const slugError = validateProfileSlug(newSlug.trim());
-    if (!newName.trim()) {
-      setCreateError("方案名称不能为空");
-      return;
-    }
-    if (slugError) {
-      setCreateError(slugError);
-      return;
-    }
+    if (!newName.trim()) errors.name = "方案名称不能为空";
+    if (slugError) errors.slug = slugError;
+    setCreateErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     const res = await fetch("/api/profiles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -938,14 +940,14 @@ function ProfilesPage() {
       error?: string;
     };
     if (!res.ok) {
-      setCreateError(body.error ?? "创建失败");
+      setCreateErrors({ form: body.error ?? "创建失败" });
       return;
     }
     notify.success("方案已创建，点「编辑」添加成员后保存即可生效");
     setCreateOpen(false);
     setNewName("");
     setNewSlug("");
-    setCreateError(null);
+    setCreateErrors({});
     await loadProfiles(body.id);
   }
 
@@ -1063,7 +1065,10 @@ function ProfilesPage() {
               variant="ghost"
               aria-label="新建方案"
               className="rounded-lg"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setCreateErrors({});
+                setCreateOpen(true);
+              }}
             >
               <Plus className="stroke-muted-foreground" />
             </Button>
@@ -1565,41 +1570,73 @@ function ProfilesPage() {
       </Dialog>
 
       {/* 新建弹窗 */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) setCreateErrors({});
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>新建方案</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleCreate} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="profile-new-name">方案名称</Label>
-              <Input
-                id="profile-new-name"
-                placeholder="如：客厅电视"
-                maxLength={50}
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="profile-new-slug">slug（输出地址名，创建后不可改）</Label>
-              <Input
-                id="profile-new-slug"
-                placeholder="如：living-room（小写字母/数字/连字符）"
-                value={newSlug}
-                onChange={(e) => setNewSlug(e.target.value)}
-              />
-              <p className="text-xs text-subtle">
-                创建后配置地址为 /api/config/p/&lt;slug&gt;.json；repo、live 为保留字
-              </p>
-            </div>
-            {createError && <p className="text-xs text-danger">{createError}</p>}
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit">添加</Button>
-            </DialogFooter>
+          <form onSubmit={handleCreate}>
+            <FieldGroup>
+              <Field data-invalid={!!createErrors.name}>
+                <FieldLabel htmlFor="profile-new-name">方案名称</FieldLabel>
+                <Input
+                  id="profile-new-name"
+                  placeholder="如：客厅电视"
+                  maxLength={50}
+                  value={newName}
+                  onChange={(e) => {
+                    setNewName(e.target.value);
+                    if (createErrors.name) {
+                      setCreateErrors((prev) => ({ ...prev, name: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!createErrors.name}
+                  aria-describedby={createErrors.name ? "profile-new-name-error" : undefined}
+                />
+                {createErrors.name && (
+                  <FieldError id="profile-new-name-error">{createErrors.name}</FieldError>
+                )}
+              </Field>
+              <Field data-invalid={!!createErrors.slug}>
+                <FieldLabel htmlFor="profile-new-slug">slug（输出地址名，创建后不可改）</FieldLabel>
+                <Input
+                  id="profile-new-slug"
+                  placeholder="如：living-room（小写字母/数字/连字符）"
+                  value={newSlug}
+                  onChange={(e) => {
+                    setNewSlug(e.target.value);
+                    if (createErrors.slug) {
+                      setCreateErrors((prev) => ({ ...prev, slug: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!createErrors.slug}
+                  aria-describedby={
+                    createErrors.slug
+                      ? "profile-new-slug-description profile-new-slug-error"
+                      : "profile-new-slug-description"
+                  }
+                />
+                <FieldDescription id="profile-new-slug-description">
+                  创建后配置地址为 /api/config/p/&lt;slug&gt;.json；repo、live 为保留字
+                </FieldDescription>
+                {createErrors.slug && (
+                  <FieldError id="profile-new-slug-error">{createErrors.slug}</FieldError>
+                )}
+              </Field>
+              {createErrors.form && <FieldError>{createErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit">添加</Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>

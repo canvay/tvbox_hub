@@ -34,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -120,6 +121,12 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState<BasicForm>(EMPTY_FORM);
+  const [createErrors, setCreateErrors] = useState<{
+    name?: string;
+    slug?: string;
+    playerType?: string;
+    form?: string;
+  }>({});
   const [deleteTarget, setDeleteTarget] = useState<LiveSubscription | null>(null);
   /* 原文（TXT）视图内容 */
   const [txtContent, setTxtContent] = useState("");
@@ -576,13 +583,16 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
+    const errors: { name?: string; slug?: string; playerType?: string } = {};
     const name = createForm.name.trim();
     const slug = createForm.slug.trim();
-    if (!name) return setFormError("请输入订阅名称");
+    if (!name) errors.name = "请输入订阅名称";
     const err = validateLiveSubscriptionSlug(slug);
-    if (err) return setFormError(err);
+    if (err) errors.slug = err;
     const playerType = createForm.playerType.trim();
-    if (playerType && !/^-?\d+$/.test(playerType)) return setFormError("playerType 必须是整数");
+    if (playerType && !/^-?\d+$/.test(playerType)) errors.playerType = "playerType 必须是整数";
+    setCreateErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     const res = await fetch("/api/live-subscriptions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -594,11 +604,14 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) return setFormError(body.error ?? "创建失败");
+    if (!res.ok) {
+      setCreateErrors({ form: body.error ?? "创建失败" });
+      return;
+    }
     notify.success("订阅已创建");
     setCreateOpen(false);
     setCreateForm(EMPTY_FORM);
-    setFormError(null);
+    setCreateErrors({});
     await load();
   }
 
@@ -882,7 +895,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
               className="rounded-lg"
               onClick={() => {
                 setCreateForm(EMPTY_FORM);
-                setFormError(null);
+                setCreateErrors({});
                 setCreateOpen(true);
               }}
             >
@@ -1426,58 +1439,90 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
         open={createOpen}
         onOpenChange={(open) => {
           setCreateOpen(open);
-          if (!open) setFormError(null);
+          if (!open) setCreateErrors({});
         }}
       >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>新建订阅</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleCreate} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="create-name">订阅名称</Label>
-              <Input
-                id="create-name"
-                value={createForm.name}
-                maxLength={50}
-                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="create-slug">slug（创建后不可改）</Label>
-              <Input
-                id="create-slug"
-                value={createForm.slug}
-                placeholder="如：home-live"
-                onChange={(e) => setCreateForm({ ...createForm, slug: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="create-epg">EPG 地址（可选）</Label>
+          <form onSubmit={handleCreate}>
+            <FieldGroup>
+              <Field data-invalid={!!createErrors.name}>
+                <FieldLabel htmlFor="create-name">订阅名称</FieldLabel>
                 <Input
-                  id="create-epg"
-                  value={createForm.epg}
-                  onChange={(e) => setCreateForm({ ...createForm, epg: e.target.value })}
+                  id="create-name"
+                  value={createForm.name}
+                  maxLength={50}
+                  onChange={(e) => {
+                    setCreateForm({ ...createForm, name: e.target.value });
+                    if (createErrors.name) {
+                      setCreateErrors((prev) => ({ ...prev, name: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!createErrors.name}
+                  aria-describedby={createErrors.name ? "create-name-error" : undefined}
                 />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="create-player">playerType（可选）</Label>
+                {createErrors.name && (
+                  <FieldError id="create-name-error">{createErrors.name}</FieldError>
+                )}
+              </Field>
+              <Field data-invalid={!!createErrors.slug}>
+                <FieldLabel htmlFor="create-slug">slug（创建后不可改）</FieldLabel>
                 <Input
-                  id="create-player"
-                  value={createForm.playerType}
-                  placeholder="如：1"
-                  onChange={(e) => setCreateForm({ ...createForm, playerType: e.target.value })}
+                  id="create-slug"
+                  value={createForm.slug}
+                  placeholder="如：home-live"
+                  onChange={(e) => {
+                    setCreateForm({ ...createForm, slug: e.target.value });
+                    if (createErrors.slug) {
+                      setCreateErrors((prev) => ({ ...prev, slug: undefined }));
+                    }
+                  }}
+                  aria-invalid={!!createErrors.slug}
+                  aria-describedby={createErrors.slug ? "create-slug-error" : undefined}
                 />
+                {createErrors.slug && (
+                  <FieldError id="create-slug-error">{createErrors.slug}</FieldError>
+                )}
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field>
+                  <FieldLabel htmlFor="create-epg">EPG 地址（可选）</FieldLabel>
+                  <Input
+                    id="create-epg"
+                    value={createForm.epg}
+                    onChange={(e) => setCreateForm({ ...createForm, epg: e.target.value })}
+                  />
+                </Field>
+                <Field data-invalid={!!createErrors.playerType}>
+                  <FieldLabel htmlFor="create-player">playerType（可选）</FieldLabel>
+                  <Input
+                    id="create-player"
+                    value={createForm.playerType}
+                    placeholder="如：1"
+                    onChange={(e) => {
+                      setCreateForm({ ...createForm, playerType: e.target.value });
+                      if (createErrors.playerType) {
+                        setCreateErrors((prev) => ({ ...prev, playerType: undefined }));
+                      }
+                    }}
+                    aria-invalid={!!createErrors.playerType}
+                    aria-describedby={createErrors.playerType ? "create-player-error" : undefined}
+                  />
+                  {createErrors.playerType && (
+                    <FieldError id="create-player-error">{createErrors.playerType}</FieldError>
+                  )}
+                </Field>
               </div>
-            </div>
-            {formError && <p className="text-xs text-danger">{formError}</p>}
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
-                取消
-              </Button>
-              <Button type="submit">确定</Button>
-            </DialogFooter>
+              {createErrors.form && <FieldError>{createErrors.form}</FieldError>}
+              <DialogFooter>
+                <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
+                  取消
+                </Button>
+                <Button type="submit">确定</Button>
+              </DialogFooter>
+            </FieldGroup>
           </form>
         </DialogContent>
       </Dialog>
