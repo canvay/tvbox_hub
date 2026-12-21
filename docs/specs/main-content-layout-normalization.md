@@ -89,7 +89,7 @@
 ### 容器、Card 与双栏
 
 - **表格页不套 `Card`**：`DataTableView` 自带 `rounded-md border`、工具栏、加载态、分页与空态；批量操作作为 children 渲染；页面根为 `bg-background`。
-- **详情页不套 `Card` / `DetailSection`**：使用 `CollapsibleSection`（原文默认折叠）、`Separator`、`rounded-base border` 容器、`Alert` 组织内容。
+- **详情页不套 `Card`**：使用 `CollapsibleSection`（原文默认折叠）、`Separator`、`rounded-base border` 容器、`Alert` 组织内容；早期规划的 `DetailSection` 因 0 页面引用已在 #151 删除。
 - **`Card` 适用场景有限**：仅 Overview 的 KPI / 图表卡与 Login 登录卡；新增页面默认不引入 `Card` 外框。
 - **Settings / Parses 侧栏导航双栏**：`Separator` 下为 `flex flex-1 flex-col gap-4 lg:flex-row lg:gap-12`；左 `aside` 在 `lg` 下 `sticky`、宽度 `lg:w-1/5`，导航项用 `buttonVariants({ variant: "ghost" })`，当前项 `bg-muted`；右侧 `min-w-0 flex-1` 内含小标题、说明、`Separator` 与内容（Settings 表单 `max-w-xl`，Parses 解析标记表单 `max-w-sm` 或 `DataTableView`）。
 - 侧栏导航两页的导航 markup 目前各自实现，未抽成共享组件；重复清理不在本规格范围。
@@ -103,12 +103,12 @@
 ### 活跃共享模式
 
 - 标题：`components/common/page-header.tsx`（PageHeader）。
-- 表格：`components/data-table/`（`DataTableView`、`DataTableToolbar`、`DataTableRowActions`、`DataTableBulkActions`、`useDataTable` 等）；`DataTableToolbar` 承担搜索 / 筛选 / 列显示，取代早期规格中的 FilterBar 概念。
+- 表格：`components/data-table/`（`DataTableView`、`DataTableToolbar`、`DataTableRowActions`、`DataTableBulkActions`、`useDataTable` 等）；`DataTableToolbar` 承担搜索 / 筛选 / 列显示，早期规划的 `FilterBar` 已删除（#151）。
 - 折叠 / 详情分区：`components/common/collapsible-section.tsx`。
 - 状态：`StateEmpty` / `StateLoading` / `StateSpinner` / `StateError`（`states.tsx`）。
 - 确认与反馈：`ConfirmDialog`、`notify`（sonner）。
 - JSON 预览：`JsonViewThemed`。
-- 遗留未接入：`FilterBar`、`DetailSection`、`StatusBadge` 当前没有页面引用（仅 Storybook），不属于活跃页面骨架；其清理或接入分别由 #151 / #150 决定。
+- 待处理：`StatusBadge` 当前没有页面直接引用（`HealthBadge` 仅外部直播源页使用 1 次），归 #150 统一状态标签处理；`FilterBar`、`DetailSection` 已在 #151 中删除。
 
 ## 测试决策
 
@@ -122,7 +122,7 @@
 - 布局壳（`PageShell` / `Main` / `Header` / `Sidebar`）源码与 token / 主题基座。
 - `Login.tsx` 与 `components/ui/`、`components/common/` 的组件实现。
 - 任何业务数据、API、路由、E2E 旅程步骤的改动。
-- 表格页 Card 回归、侧栏导航抽取为共享组件、`FilterBar` / `DetailSection` / `StatusBadge` 的去留（见 #150、#151）。
+- 表格页 Card 回归、侧栏导航抽取为共享组件、状态标签统一（#150）。
 - 其他样式体检 issue（#149、#152、#153、#155–#158 等）。
 
 ## 进一步说明

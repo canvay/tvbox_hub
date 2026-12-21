@@ -25,7 +25,7 @@
 
 - 常规页面顶层容器：`flex flex-col gap-4 sm:gap-6`（详情页、双栏页相同）；卡片内部间距不动。
 - **表格页面不套 `Card`**：`DataTableView` 自己提供边框、工具栏、加载态、分页与空态；批量操作作为其 children 渲染。页面背景直接继承 `bg-background`。
-- **详情页不使用 `Card` / `DetailSection`**：原文与解析结果使用 `CollapsibleSection`、`Separator`、`rounded-base border` 容器和 `Alert`；保持单列堆叠。
+- **详情页不使用 `Card`**：原文与解析结果使用 `CollapsibleSection`、`Separator`、`rounded-base border` 容器和 `Alert`；保持单列堆叠。
 - **`Card` 仅用于**：Overview 的 KPI 统计卡与图表卡、Login 的登录卡。新增页面默认不引入 `Card` 外框，除非属于概览类统计卡或独立登录卡。
 - **设置 / 解析双栏**：左导航 `lg:w-1/5`，右侧内容 `min-w-0 flex-1`，栏间距 `gap-4 lg:gap-12`；表单限宽 `max-w-xl`（Parses 标记表单 `max-w-sm`），不使用 `Card`。
 
