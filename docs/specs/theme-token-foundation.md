@@ -36,7 +36,7 @@
 2. **浅色 token**：`:root` 中的色值逐字保留；`@theme inline` 保留 `--font-sans` 系统字体栈、14px 正文与 `.tabular-nums`。`components.json` 只把 `tailwind.css` 指向新入口，`style` 与 `baseColor` 保持不变。
 3. **圆角**：保留 `--radius: 0.25rem`（4px）不动；只补齐 shadcn 的 `--radius-sm/md/lg/xl` 派生命名，现有组件圆角观感不变。
 4. **深色 token**：新增 `.dark` 块，用现有锌灰阶反转派生（背景 `#18181b`、前景 `#fafafa` 等），不引入新色相，浅色变量一个不改。保留 `@custom-variant dark (&:is(.dark *))`。
-5. **base / utilities / 动画**：按 shadcn-admin 补齐 `@layer base`（细滚动条、按钮光标、移动端字号、body 语义色）、`@utility container` / `no-scrollbar` / `faded-bottom`、`CollapsibleContent` 的 `slideDown`/`slideUp` 动画；折叠动画相关样式属于基础设施，即使当前未使用也一并补齐。
+5. **base / utilities / 动画**：按 shadcn-admin 补齐 `@layer base`（细滚动条、按钮光标、移动端字号、body 语义色）、`@utility container` / `no-scrollbar`、`CollapsibleContent` 的 `slideDown`/`slideUp` 动画；折叠动画相关样式属于基础设施，即使当前未使用也一并补齐。`faded-bottom` 因当前未使用且依赖超范围的 `rounded-b-2xl`，已在 #158 清理。
 6. **主题运行时**：新建 `src/lib/cookies.ts` 与 `src/context/theme-provider.tsx`（照搬 shadcn-admin 结构：light/dark/system、cookie `vite-ui-theme`、`useTheme`）。应用入口用 `ThemeProvider` 包住根组件与 Toaster。
 7. **sonner**：`components/ui/sonner.tsx` 的 `useTheme` 改从新 Provider 导入；确认无其他引用后从依赖中移除 `next-themes`。
 8. **Storybook**：`preview.ts` 的样式导入改指新入口，并加 ThemeProvider decorator；`tokens.stories.tsx` 补深色一组，数值仍从 CSS 变量运行时读取，不硬编码。

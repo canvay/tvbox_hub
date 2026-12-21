@@ -17,7 +17,7 @@
    - `Main` 在 `fixed` 时附加 `overflow-hidden`，页面根容器用 `flex min-h-0 flex-1 flex-col` 撑满可用高度；滚动职责交给页面内部。
    - **左列**：`flex w-full flex-col gap-2 sm:w-56 lg:w-72`；顶部为页面主标题（自写 `<h1 class="text-2xl font-bold">`）+ 图标 + 主操作图标按钮；下方 `ScrollArea` 渲染列表，空态用 `StateEmpty`。列表行使用可键盘聚焦的 `button`，操作区在 `group-hover` / `group-focus-within` 与 `pointer-coarse` 下可见。
    - **右面板**：`flex-1 flex-col border bg-background shadow-xs sm:rounded-md`；顶栏 `flex flex-none items-center justify-between gap-2 bg-card p-4 shadow-sm` 常驻显示当前项名称与操作按钮（查看/编辑/保存/取消）；内容区 `min-h-0 flex-1 overflow-y-auto p-4` 独立滚动。
-   - **移动端**：右面板默认 `absolute inset-0 start-full z-50 hidden w-full ... sm:static sm:z-auto sm:flex`；点击左列列表项后通过页面状态追加 `inset-s-0 flex` 覆盖全屏，顶栏提供 `sm:hidden` 返回按钮收起面板。
+   - **移动端**：右面板默认 `absolute inset-0 start-full z-overlay hidden w-full ... sm:static sm:z-auto sm:flex`；点击左列列表项后通过页面状态追加 `inset-s-0 flex` 覆盖全屏，顶栏提供 `sm:hidden` 返回按钮收起面板。
    - **未选中任何项**：右侧显示居中图标占位（`h2 text-xl font-semibold` + 说明文字）。
 3. **标题与 `PageHeader`**：两页不使用 `PageHeader`。左列自写 `h1` 作为页面主标题；右面板顶栏标题为 `text-base font-semibold` 的文本（非标题元素）。`PageHeader` 的 `h2` 约定仍适用于其余 Main 页面（见 ADR-0013）。
 4. **容器与 Card**：不使用 `Card` 作为外框；右面板使用 `border + bg-background`，顶栏使用 `bg-card` 区分层级。

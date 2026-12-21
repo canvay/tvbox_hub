@@ -33,6 +33,7 @@
 - 沿用 `apps/admin/src/styles/theme.css` 现有 CSS 变量名；补齐 shadcn 标准别名（`--card` / `--card-foreground` / `--popover` / `--popover-foreground` / `--destructive` / `--input` / `--secondary` / `--secondary-foreground` 等）。**当前权威配色与背景令牌以 ADR-0010 为准**：色值全量 OKLCH，照搬 shadcn-admin 的 slate 系精确值；删除 `--surface`，`--card`/`--popover` 为真令牌，sidebar 令牌改为基础令牌别名；深色按 `background → card → popover` 三层亮度递进；业务状态色映射进目标色板。
 - 新增 token：间距（4px 刻度，如 `--space-1`…`--space-8`）、字号/行高、圆角、阴影、层级（z-index）。具体命名在票 1 中定稿并写入 ADR-0009 的 token 表。
 - 组件禁止硬编码色值与间距；语义色优先（`bg-primary`、`text-muted-foreground`、`text-destructive`），状态用 `Badge` 变体而非裸色类。白名单例外见 ADR-0010（`bg-black/50`、`text-white`、shadcn 默认 `dark:` 变体、预览色板 `bg-white`）。
+- 层级 token：`--z-overlay` / `--z-popover` / `--z-toast`（50 / 50 / 100）通过 `@theme inline` 映射为 `z-overlay` / `z-popover` / `z-toast`；遮罩 / 弹窗 / 抽屉与移动面板用 `z-overlay`，浮层菜单 / tooltip / 批量操作气泡用 `z-popover`，toast 用 `z-toast`（最高）。
 
 ### shadcn CLI 治理（见 ADR-0009）
 
@@ -60,7 +61,7 @@
 ### 交互与样式规则（遵循 shadcn skill 的 critical rules）
 
 - **实现 UI 时尽量复用组件并使用 shadcn UI 组件库**：先查 `components/ui/` 与 `components/common/` 有无现成组件，再用 shadcn CLI 补齐缺失项，不手写等价 markup。
-- `className` 只管布局，不改颜色/字号；用 `cn()` 合并条件类；无 `space-x-*` / `space-y-*`，用 `flex gap-*`；等宽高用 `size-*`；用 `truncate`；不手写 `dark:` 覆盖与 overlay 的 `z-index`。
+- `className` 只管布局，不改颜色/字号；用 `cn()` 合并条件类；无 `space-x-*` / `space-y-*`，用 `flex gap-*`；等宽高用 `size-*`；用 `truncate`；不手写 `dark:` 覆盖；浮层层级用 `z-overlay` / `z-popover` / `z-toast`，不直接写 `z-50`（局部层叠如 sticky 表尾、头像角标可用 `z-10` / `z-20`）。
 - 表单用 `FieldGroup` + `Field`；2–7 个选项用 `ToggleGroup`；输入内按钮用 `InputGroup`；校验用 `data-invalid` + `aria-invalid`（详见 `docs/specs/form-field-migration.md`）。
 - `Dialog` / `Sheet` 必须有 `Title`（可 `sr-only`）；`Card` 用完整组合；按钮无 `isPending`/`isLoading`，用 `Spinner` + `disabled` 组合。
 - 空态用 `Empty`（封装为 `StateEmpty`）、加载用 `Skeleton`（封装为 `StateLoading`）、提示用 `Alert`、分隔用 `Separator`、标签用 `Badge`——不手写等价 markup。

@@ -116,7 +116,7 @@ export function BulkActionsBar({
         data-state={open ? "open" : "closed"}
         className={cn(
           position,
-          "bottom-20 left-1/2 z-50 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl",
+          "bottom-20 left-1/2 z-popover w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl",
           "transition-transform duration-200 ease-out hover:scale-105",
           "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-open:slide-in-from-bottom-2",
           "data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:slide-out-to-bottom-2 data-closed:duration-150",
