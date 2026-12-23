@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ExternalLink } from "@/components/external-link";
 import { cn } from "@/lib/utils";
 
 /**
@@ -38,9 +39,9 @@ export function NameCell({
     </>
   );
   return href ? (
-    <a href={href} title={name} className={shared}>
+    <ExternalLink href={href} title={name} mono={false} className={shared}>
       {content}
-    </a>
+    </ExternalLink>
   ) : (
     <div className={shared}>{content}</div>
   );
