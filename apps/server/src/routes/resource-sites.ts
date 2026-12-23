@@ -453,7 +453,7 @@ export function registerResourceSiteRoutes(
       .select()
       .from(healthChecks)
       .where(eq(healthChecks.siteId, id))
-      .orderBy(desc(healthChecks.checkedAt))
+      .orderBy(desc(healthChecks.checkedAt), desc(healthChecks.id))
       .limit(50);
     return c.json({
       items: rows.map((r) => ({
