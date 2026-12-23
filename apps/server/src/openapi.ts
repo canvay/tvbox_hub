@@ -1514,7 +1514,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "checkAllResourceSites",
         summary: "检测全部真实站点",
         description:
-          "对所有真实站点并行探测 host 连通性并写入检测记录；手动「检测全部」与服务端定时器共用此逻辑。",
+          "对所有真实站点并行探测 host 连通性并写入检测记录；只由手动请求触发，服务端不再定时自动检测。",
         responses: {
           "200": { description: "检测完成，返回 checked 与逐条结果" },
           "401": {
