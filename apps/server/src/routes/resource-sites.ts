@@ -208,7 +208,7 @@ export function registerResourceSiteRoutes(
     });
   });
 
-  /** 检测全部站点（手动按钮与定时器共用） */
+  /** 手动检测全部站点 */
   router.post("/check-all", async (c) => {
     const rows = await db.select().from(resourceSites);
     const results = await Promise.all(rows.map((row) => checkSite(row)));
@@ -467,45 +467,4 @@ export function registerResourceSiteRoutes(
   });
 
   app.route("/api/resource-sites", router);
-}
-
-/** 供定时器与导入复用：检测全部站点（独立入口，不依赖 HTTP 上下文） */
-export async function checkAllResourceSites(appDb: AppDatabase, fetchFn: typeof fetch = fetch) {
-  const rows = await appDb.db.select().from(resourceSites);
-  const results = await Promise.all(
-    rows.map(async (row) => {
-      const result = await checkHostConnectivity(row.host, fetchFn);
-      const iconUrl = result.iconUrl?.trim();
-      if (iconUrl && iconUrl !== row.iconUrl) {
-        await appDb.db
-          .update(resourceSites)
-          .set({ iconUrl, updatedAt: new Date() })
-          .where(eq(resourceSites.id, row.id));
-      }
-      const detected = result.siteName?.trim();
-      if (detected && detected !== row.name) {
-        await appDb.db
-          .update(resourceSites)
-          .set({ name: detected, updatedAt: new Date() })
-          .where(eq(resourceSites.id, row.id));
-      }
-      await appDb.db.insert(healthChecks).values({
-        siteId: row.id,
-        ok: result.ok,
-        latencyMs: result.latencyMs,
-        reason: result.reason ?? null,
-      });
-      await appDb.db
-        .update(resourceSites)
-        .set({ healthStatus: result.ok ? "ok" : "failed", updatedAt: new Date() })
-        .where(eq(resourceSites.id, row.id));
-      await appDb.db.run(sql`DELETE FROM health_checks
-        WHERE site_id = ${row.id}
-          AND id NOT IN (
-            SELECT id FROM health_checks WHERE site_id = ${row.id} ORDER BY id DESC LIMIT ${RETENTION_PER_SITE}
-          )`);
-      return { siteId: row.id, name: row.name, ok: result.ok, latencyMs: result.latencyMs };
-    }),
-  );
-  return results;
 }
