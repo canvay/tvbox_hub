@@ -13,6 +13,9 @@ const authConfig = {
   ttlHours: 1,
 };
 
+/** 配置导入必须指明来源外部数据源（#184）：每个 app 预置一个，id 在 makeApp 里记下 */
+let IMPORT_SOURCE: { type: "external-config"; id: number };
+
 async function makeApp(fetchFn: typeof fetch) {
   const appDb = createDb(":memory:");
   migrateDb(appDb);
@@ -28,6 +31,17 @@ async function makeApp(fetchFn: typeof fetch) {
       ...init,
       headers: { "Content-Type": "application/json", Cookie: cookie, ...init?.headers },
     });
+  const config = await req("/api/external-configs", {
+    method: "POST",
+    // text 复用为快照，不请求网络
+    body: JSON.stringify({
+      name: "测试外部数据源",
+      url: "https://hub.example.com/c.json",
+      text: "{}",
+    }),
+  });
+  IMPORT_SOURCE = { type: "external-config", id: ((await config.json()) as { id: number }).id };
+
   return { req };
 }
 
@@ -342,6 +356,7 @@ describe("导入端点", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           { name: "导入好站", type: 1, api: "https://import-ok.example.com/api.php/provide/vod" },
           {
@@ -385,6 +400,7 @@ describe("导入端点", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [{ name: "导入接口甲", type: 1, api: "https://tagged.example.com/api.php" }],
       }),
     });
@@ -396,6 +412,7 @@ describe("导入端点", () => {
     const res2 = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           {
             name: "导入接口甲新名",
@@ -419,6 +436,7 @@ describe("导入端点", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         // 客户端伪称 java，服务端应按 .js 推断为 js
         sites: [{ name: "新爬虫", type: 3, api: newApi, spiderType: "java" }],
       }),
@@ -436,6 +454,7 @@ describe("导入端点", () => {
     const again = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [{ name: "改名爬虫", type: 3, api: newApi, overwrite: true }],
       }),
     });
@@ -456,6 +475,7 @@ describe("导入端点", () => {
     const res = await req3("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           {
             name: "站甲",
@@ -506,6 +526,7 @@ describe("导入端点", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           { name: "导入好站", type: 1, api: "https://import-ok.example.com/api.php/provide/vod" },
           { name: "批内重复", type: 1, api: "https://import-ok.example.com/api.php/provide/vod" },
@@ -529,6 +550,7 @@ describe("导入端点", () => {
     const res = await req2("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [{ name: "导入坏站", type: 1, api: "https://bad.example.com/api.php/provide/vod" }],
       }),
     });
@@ -608,6 +630,7 @@ describe("导入端点", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           {
             name: "自带 jar 接口",
@@ -664,6 +687,7 @@ describe("直播与解析器导入（票 21）", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         lives: [
           { name: "导入直播组", url: "https://live-a.example.com/tv.txt", type: "0" },
           { name: "直播二", url: "https://live-b.example.com/tv.txt", epg: "http://epg.xml" },
@@ -697,6 +721,7 @@ describe("直播与解析器导入（票 21）", () => {
     const again = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         lives: [{ name: "导入直播组（改名）", url: "https://live-a.example.com/tv.txt" }],
       }),
     });
@@ -713,6 +738,7 @@ describe("直播与解析器导入（票 21）", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         builtinLiveGroups: [
           {
             name: "内置组",
@@ -739,6 +765,7 @@ describe("直播与解析器导入（票 21）", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         parses: [{ name: "导入解析器", type: 1, url: "https://p.example.com/jx.php" }],
       }),
     });
@@ -751,6 +778,7 @@ describe("直播与解析器导入（票 21）", () => {
     const skipRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         parses: [{ name: "新名", type: 0, url: "https://p.example.com/jx.php" }],
       }),
     });
@@ -762,6 +790,7 @@ describe("直播与解析器导入（票 21）", () => {
     const upRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         parses: [{ name: "新名", type: 2, url: "https://p.example.com/jx.php", overwrite: true }],
       }),
     });
@@ -780,6 +809,7 @@ describe("直播与解析器导入（票 21）", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         spiders: [{ name: "导入爬虫.jar", url: "https://s.example.com/spider.jar;md5;xyz" }],
       }),
     });
@@ -792,6 +822,7 @@ describe("直播与解析器导入（票 21）", () => {
     const skipRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         spiders: [{ name: "新名.jar", url: "https://s.example.com/spider.jar;md5;xyz" }],
       }),
     });
@@ -804,6 +835,7 @@ describe("直播与解析器导入（票 21）", () => {
     const upRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         spiders: [
           { name: "新名.jar", url: "https://s.example.com/spider.jar;md5;xyz", overwrite: true },
         ],
@@ -824,6 +856,7 @@ describe("直播与解析器导入（票 21）", () => {
     const onlyLive = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         lives: [{ name: "纯直播组", url: "https://live-c.example.com/tv.txt" }],
       }),
     });

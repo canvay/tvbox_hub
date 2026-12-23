@@ -9,9 +9,11 @@
  */
 import {
   EXTERNAL_CHECK_STATUSES,
+  LISTING_STATUSES,
   PARSE_TYPES,
   PROFILE_SLUG_PATTERN,
   SITE_TYPES,
+  SOURCE_REF_TYPES,
   SPIDER_TYPES,
 } from "@tvbox-hub/shared";
 
@@ -27,6 +29,18 @@ export interface OpenApiDocument {
 }
 
 const errorResponse = { $ref: "#/components/schemas/Error" };
+
+/* 来源与上架状态（#184）：读取形态与写入形态分开，多个实体共用 */
+const dataSource = { $ref: "#/components/schemas/DataSource" };
+const dataSourceInput = {
+  $ref: "#/components/schemas/DataSourceInput",
+  description: "来源；新建时省略记为手动添加，编辑时省略保持不变",
+};
+const listingStatus = {
+  type: "string",
+  enum: [...LISTING_STATUSES],
+  description: "上架 / 下架状态：listed 上架、unlisted 下架；存量与新建默认下架",
+};
 
 export const openapiSpec: OpenApiDocument = {
   openapi: "3.1.0",
@@ -80,6 +94,47 @@ export const openapiSpec: OpenApiDocument = {
         example: { ok: true },
       },
 
+      /* ------------------------- 来源与上架状态 ------------------------- */
+      DataSource: {
+        type: ["object", "null"],
+        description:
+          "来源：数据的取得身份。null 表示存量数据没有来源记录（界面显示「—」，不视为手动添加）。",
+        required: ["kind", "ref", "name"],
+        properties: {
+          kind: {
+            type: "string",
+            enum: ["manual", "import"],
+            description: "manual 管理员手动添加；import 从外部源解析导入",
+          },
+          ref: {
+            type: ["string", "null"],
+            description:
+              "导入来源的外部源标识（external-config:<id> 或 external-live-source:<id>）；手动添加或没有对应外部源时为 null",
+          },
+          name: {
+            type: ["string", "null"],
+            description: "外部源展示名在导入或修改当时的快照；手动添加或没有对应外部源时为 null",
+          },
+        },
+        example: { kind: "import", ref: "external-config:3", name: "聚合配置" },
+      },
+      DataSourceInput: {
+        description:
+          '来源的写入形态：null 清空来源；"manual" 记为手动添加；{ type, id } 记为从该外部源导入（外部源必须存在）。',
+        oneOf: [
+          { type: "null" },
+          { type: "string", enum: ["manual"] },
+          {
+            type: "object",
+            required: ["type", "id"],
+            properties: {
+              type: { type: "string", enum: [...SOURCE_REF_TYPES] },
+              id: { type: "integer", minimum: 1 },
+            },
+          },
+        ],
+      },
+
       /* ------------------------------ 系统 ------------------------------ */
       PingResponse: {
         type: "object",
@@ -117,6 +172,8 @@ export const openapiSpec: OpenApiDocument = {
           "ext",
           "jarId",
           "spiderType",
+          "source",
+          "listingStatus",
           "createdAt",
           "updatedAt",
         ],
@@ -156,8 +213,10 @@ export const openapiSpec: OpenApiDocument = {
             maxLength: 500,
             description: "js 爬虫源从规则脚本解析出的资源站地址；null 表示未解析或 jar 类型",
           },
-          createdAt: { type: "string", format: "date-time" },
-          updatedAt: { type: "string", format: "date-time" },
+          source: dataSource,
+          listingStatus,
+          createdAt: { type: "string", format: "date-time", description: "添加时间" },
+          updatedAt: { type: "string", format: "date-time", description: "更新时间" },
         },
       },
       HealthCheckRecord: {
@@ -184,7 +243,7 @@ export const openapiSpec: OpenApiDocument = {
       },
       LiveChannel: {
         type: "object",
-        required: ["id", "name", "urls"],
+        required: ["id", "name", "urls", "source", "listingStatus", "createdAt", "updatedAt"],
         properties: {
           id: { type: "integer", minimum: 1 },
           name: { type: "string", maxLength: 50, description: "频道名称（1~50 字）" },
@@ -194,6 +253,10 @@ export const openapiSpec: OpenApiDocument = {
             minItems: 1,
             description: "多路容错播放线路",
           },
+          source: dataSource,
+          listingStatus,
+          createdAt: { type: "string", format: "date-time", description: "添加时间" },
+          updatedAt: { type: "string", format: "date-time", description: "更新时间" },
         },
         example: {
           id: 1,
@@ -203,12 +266,16 @@ export const openapiSpec: OpenApiDocument = {
       },
       LiveGroup: {
         type: "object",
-        required: ["id", "name", "channels"],
+        required: ["id", "name", "channels", "source", "listingStatus", "createdAt", "updatedAt"],
         properties: {
           id: { type: "integer", minimum: 1 },
           name: { type: "string", maxLength: 50, description: "分组名称" },
           password: { type: "string", description: "可选分组密码，TXT 中写作「组名_密码」" },
           channels: { type: "array", items: { $ref: "#/components/schemas/LiveChannel" } },
+          source: dataSource,
+          listingStatus,
+          createdAt: { type: "string", format: "date-time", description: "添加时间" },
+          updatedAt: { type: "string", format: "date-time", description: "更新时间" },
         },
       },
 
@@ -742,6 +809,7 @@ export const openapiSpec: OpenApiDocument = {
             enum: [...SPIDER_TYPES, null],
             description: "type=3 爬虫类型；省略则按 url 自动推断，显式传值（含 null）为手动覆盖",
           },
+          source: dataSourceInput,
         },
         example: {
           name: "示例站点",
@@ -767,18 +835,24 @@ export const openapiSpec: OpenApiDocument = {
             enum: [...SPIDER_TYPES, null],
             description: "手动覆盖爬虫类型；URL 变化后按新地址重新推断",
           },
+          source: dataSourceInput,
         },
         example: { name: "改名后的站点", remark: "新备注" },
       },
       SiteImportRequest: {
         type: "object",
         description:
-          "至少选择一条站点/直播/解析器/spider jar 条目。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，host 不存在则以该 host 为身份与展示名新建。解析器/spider jar 条目可带 overwrite 覆盖同名地址。tag 为外部数据源名称时，会作为标签打到本次导入的站点上。",
+          "至少选择一条站点/直播/解析器/spider jar 条目。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，host 不存在则以该 host 为身份与展示名新建。解析器/spider jar 条目可带 overwrite 覆盖同名地址。本次导入新建的站点、站点接口、频道组、频道与外部直播源都把来源记为 source 指向的外部数据源；命中已有条目时不改动其来源。",
+        required: ["source"],
         properties: {
-          tag: {
-            type: "string",
-            maxLength: 30,
-            description: "统一附加到本次导入站点的标签（如外部数据源名称）",
+          source: {
+            type: "object",
+            required: ["type", "id"],
+            description: "来源外部数据源：导入必须可追溯到来源",
+            properties: {
+              type: { type: "string", enum: ["external-config"] },
+              id: { type: "integer", minimum: 1 },
+            },
           },
           sites: {
             type: "array",
@@ -841,6 +915,7 @@ export const openapiSpec: OpenApiDocument = {
           },
         },
         example: {
+          source: { type: "external-config", id: 3 },
           sites: [
             {
               name: "示例站点",
@@ -871,6 +946,7 @@ export const openapiSpec: OpenApiDocument = {
         properties: {
           name: { type: "string", minLength: 1, maxLength: 50, description: "分组名称" },
           password: { type: "string", description: "可选分组密码" },
+          source: dataSourceInput,
         },
         example: { name: "央视" },
       },
@@ -887,6 +963,7 @@ export const openapiSpec: OpenApiDocument = {
             },
             description: "至少一条播放线路；兼容传入裸地址字符串",
           },
+          source: dataSourceInput,
         },
         example: { name: "CCTV-1", urls: [{ url: "https://example.com/cctv1.m3u8" }] },
       },
@@ -907,6 +984,7 @@ export const openapiSpec: OpenApiDocument = {
               oneOf: [{ type: "string", format: "uri" }, { $ref: "#/components/schemas/LiveLine" }],
             },
           },
+          source: dataSourceInput,
         },
         example: { urls: [{ url: "https://example.com/cctv1-hd.m3u8", name: "高清" }] },
       },
@@ -1372,7 +1450,8 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "listResourceSites",
         summary: "真实站点列表",
-        description: "返回真实站点（互联网影视资源站）及其关联接口条数，host 唯一，name 可重复。",
+        description:
+          "返回真实站点（互联网影视资源站）及其关联接口条数，host 唯一，name 可重复。每条带来源、上架状态、添加时间与更新时间。",
         parameters: [
           {
             name: "search",
@@ -1406,6 +1485,7 @@ export const openapiSpec: OpenApiDocument = {
                   host: { type: "string", description: "资源站身份，域名[:端口]" },
                   name: { type: "string", maxLength: 100, description: "展示名，允许重复" },
                   remark: { type: "string", maxLength: 500, description: "备注" },
+                  source: dataSourceInput,
                 },
               },
             },
@@ -1494,7 +1574,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "updateResourceSite",
         summary: "编辑真实站点",
-        description: "可修改 host、name、备注；host 不可重复，name 允许重复。",
+        description: "可修改 host、name、备注与来源；host 不可重复，name 允许重复。",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
         requestBody: {
           required: true,
@@ -1506,6 +1586,7 @@ export const openapiSpec: OpenApiDocument = {
                   host: { type: "string" },
                   name: { type: "string" },
                   remark: { type: ["string", "null"] },
+                  source: dataSourceInput,
                 },
               },
             },
@@ -1921,19 +2002,19 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "importSiteEntries",
         summary: "执行配置导入",
         description:
-          "按选中条目创建站点/直播频道/解析器/spider jar。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，不存在则以该 host 为身份与展示名新建；直播按组名复用分组；解析器/spider jar 按地址匹配池（overwrite 覆盖更新名称）。关联站点自动检测一次（type 3 无法探测则保持 unknown）。返回各类导入统计与被跳过的条目。",
+          "按选中条目创建站点/直播频道/解析器/spider jar。站点接口按地址判重，地址一致直接跳过；按目标站 host 关联资源站点，不存在则以该 host 为身份与展示名新建；直播按组名复用分组；解析器/spider jar 按地址匹配池（overwrite 覆盖更新名称）。关联站点自动检测一次（type 3 无法探测则保持 unknown）。新建的站点、站点接口、频道组、频道与外部直播源来源记为 body.source 指向的外部数据源。返回各类导入统计与被跳过的条目。",
         requestBody: {
           required: true,
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/SiteImportRequest" },
               example: {
+                source: { type: "external-config", id: 3 },
                 sites: [
                   {
                     name: "示例站点",
                     type: 1,
                     api: "https://example.com/api.php/provide/vod/",
-                    overwrite: false,
                   },
                 ],
                 lives: [{ name: "直播", url: "https://example.com/live.txt" }],
@@ -1948,7 +2029,7 @@ export const openapiSpec: OpenApiDocument = {
               "导入完成，返回 imported / updated / livesImported / parsesImported / parsesUpdated / skipped / checkResults",
           },
           "400": {
-            description: "未提供任何条目或请求体非法",
+            description: "未指明来源外部数据源（或其不存在）、未提供任何条目或请求体非法",
             content: { "application/json": { schema: errorResponse } },
           },
           "401": {
@@ -2598,7 +2679,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "importLiveTxt",
         summary: "导入直播源 TXT",
         description:
-          "解析 TXT 并入库：同名分组归并，同频道（按频道名全局识别）跨组归属、线路合并去重，返回各类统计与解析告警。",
+          "解析 TXT 并入库：同名分组归并，同频道（按频道名全局识别）跨组归属、线路合并去重，返回各类统计与解析告警。新建的频道组与频道来源记为导入（粘贴内容没有对应的外部源，标识与展示名为空）；命中已有条目时不改动其来源。",
         requestBody: {
           required: true,
           content: {
@@ -4109,7 +4190,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "createExternalLiveSource",
         summary: "新建外部直播源",
         description:
-          "创建后自动抓取一次订阅内容并识别 category（txt / m3u）；抓取失败仍创建记录，hasSnapshot 为 false。",
+          "创建后自动抓取一次订阅内容并识别 category（txt / m3u）；抓取失败仍创建记录，hasSnapshot 为 false。不带 source 时来源记为手动添加；外部直播源只记录来源，不设上架 / 下架。",
         responses: {
           "201": { description: "创建成功" },
           "400": {
@@ -4200,6 +4281,7 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["外部直播源"],
         operationId: "updateExternalLiveSource",
         summary: "更新外部直播源",
+        description: "可修改名称、type、epg、playerType 与来源（source）；省略 source 时保持不变。",
         responses: {
           "200": { description: "更新成功" },
           "401": {
@@ -4317,6 +4399,8 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["外部直播源"],
         operationId: "importExternalLiveSourceChannels",
         summary: "勾选频道导入到频道池",
+        description:
+          "只导入提交的组与频道：新建的频道组与频道来源记为从该外部直播源导入；同名归并、合并线路命中的已有条目不改动来源。",
         responses: {
           "200": { description: "导入统计" },
           "400": {

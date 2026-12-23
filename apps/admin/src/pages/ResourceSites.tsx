@@ -6,7 +6,12 @@ import {
   HealthBadge,
   notify,
   PageHeader,
+  sourceColumn,
+  SourceField,
+  sourcePatch,
+  sourceToFormValue,
   StateEmpty,
+  timestampsColumn,
 } from "@/components/common";
 import {
   DataTableBulkActions,
@@ -50,9 +55,16 @@ interface FormState {
   host: string;
   name: string;
   remark: string;
+  /** 来源：见 SourceField 的取值约定 */
+  source: string;
 }
 
-const EMPTY_FORM: FormState = { host: "", name: "", remark: "" };
+const EMPTY_FORM: FormState = {
+  host: "",
+  name: "",
+  remark: "",
+  source: sourceToFormValue({ kind: "manual", ref: null, name: null }),
+};
 const HOST_PATTERN = /^[a-z0-9.-]+(:\d{1,5})?$/i;
 
 function ResourceSitesPage() {
@@ -128,6 +140,7 @@ function ResourceSitesPage() {
           host: form.host.trim(),
           name: form.name.trim(),
           remark: form.remark.trim() || undefined,
+          ...sourcePatch(null, form.source),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -353,6 +366,8 @@ function ResourceSitesPage() {
       enableSorting: false,
       meta: { label: "状态", className: columnWidth.compact },
     },
+    sourceColumn<ResourceSite>(),
+    timestampsColumn<ResourceSite>(),
     {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
@@ -558,6 +573,11 @@ function ResourceSitesPage() {
                   <FieldError id="resource-site-name-error">{formErrors.name}</FieldError>
                 )}
               </Field>
+              <SourceField
+                id="resource-site-source"
+                value={form.source}
+                onChange={(value) => setForm((prev) => ({ ...prev, source: value }))}
+              />
               <Field>
                 <FieldLabel htmlFor="resource-site-remark">备注</FieldLabel>
                 <Textarea

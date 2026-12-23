@@ -1,6 +1,16 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { notify, PageHeader, StateEmpty, ConfirmDialog } from "@/components/common";
+import {
+  sourceColumn,
+  SourceField,
+  sourcePatch,
+  sourceToFormValue,
+  StateEmpty,
+  ConfirmDialog,
+  notify,
+  PageHeader,
+  timestampsColumn,
+} from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -48,6 +58,7 @@ function LiveChannelsPage() {
   const [editingChannel, setEditingChannel] = useState<ChannelRow | null>(null);
   const [channelName, setChannelName] = useState("");
   const [channelLines, setChannelLines] = useState("");
+  const [channelSource, setChannelSource] = useState("");
   const [channelErrors, setChannelErrors] = useState<{
     name?: string;
     lines?: string;
@@ -89,6 +100,7 @@ function LiveChannelsPage() {
     setEditingChannel(channel);
     setChannelName(channel?.name ?? "");
     setChannelLines(channel?.urls.length ? serializeLiveLinesText(channel.urls) : "");
+    setChannelSource(sourceToFormValue(channel?.source));
     setChannelErrors({});
     setChannelModalOpen(true);
   }, []);
@@ -114,6 +126,7 @@ function LiveChannelsPage() {
           body: JSON.stringify({
             name: channelName.trim(),
             urls: parseLiveLinesText(channelLines).lines,
+            ...sourcePatch(editingChannel?.source, channelSource),
           }),
         },
       );
@@ -218,6 +231,8 @@ function LiveChannelsPage() {
         enableSorting: false,
         meta: { label: "线路", className: "w-72", tdClassName: "truncate" },
       },
+      sourceColumn<ChannelRow>(),
+      timestampsColumn<ChannelRow>(),
       {
         id: "actions",
         header: () => null,
@@ -360,6 +375,12 @@ function LiveChannelsPage() {
                   }}
                 />
               </Field>
+              <SourceField
+                id="channel-source"
+                value={channelSource}
+                onChange={setChannelSource}
+                allowUnset={editingChannel !== null}
+              />
               {channelErrors.form && <FieldError>{channelErrors.form}</FieldError>}
               <DialogFooter>
                 <Button

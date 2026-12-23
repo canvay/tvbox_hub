@@ -11,6 +11,9 @@ const authConfig = {
   ttlHours: 1,
 };
 
+/** 配置导入必须指明来源外部数据源（#184）：用到导入的用例自建一个并记下 id */
+let IMPORT_SOURCE: { type: "external-config"; id: number };
+
 async function makeApp(fetchFn?: typeof fetch) {
   const appDb = createDb(":memory:");
   migrateDb(appDb);
@@ -466,6 +469,18 @@ describe("导入地址判重（地址一致跳过）", () => {
   it("地址一致直接跳过，备注/站点关联/检测历史不受影响；overwrite 也不覆盖", async () => {
     const { req, appDb } = await makeApp(okFetch);
 
+    // 配置导入必须指明来源外部数据源（#184）：本用例专用一个，不影响其他用例的列表断言
+    const config = await req("/api/external-configs", {
+      method: "POST",
+      // text 复用为快照，不请求网络
+      body: JSON.stringify({
+        name: "测试外部数据源",
+        url: "https://hub.example.com/c.json",
+        text: "{}",
+      }),
+    });
+    IMPORT_SOURCE = { type: "external-config", id: ((await config.json()) as { id: number }).id };
+
     // 预置：一个带备注、所属站点有检测记录的接口
     const created = (await (
       await req("/api/sites", {
@@ -501,6 +516,7 @@ describe("导入地址判重（地址一致跳过）", () => {
     const skipRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [{ name: "新名", type: 1, api: "https://good.example.com/api.php/provide/vod" }],
       }),
     });
@@ -517,6 +533,7 @@ describe("导入地址判重（地址一致跳过）", () => {
     const againRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           {
             name: "新名",
@@ -561,6 +578,7 @@ describe("导入地址判重（地址一致跳过）", () => {
     const dupeRes = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           {
             name: "A",

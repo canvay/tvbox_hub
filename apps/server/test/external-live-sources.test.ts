@@ -3,6 +3,7 @@ import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import { upsertExternalLiveSource } from "../src/routes/external-live-sources.js";
+import { importedSource } from "../src/source.js";
 import type { ExternalLiveSource, LiveGroup, ParsedLiveGroup } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -87,11 +88,15 @@ describe("外部直播源 type 固定为 0", () => {
 
   it("导入源保留其 type，编辑不传 type 不改写既有类型", async () => {
     const { req, appDb } = await makeApp();
-    await upsertExternalLiveSource(appDb.db, {
-      name: "导入源",
-      url: "https://import.example.com/tv.txt",
-      type: "5",
-    });
+    await upsertExternalLiveSource(
+      appDb.db,
+      {
+        name: "导入源",
+        url: "https://import.example.com/tv.txt",
+        type: "5",
+      },
+      importedSource({ type: "external-config", id: 1, name: "测试配置" }),
+    );
     const imported = (
       (await (await req("/api/external-live-sources")).json()) as {
         items: ExternalLiveSource[];

@@ -216,6 +216,10 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   /* 断言外部订阅落成外部直播源，解析器与 spider jar 已落库 */
   await clickNavLink(page, "直播源");
   await expect(page.getByRole("row", { name: /e2e配置直播组/ })).toBeVisible();
+  // #184：全量导入落成的外部直播源，来源记为导入它的外部数据源
+  await expect(
+    page.getByRole("row", { name: /e2e配置直播组/ }).getByText("导入 · e2e外部数据源"),
+  ).toBeVisible();
   await page.getByRole("link", { name: "解析" }).click();
   await expect(page.getByText("e2e导入解析器").first()).toBeVisible();
   await clickNavLink(page, "爬虫包");
@@ -229,4 +233,10 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByRole("row", { name: /e2e导入站甲/ })).toHaveCount(0);
   const rowB = page.getByRole("row", { name: /e2e导入站乙/ });
   await expect(rowB).toBeVisible();
+  // #184：手动建的接口来源是「手动添加」，导入建的接口来源是「导入 · 外部数据源名」；
+  // 地址命中被跳过的条目保持原来源
+  await expect(rowOldA.getByText("手动添加", { exact: true })).toBeVisible();
+  await expect(rowB.getByText("导入 · e2e外部数据源", { exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "来源" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "时间" })).toBeVisible();
 });

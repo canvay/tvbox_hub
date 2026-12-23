@@ -88,6 +88,32 @@ export interface LastCheckInfo {
   checkedAt: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* 来源与上架状态                                                      */
+/* ------------------------------------------------------------------ */
+
+/** 上架 / 下架：数据是否经人工确认无误的整理状态，适用于站点、站点接口、频道、频道组 */
+export const LISTING_STATUSES = ["listed", "unlisted"] as const;
+export type ListingStatus = (typeof LISTING_STATUSES)[number];
+
+/** 可作为导入来源的外部源类型：外部数据源（配置地址）与外部直播源 */
+export const SOURCE_REF_TYPES = ["external-config", "external-live-source"] as const;
+export type SourceRefType = (typeof SOURCE_REF_TYPES)[number];
+
+/**
+ * 来源：数据的取得身份。kind=manual 为管理员手动添加；kind=import 为从外部源解析导入，
+ * ref 为外部源标识（`<类型>:<id>`），name 为导入或修改当时的外部源展示名快照。
+ * 存量数据没有来源记录，API 中以 null 表示。
+ */
+export interface DataSource {
+  kind: "manual" | "import";
+  ref: string | null;
+  name: string | null;
+}
+
+/** 来源的写入形态：null 清空来源；"manual" 手动添加；对象表示从指定外部源导入 */
+export type DataSourceInput = null | "manual" | { type: SourceRefType; id: number };
+
 /** 真实站点（互联网影视资源站）：以 host 为身份，下挂多个站点接口 */
 export interface ResourceSite {
   id: number;
@@ -105,6 +131,10 @@ export interface ResourceSite {
   healthStatus: HealthStatus;
   /** 最近一次检测结果（null 表示从未测过） */
   lastCheck: LastCheckInfo | null;
+  /** 来源；null 表示存量数据未记录 */
+  source: DataSource | null;
+  /** 上架 / 下架状态 */
+  listingStatus: ListingStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -134,6 +164,10 @@ export interface Site {
   siteId?: number | null;
   /** 所属真实站点名称；null 表示未关联 */
   siteName?: string | null;
+  /** 来源；null 表示存量数据未记录 */
+  source: DataSource | null;
+  /** 上架 / 下架状态 */
+  listingStatus: ListingStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -151,6 +185,8 @@ export interface CreateSiteInput {
   spiderType?: SpiderType | null;
   /** 所属真实站点；显式传 null 表示解除关联，省略则按 host 自动匹配 */
   siteId?: number | null;
+  /** 来源；新建省略时记为手动添加，编辑省略时保持不变 */
+  source?: DataSourceInput;
 }
 
 export type UpdateSiteInput = Partial<CreateSiteInput>;
@@ -1000,6 +1036,12 @@ export interface LiveChannel {
   id: number;
   name: string;
   urls: LiveLine[];
+  /** 来源；null 表示存量数据未记录 */
+  source: DataSource | null;
+  /** 上架 / 下架状态 */
+  listingStatus: ListingStatus;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** 直播频道分组（含频道列表） */
@@ -1008,6 +1050,12 @@ export interface LiveGroup {
   name: string;
   password?: string;
   channels: LiveChannel[];
+  /** 来源；null 表示存量数据未记录 */
+  source: DataSource | null;
+  /** 上架 / 下架状态 */
+  listingStatus: ListingStatus;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** 解析出的分组（未入库的中间形态） */
@@ -1359,6 +1407,10 @@ export interface ExternalLiveSource {
   healthStatus: HealthStatus;
   /** 最近一次连通性检测结果；从未检测时为 null */
   lastCheck: LastCheckInfo | null;
+  /** 来源；null 表示存量数据未记录。外部直播源只记来源，不设上架 / 下架 */
+  source: DataSource | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** 外部直播源连通性探测结果：即时返回，同时写入健康状态；不解析内容、不改写快照 */

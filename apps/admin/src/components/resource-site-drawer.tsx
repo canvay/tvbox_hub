@@ -1,5 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ConfirmDialog, HealthBadge, notify, StateEmpty } from "@/components/common";
+import {
+  ConfirmDialog,
+  formatSource,
+  HealthBadge,
+  notify,
+  SourceField,
+  sourcePatch,
+  sourceToFormValue,
+  StateEmpty,
+  TimestampsCell,
+} from "@/components/common";
 import type { ResourceSite, ResourceSiteDetail, Site } from "@tvbox-hub/shared";
 import { SITE_TYPE_LABELS } from "@tvbox-hub/shared";
 import { Plus, Trash2 } from "lucide-react";
@@ -32,6 +42,8 @@ interface SiteFormState {
   host: string;
   name: string;
   remark: string;
+  /** 来源：见 SourceField 的取值约定 */
+  source: string;
 }
 
 async function fetchSiteDetail(siteId: number): Promise<ResourceSiteDetail> {
@@ -59,7 +71,12 @@ export function ResourceSiteDrawer({
   const readOnly = mode === "view";
   const [detail, setDetail] = useState<ResourceSiteDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const [siteForm, setSiteForm] = useState<SiteFormState>({ host: "", name: "", remark: "" });
+  const [siteForm, setSiteForm] = useState<SiteFormState>({
+    host: "",
+    name: "",
+    remark: "",
+    source: sourceToFormValue(null),
+  });
   const [siteErrors, setSiteErrors] = useState<
     Partial<Record<keyof SiteFormState | "form", string>>
   >({});
@@ -92,6 +109,7 @@ export function ResourceSiteDrawer({
           host: body.site.host,
           name: body.site.name,
           remark: body.site.remark ?? "",
+          source: sourceToFormValue(body.site.source),
         });
       })
       .catch((err: unknown) => {
@@ -134,6 +152,7 @@ export function ResourceSiteDrawer({
           host: siteForm.host.trim(),
           name: siteForm.name.trim(),
           remark: siteForm.remark.trim() || null,
+          ...sourcePatch(detail.site.source, siteForm.source),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as ResourceSite & { error?: string };
@@ -150,6 +169,7 @@ export function ResourceSiteDrawer({
                 host: body.host,
                 name: body.name,
                 remark: body.remark,
+                source: body.source,
                 updatedAt: body.updatedAt,
               },
             }
@@ -159,6 +179,7 @@ export function ResourceSiteDrawer({
         host: body.host,
         name: body.name,
         remark: body.remark ?? "",
+        source: sourceToFormValue(body.source),
       });
       notify.success("站点已更新");
       await onChanged();
@@ -485,6 +506,15 @@ export function ResourceSiteDrawer({
                             </dd>
                             <dt className="text-muted-foreground">备注</dt>
                             <dd className="min-w-0 truncate">{detail.site.remark ?? "-"}</dd>
+                            <dt className="text-muted-foreground">来源</dt>
+                            <dd className="min-w-0 truncate">{formatSource(detail.site.source)}</dd>
+                            <dt className="text-muted-foreground">时间</dt>
+                            <dd className="text-xs text-muted-foreground">
+                              <TimestampsCell
+                                createdAt={detail.site.createdAt}
+                                updatedAt={detail.site.updatedAt}
+                              />
+                            </dd>
                           </dl>
                         </div>
                       ) : (
@@ -537,6 +567,14 @@ export function ResourceSiteDrawer({
                                 </FieldError>
                               )}
                             </Field>
+                            <SourceField
+                              id="drawer-site-source"
+                              value={siteForm.source}
+                              onChange={(value) =>
+                                setSiteForm((prev) => ({ ...prev, source: value }))
+                              }
+                              allowUnset
+                            />
                             <Field>
                               <FieldLabel htmlFor="drawer-site-remark">备注</FieldLabel>
                               <Textarea

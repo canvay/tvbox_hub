@@ -3,9 +3,11 @@ import { and, asc, desc, eq, inArray, like, max, sql } from "drizzle-orm";
 import type { AppDatabase } from "../db/index.js";
 import { healthChecks, resourceSites, sites } from "../db/schema.js";
 import { checkHostConnectivity } from "../health/check.js";
+import { resolveSourceForCreate, resolveSourceInput, sourceSet, sourceToDto } from "../source.js";
 import type {
   HealthStatus,
   LastCheckInfo,
+  ListingStatus,
   ResourceSite,
   ResourceSiteDetail,
   Site,
@@ -41,6 +43,8 @@ function toDto(
     interfaceCount,
     healthStatus: row.healthStatus as HealthStatus,
     lastCheck,
+    source: sourceToDto(row),
+    listingStatus: row.listingStatus as ListingStatus,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -280,9 +284,17 @@ export function registerResourceSiteRoutes(
       return c.json({ error: "host 已存在" }, 409);
     }
 
+    // 不带来源时记为管理员手动添加；新建默认下架（列默认值）
+    const source = await resolveSourceForCreate(db, b.source);
+    if (!source.ok) return c.json({ error: source.error }, 400);
     const [row] = await db
       .insert(resourceSites)
-      .values({ host, name, remark: remark || null })
+      .values({
+        host,
+        name,
+        remark: remark || null,
+        ...sourceSet(source.value),
+      })
       .returning();
     return c.json(await dto(row!), 201);
   });
@@ -301,6 +313,13 @@ export function registerResourceSiteRoutes(
     }
     const b = body as Record<string, unknown>;
     const patch: Partial<typeof resourceSites.$inferInsert> = {};
+
+    // 来源可改：未传 source 时保持不变
+    if (b.source !== undefined) {
+      const source = await resolveSourceInput(db, b.source);
+      if (!source.ok) return c.json({ error: source.error }, 400);
+      Object.assign(patch, sourceSet(source.value));
+    }
 
     if (b.host !== undefined) {
       const host = normalizeHost(b.host);
@@ -404,6 +423,8 @@ export function registerResourceSiteRoutes(
         host: r.host,
         siteId: r.siteId,
         siteName: row.name,
+        source: sourceToDto(r),
+        listingStatus: r.listingStatus as ListingStatus,
         createdAt: r.createdAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
       })),

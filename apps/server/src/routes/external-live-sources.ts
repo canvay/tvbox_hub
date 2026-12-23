@@ -15,6 +15,14 @@ import { externalLiveSources } from "../db/schema.js";
 import { fetchConfigText } from "../config-fetch.js";
 import { importParsedGroups } from "./lives.js";
 import { TVBOX_UA } from "../user-agent.js";
+import {
+  importedSource,
+  resolveSourceForCreate,
+  resolveSourceInput,
+  sourceSet,
+  sourceToDto,
+  type SourceColumns,
+} from "../source.js";
 
 const CHECK_TIMEOUT_MS = 8000;
 const BATCH_MAX = 100;
@@ -95,6 +103,9 @@ function toDto(row: typeof externalLiveSources.$inferSelect): ExternalLiveSource
           checkedAt: row.lastCheckedAt.toISOString(),
         }
       : null,
+    source: sourceToDto(row),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 
@@ -121,10 +132,14 @@ async function refreshSnapshot(
   return { text: fetched.text, via: fetched.via, fetchedAt: now.toISOString(), category };
 }
 
-/** 外部订阅条目落库：url 唯一，重复导入即更新属性而非新建 */
+/**
+ * 外部订阅条目落库：url 唯一，重复导入即更新属性而非新建。
+ * source 只写到新建的记录上；地址命中已有记录时不改动它的来源。
+ */
 export async function upsertExternalLiveSource(
   db: AppDatabase["db"],
   entry: ParsedLiveEntry,
+  source: SourceColumns,
 ): Promise<{ id: number; created: boolean }> {
   const [existing] = await db
     .select()
@@ -143,7 +158,7 @@ export async function upsertExternalLiveSource(
   }
   const [row] = await db
     .insert(externalLiveSources)
-    .values({ ...values, url: entry.url })
+    .values({ ...values, url: entry.url, ...sourceSet(source) })
     .returning();
   return { id: row!.id, created: true };
 }
@@ -197,7 +212,7 @@ export function registerExternalLiveSourceRoutes(
 
   router.post("/", async (c) => {
     const body = await c.req
-      .json<{ name?: string; url?: string; epg?: string; playerType?: number }>()
+      .json<{ name?: string; url?: string; epg?: string; playerType?: number; source?: unknown }>()
       .catch(() => null);
     const name = body?.name?.trim();
     const url = body?.url?.trim();
@@ -209,6 +224,8 @@ export function registerExternalLiveSourceRoutes(
       .from(externalLiveSources)
       .where(eq(externalLiveSources.url, url));
     if (dupe) return c.json({ error: "该订阅地址已存在" }, 409);
+    const source = await resolveSourceForCreate(db, body?.source);
+    if (!source.ok) return c.json({ error: source.error }, 400);
     const [row] = await db
       .insert(externalLiveSources)
       .values({
@@ -217,6 +234,8 @@ export function registerExternalLiveSourceRoutes(
         type: "0",
         epg: body?.epg?.trim() || null,
         playerType: body?.playerType ?? null,
+        // 不带来源时记为手动添加；外部直播源只记来源，不设上架 / 下架
+        ...sourceSet(source.value),
       })
       .returning();
     // 首次添加自动抓取一次并识别格式；失败仍保留记录，后续可显式「重新拉取」补抓
@@ -246,6 +265,8 @@ export function registerExternalLiveSourceRoutes(
         type?: string | null;
         epg?: string | null;
         playerType?: number | null;
+        /** 来源：可改为手动添加、某个外部源，或清空；省略表示不改动 */
+        source?: unknown;
       }>()
       .catch(() => null);
     const patch: Partial<typeof externalLiveSources.$inferInsert> & { updatedAt: Date } = {
@@ -258,6 +279,11 @@ export function registerExternalLiveSourceRoutes(
     if (body?.type !== undefined) patch.type = body.type?.trim() || null;
     if (body?.epg !== undefined) patch.epg = body.epg?.trim() || null;
     if (body?.playerType !== undefined) patch.playerType = body.playerType ?? null;
+    if (body?.source !== undefined) {
+      const source = await resolveSourceInput(db, body.source);
+      if (!source.ok) return c.json({ error: source.error }, 400);
+      Object.assign(patch, sourceSet(source.value));
+    }
     const [row] = await db
       .update(externalLiveSources)
       .set(patch)
@@ -375,7 +401,16 @@ export function registerExternalLiveSourceRoutes(
       });
     }
     if (groups.length === 0) return c.json({ error: "没有可导入的频道" }, 400);
-    const stats = await importParsedGroups(db, groups);
+    // 新建的频道组与频道记为从该外部直播源导入
+    const stats = await importParsedGroups(
+      db,
+      groups,
+      importedSource({
+        type: "external-live-source",
+        id: record.id,
+        name: record.name,
+      }),
+    );
     return c.json({ ...stats, importedFrom: record.url });
   });
 
