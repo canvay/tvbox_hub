@@ -6,7 +6,7 @@
 
 ## 解决方案
 
-在 `apps/admin` 内用 `@storybook/react-vite` 接入 Storybook 11，复用 admin 的 Vite alias、Tailwind 4 插件与 `index.css`；story 集中放在 `apps/admin/src/stories/`（镜像 `ui/` 与 `common/` 结构），与组件实现分离，并加一个设计 token story。仅本地脚本，不接 CI/部署。文档沉淀为 ADR-0010 与 GLOSSARY 术语。
+在 `apps/admin` 内用 `@storybook/react-vite` 接入 Storybook 11，复用 admin 的 Vite alias、Tailwind 4 插件与 `index.css`；story 集中放在 `apps/admin/src/stories/`（镜像 `ui/` 与 `common/` 结构），与组件实现分离，并加一个设计 token story。仅本地脚本，不接 CI/部署。文档沉淀为 ADR-0015 与 GLOSSARY 术语。
 
 ## 用户故事
 
@@ -27,7 +27,7 @@
 6. **token 可视化**：加「设计 token」story，从 `index.css` 变量渲染色板/间距/圆角/层级。
 7. **TypeScript 文档生成**：TS 已升到 7.1.2，设 `docgenSpecifier: '@typescript/native'` 走原生 docgen；不启用 `react-docgen` 回退。
 8. **addon**：最小配置（essentials + docs），不启用 a11y/test。
-9. **文档**：已写 ADR-0010 与 GLOSSARY 术语「组件目录（Storybook）」。
+9. **文档**：已写 ADR-0015 与 GLOSSARY 术语「组件目录（Storybook）」。
 
 ## 测试决策
 

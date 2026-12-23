@@ -27,7 +27,7 @@
 2. **结构**：目录镜像组件分类——`stories/ui/`、`stories/common/`；`tokens.stories.tsx` 放在 `stories/` 根。不额外做更深层嵌套。
 3. **迁移方式**：采用 expand–contract 顺序。当前 glob `../src/**/*.stories.@(ts|tsx)` 已同时匹配新旧位置，因此分批迁移期间 Storybook 始终可用；全部迁移完成后再把 glob 收窄为 `../src/stories/**/*.stories.@(ts|tsx)`。
 4. **导入**：story 内对组件的相对导入（如 `./button`）统一改为 `@/components/...` 别名导入，消除对目录层级的依赖。
-5. **文档**：更新 GLOSSARY「组件目录（Storybook）」术语与 `docs/specs/storybook-component-preview.md` 决策 #4，删除「co-locate / CLI 例外」相关表述；ADR-0010 若含位置描述则同步更新。
+5. **文档**：更新 GLOSSARY「组件目录（Storybook）」术语与 `docs/specs/storybook-component-preview.md` 决策 #4，删除「co-locate / CLI 例外」相关表述；ADR-0015 若含位置描述则同步更新。
 6. **范围**：只移动 story 文件、改 glob 与导入；不改 story 内容/变体、不改组件实现、不改 `index.css` token、不接 CI/部署。
 7. **验收 seam**：沿用 admin 的 `build-storybook` 脚本作为唯一验收入口，不引入新测试框架。
 

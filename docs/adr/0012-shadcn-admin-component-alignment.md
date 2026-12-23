@@ -1,5 +1,10 @@
 # ADR-0012：共同组件采用挂靠式对齐而非替换实现
 
+- 状态：Accepted
+- 日期：2026-12-18
+- 相关：`docs/specs/ui-components-shadcn-alignment.md`、ADR-0009、ADR-0010、ADR-0011
+- 后续修订（ADR-0010）：下文「配色仍由『锌灰极简』基座决定」的表述已被取代——配色与背景令牌后由 ADR-0010 改为照搬 shadcn-admin 的 slate 系 OKLCH 精确色值；挂靠式对齐与保留本地 API / 语义变体的决策不变。
+
 管理端 24 个与 `shadcn-admin` 同名的 UI 组件采用**挂靠式对齐**——保留本地 `forwardRef` API、自定义语义变体（button `link-danger`/`icon-sm`、badge 状态色、alert 状态变体、avatar `size`/`AvatarBadge`）、紧凑尺寸与 outline 焦点环，只把内部 class 与结构标记改成参照物的语义形式并挂靠既有 token 别名；配色仍由「锌灰极简」基座决定，`radix-ui` 统一包不变，调用方零改动。理由：token 基座是刻意保留自有色值的映射式对齐（ADR-0009），照搬参照物源码会推翻基座、删除大量在用的业务语义变体、把改动扩散到几十处页面与 story；而样式与交互层面完全可以在不换 API 的前提下贴近参照物。
 
 ## Considered Options
