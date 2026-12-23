@@ -9,7 +9,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowLeftRight, GripVertical, Plus, Settings, Trash2 } from "lucide-react";
 import type { ResourceSite, Site } from "@tvbox-hub/shared";
 import { JAR_LINK_SYMBOL } from "@tvbox-hub/shared";
-import { ConfirmDialog, StateEmpty } from "@/components/common";
+import { ConfirmDialog, StateEmpty, TruncatedText } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableRowActions,
@@ -339,14 +339,14 @@ export function SiteMembersEditor({
       accessorFn: (row) => `${row.name} ${row.siteName ?? ""}`,
       header: "名称",
       cell: ({ row }) => (
-        <div className="truncate">
-          <div className="font-medium">{row.original.name}</div>
+        <div className="min-w-0">
+          <TruncatedText text={row.original.name} className="font-medium" />
           {row.original.siteName && (
-            <div className="text-xs text-muted-foreground">{row.original.siteName}</div>
+            <TruncatedText text={row.original.siteName} className="text-xs text-muted-foreground" />
           )}
         </div>
       ),
-      meta: { label: "名称", className: "w-48", tdClassName: "truncate" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       id: "interface",

@@ -513,6 +513,7 @@ export function ResourceSiteDrawer({
                               <TimestampsCell
                                 createdAt={detail.site.createdAt}
                                 updatedAt={detail.site.updatedAt}
+                                showCreated
                               />
                             </dd>
                           </dl>

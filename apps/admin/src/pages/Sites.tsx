@@ -16,6 +16,7 @@ import {
 } from "@tanstack/react-table";
 import {
   ConfirmDialog,
+  NameCell,
   notify,
   PageHeader,
   sourceColumn,
@@ -360,7 +361,7 @@ function SitesPage() {
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
-      cell: ({ row }) => row.original.name,
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
     {
@@ -439,17 +440,6 @@ function SitesPage() {
     },
     sourceColumn<Site>(),
     timestampsColumn<Site>(),
-    {
-      accessorKey: "remark",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
-      cell: ({ row }) => row.original.remark ?? "-",
-      enableSorting: false,
-      meta: {
-        label: "备注",
-        className: columnWidth.remark,
-        tdClassName: "truncate text-muted-foreground",
-      },
-    },
     {
       id: "actions",
       header: () => null,

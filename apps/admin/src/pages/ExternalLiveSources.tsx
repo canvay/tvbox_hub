@@ -18,6 +18,7 @@ import {
   ConfirmDialog,
   HEALTH_STATUS_META,
   HealthBadge,
+  NameCell,
   notify,
   PageHeader,
   sourceColumn,
@@ -329,7 +330,7 @@ function ExternalLiveSourcesPage() {
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {

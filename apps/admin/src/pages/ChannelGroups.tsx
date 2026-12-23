@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   formatSource,
+  NameCell,
   notify,
   PageHeader,
   sourceColumn,
@@ -504,8 +505,8 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="组名" />,
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      meta: { label: "组名", className: "w-40 max-w-40", tdClassName: "truncate" },
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
+      meta: { label: "组名", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       id: "channels",
