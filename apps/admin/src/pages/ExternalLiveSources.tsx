@@ -20,7 +20,12 @@ import {
   HealthBadge,
   notify,
   PageHeader,
+  sourceColumn,
+  SourceField,
+  sourcePatch,
+  sourceToFormValue,
   StateEmpty,
+  timestampsColumn,
 } from "@/components/common";
 import {
   DataTableBulkActions,
@@ -63,6 +68,8 @@ interface FormState {
   url: string;
   epg: string;
   playerType: string;
+  /** 来源：见 SourceField 的取值约定 */
+  source: string;
 }
 
 const PLAYER_TYPE_NONE = "__none__";
@@ -79,6 +86,7 @@ const EMPTY: FormState = {
   url: "",
   epg: "",
   playerType: PLAYER_TYPE_NONE,
+  source: sourceToFormValue({ kind: "manual", ref: null, name: null }),
 };
 
 /** 从订阅地址提取文件名作为默认名称：去 query/hash 与尾部斜杠，保留扩展名并解码 */
@@ -144,6 +152,7 @@ function ExternalLiveSourcesPage() {
       url: item?.url ?? "",
       epg: item?.epg ?? "",
       playerType: item?.playerType != null ? String(item.playerType) : PLAYER_TYPE_NONE,
+      source: sourceToFormValue(item?.source),
     });
     setNameTouched(false);
     setError(null);
@@ -167,6 +176,7 @@ function ExternalLiveSourcesPage() {
             ...(!editing ? { url: form.url.trim() } : {}),
             epg: form.epg.trim(),
             playerType: form.playerType === PLAYER_TYPE_NONE ? null : Number(form.playerType),
+            ...sourcePatch(editing?.source, form.source),
           }),
         },
       );
@@ -335,6 +345,8 @@ function ExternalLiveSourcesPage() {
       enableSorting: false,
       meta: { label: "格式", className: columnWidth.short },
     },
+    sourceColumn<ExternalLiveSource>(),
+    timestampsColumn<ExternalLiveSource>(),
     {
       accessorKey: "url",
       header: "订阅地址",
@@ -533,6 +545,13 @@ function ExternalLiveSourcesPage() {
                   }}
                 />
               </Field>
+              <SourceField
+                id="els-source"
+                value={form.source}
+                onChange={(value) => setForm({ ...form, source: value })}
+                allowUnset={editing !== null}
+                exclude={editing ? { type: "external-live-source", id: editing.id } : undefined}
+              />
               <Field>
                 <FieldLabel htmlFor="els-epg">epg</FieldLabel>
                 <Input

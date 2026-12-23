@@ -1,4 +1,5 @@
 import {
+  index,
   integer,
   primaryKey,
   sqliteTable,
@@ -7,31 +8,60 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 /**
+ * 「来源」三列（#184）：区分管理员手动添加与从哪个外部源解析导入。
+ * 存量数据三列全部为 null（界面显示「—」，不得显示成手动添加）。
+ */
+function sourceColumns() {
+  return {
+    /** manual = 管理员手动添加；import = 从外部源解析导入；null = 存量未记录 */
+    sourceType: text("source_type"),
+    /** 导入来源的外部源标识：external-config:<id> 或 external-live-source:<id>；手动添加为 null */
+    sourceRef: text("source_ref"),
+    /** 外部源展示名在导入或修改当时的快照；手动添加为 null */
+    sourceName: text("source_name"),
+  };
+}
+
+/** 上架 / 下架状态（listed / unlisted）：只用于站点、站点接口、频道、频道组，新建默认下架 */
+function listingStatusColumn() {
+  return text("listing_status").notNull().default("unlisted");
+}
+
+/**
  * 真实站点（互联网影视资源站）：以 host 为唯一身份；name 为展示名，允许重复。
  * 一个真实站点可下挂多个站点接口（sites 表）。
  */
-export const resourceSites = sqliteTable("resource_sites", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  /** 资源站身份：域名[:端口]（小写） */
-  host: text("host").notNull().unique(),
-  /** TVBox 站点列表展示名，允许重复 */
-  name: text("name").notNull(),
-  /** 检测时抓取到的站点图标地址（http(s) URL）；null 表示未抓到 */
-  iconUrl: text("icon_url"),
-  /** 代表该站点的默认接口；未设置时取创建最早的接口，删除该接口时置空 */
-  defaultInterfaceId: integer("default_interface_id").references((): AnySQLiteColumn => sites.id, {
-    onDelete: "set null",
-  }),
-  remark: text("remark"),
-  /** 站点健康状态：unknown | ok | failed（检测只探 host 连通性） */
-  healthStatus: text("health_status").notNull().default("unknown"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
+export const resourceSites = sqliteTable(
+  "resource_sites",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** 资源站身份：域名[:端口]（小写） */
+    host: text("host").notNull().unique(),
+    /** TVBox 站点列表展示名，允许重复 */
+    name: text("name").notNull(),
+    /** 检测时抓取到的站点图标地址（http(s) URL）；null 表示未抓到 */
+    iconUrl: text("icon_url"),
+    /** 代表该站点的默认接口；未设置时取创建最早的接口，删除该接口时置空 */
+    defaultInterfaceId: integer("default_interface_id").references(
+      (): AnySQLiteColumn => sites.id,
+      {
+        onDelete: "set null",
+      },
+    ),
+    remark: text("remark"),
+    /** 站点健康状态：unknown | ok | failed（检测只探 host 连通性） */
+    healthStatus: text("health_status").notNull().default("unknown"),
+    ...sourceColumns(),
+    listingStatus: listingStatusColumn(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index("resource_sites_listing_status_idx").on(t.listingStatus)],
+);
 
 export type ResourceSiteRow = typeof resourceSites.$inferSelect;
 export type NewResourceSiteRow = typeof resourceSites.$inferInsert;
@@ -40,34 +70,40 @@ export type NewResourceSiteRow = typeof resourceSites.$inferInsert;
  * 站点接口表（源池）：一条具体接入。是否进入某个方案的配置由方案成员关系决定。
  * 通过 siteId 关联到真实站点；host 仅作解析出的资源站地址，身份以所属站点为准。
  */
-export const sites = sqliteTable("sites", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  /** TVBox 站点接入类型 0/1/3/4（见 shared SITE_TYPES） */
-  type: integer("type").notNull(),
-  url: text("url").notNull(),
-  /** 所属真实站点；null 表示未关联。删除站点时仅解除关联，不删除接口 */
-  siteId: integer("site_id").references((): AnySQLiteColumn => resourceSites.id, {
-    onDelete: "set null",
-  }),
-  remark: text("remark"),
-  /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
-  ext: text("ext"),
-  /** Java 站点接口绑定的 Jar 包；删除包时解除绑定 */
-  jarId: integer("jar_id").references((): AnySQLiteColumn => spiderJars.id, {
-    onDelete: "set null",
-  }),
-  /** type=3 爬虫源的引擎分类：js / python / java / http / unknown；非爬虫源为 null */
-  spiderType: text("spider_type"),
-  /** js 爬虫源从规则脚本解析出的资源站地址（域名或 URL，null 表示未解析） */
-  host: text("host"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
+export const sites = sqliteTable(
+  "sites",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    /** TVBox 站点接入类型 0/1/3/4（见 shared SITE_TYPES） */
+    type: integer("type").notNull(),
+    url: text("url").notNull(),
+    /** 所属真实站点；null 表示未关联。删除站点时仅解除关联，不删除接口 */
+    siteId: integer("site_id").references((): AnySQLiteColumn => resourceSites.id, {
+      onDelete: "set null",
+    }),
+    remark: text("remark"),
+    /** 扩展参数（透传给爬虫/解析接口；JSON 字符串或地址） */
+    ext: text("ext"),
+    /** Java 站点接口绑定的 Jar 包；删除包时解除绑定 */
+    jarId: integer("jar_id").references((): AnySQLiteColumn => spiderJars.id, {
+      onDelete: "set null",
+    }),
+    /** type=3 爬虫源的引擎分类：js / python / java / http / unknown；非爬虫源为 null */
+    spiderType: text("spider_type"),
+    /** js 爬虫源从规则脚本解析出的资源站地址（域名或 URL，null 表示未解析） */
+    host: text("host"),
+    ...sourceColumns(),
+    listingStatus: listingStatusColumn(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index("sites_listing_status_idx").on(t.listingStatus)],
+);
 
 export type SiteRow = typeof sites.$inferSelect;
 export type NewSiteRow = typeof sites.$inferInsert;
@@ -111,33 +147,45 @@ export type ConfigVersionRow = typeof configVersions.$inferSelect;
 export type NewConfigVersionRow = typeof configVersions.$inferInsert;
 
 /** 直播频道分组（直播源的展示容器，频道以多对多方式加入组） */
-export const liveGroups = sqliteTable("live_groups", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  password: text("password"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
+export const liveGroups = sqliteTable(
+  "live_groups",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    password: text("password"),
+    ...sourceColumns(),
+    listingStatus: listingStatusColumn(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index("live_groups_listing_status_idx").on(t.listingStatus)],
+);
 
 export type LiveGroupRow = typeof liveGroups.$inferSelect;
 export type NewLiveGroupRow = typeof liveGroups.$inferInsert;
 
 /** 直播频道：urls 存 JSON 数组（带可选名称的播放线路）；频道名全局唯一 */
-export const liveChannels = sqliteTable("live_channels", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull().unique(),
-  urls: text("urls").notNull(), // JSON 数组字符串
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
+export const liveChannels = sqliteTable(
+  "live_channels",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull().unique(),
+    urls: text("urls").notNull(), // JSON 数组字符串
+    ...sourceColumns(),
+    listingStatus: listingStatusColumn(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index("live_channels_listing_status_idx").on(t.listingStatus)],
+);
 
 export type LiveChannelRow = typeof liveChannels.$inferSelect;
 export type NewLiveChannelRow = typeof liveChannels.$inferInsert;
@@ -210,6 +258,8 @@ export const externalLiveSources = sqliteTable("external_live_sources", {
   lastCheckLatencyMs: integer("last_check_latency_ms"),
   lastCheckReason: text("last_check_reason"),
   lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
+  /** 外部直播源只记录来源，不设上架 / 下架 */
+  ...sourceColumns(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

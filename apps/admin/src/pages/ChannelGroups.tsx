@@ -6,7 +6,18 @@ import {
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { notify, PageHeader, StateEmpty, ConfirmDialog } from "@/components/common";
+import {
+  formatSource,
+  notify,
+  PageHeader,
+  sourceColumn,
+  SourceField,
+  sourcePatch,
+  sourceToFormValue,
+  StateEmpty,
+  ConfirmDialog,
+  timestampsColumn,
+} from "@/components/common";
 import {
   BulkActionsBar,
   DataTableBulkActions,
@@ -68,6 +79,9 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [groupPassword, setGroupPassword] = useState("");
+  const [groupSource, setGroupSource] = useState(
+    sourceToFormValue({ kind: "manual", ref: null, name: null }),
+  );
   const [groupErrors, setGroupErrors] = useState<{ name?: string; form?: string }>({});
   const [savingGroup, setSavingGroup] = useState(false);
 
@@ -87,6 +101,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   const [editReadOnly, setEditReadOnly] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPassword, setEditPassword] = useState("");
+  const [editSource, setEditSource] = useState("");
   const [editMemberIds, setEditMemberIds] = useState<number[]>([]);
   const [library, setLibrary] = useState<ChannelLite[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
@@ -125,6 +140,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   function openGroupModal() {
     setGroupName("");
     setGroupPassword("");
+    setGroupSource(sourceToFormValue({ kind: "manual", ref: null, name: null }));
     setGroupErrors({});
     setGroupModalOpen(true);
   }
@@ -142,7 +158,11 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
       const res = await fetch("/api/lives", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: groupName.trim(), password: groupPassword.trim() }),
+        body: JSON.stringify({
+          name: groupName.trim(),
+          password: groupPassword.trim(),
+          ...sourcePatch(null, groupSource),
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -184,6 +204,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
       setEditReadOnly(readOnly);
       setEditName(group.name);
       setEditPassword(group.password ?? "");
+      setEditSource(sourceToFormValue(group.source));
       setEditMemberIds(group.channels.map((ch) => ch.id));
       setSelectedMemberIds([]);
       setMemberDrag(null);
@@ -322,12 +343,16 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
     setEditErrors({});
     try {
       const password = editPassword.trim();
-      const infoChanged = name !== editGroup.name || password !== (editGroup.password ?? "");
+      const sourcePatchBody = sourcePatch(editGroup.source, editSource);
+      const infoChanged =
+        name !== editGroup.name ||
+        password !== (editGroup.password ?? "") ||
+        "source" in sourcePatchBody;
       if (infoChanged) {
         const res = await fetch(`/api/lives/${editGroup.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, password }),
+          body: JSON.stringify({ name, password, ...sourcePatchBody }),
         });
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
@@ -520,6 +545,8 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
       enableSorting: false,
       meta: { label: "密码", className: columnWidth.short },
     },
+    sourceColumn<LiveGroup>(),
+    timestampsColumn<LiveGroup>(),
     {
       id: "actions",
       header: () => null,
@@ -640,6 +667,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                   <FieldError id="group-name-error">{groupErrors.name}</FieldError>
                 )}
               </Field>
+              <SourceField id="group-source" value={groupSource} onChange={setGroupSource} />
               <Field>
                 <FieldLabel htmlFor="group-password">分组密码（可选）</FieldLabel>
                 <Input
@@ -846,6 +874,10 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                         密码：
                         {editPassword ? <Badge variant="warning">有密码</Badge> : <span>无</span>}
                       </span>
+                      <span className="text-muted-foreground">
+                        来源：
+                        <span className="text-foreground">{formatSource(editGroup?.source)}</span>
+                      </span>
                     </div>
                   ) : (
                     <FieldGroup>
@@ -868,6 +900,17 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                           <FieldError id="edit-group-name-error">{editErrors.name}</FieldError>
                         )}
                       </Field>
+                      <SourceField
+                        id="edit-group-source"
+                        value={editSource}
+                        onChange={(value) => {
+                          setEditSource(value);
+                          if (editErrors.form) {
+                            setEditErrors((prev) => ({ ...prev, form: undefined }));
+                          }
+                        }}
+                        allowUnset
+                      />
                       <Field>
                         <FieldLabel htmlFor="edit-group-password">
                           分组密码（可选，留空则取消密码）

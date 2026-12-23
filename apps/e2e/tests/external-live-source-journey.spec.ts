@@ -65,7 +65,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await expect(page.getByRole("dialog").getByLabel("type", { exact: true })).toHaveCount(0);
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
 
-  const healthCell = row.locator("td").nth(4);
+  const healthCell = row.locator("td").nth(6);
 
   // 健康列：新源默认「未测」；列表「检测」后落库为「可用」并展示最近延迟
   await expect(healthCell.getByText("未测")).toBeVisible();
@@ -137,10 +137,10 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   // 回到列表：详情检测与列表状态同源；刷新后健康状态仍在
   await page.getByRole("button", { name: "返回" }).click();
   const listedRow = page.locator("tbody tr", { hasText: "e2e外部直播" });
-  await expect(listedRow.locator("td").nth(4).getByText("可用")).toBeVisible();
+  await expect(listedRow.locator("td").nth(6).getByText("可用")).toBeVisible();
   await page.reload();
   await expect(
-    page.locator("tbody tr", { hasText: "e2e外部直播" }).locator("td").nth(4).getByText("可用"),
+    page.locator("tbody tr", { hasText: "e2e外部直播" }).locator("td").nth(6).getByText("可用"),
   ).toBeVisible();
 
   // 健康筛选：按状态过滤（分面多选），与格式筛选叠加
@@ -158,7 +158,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   await page.getByRole("button", { name: /确\s*定/ }).click();
   const failRow = page.locator("tbody tr", { hasText: "e2e失效源" });
   await expect(failRow).toBeVisible();
-  const failHealthCell = failRow.locator("td").nth(4);
+  const failHealthCell = failRow.locator("td").nth(6);
   await expect(failHealthCell.getByText("未测")).toBeVisible();
   await clickRowAction(page, failRow, "检测");
   await expect(failHealthCell.getByText("失效")).toBeVisible();
@@ -190,7 +190,7 @@ test("外部直播源：抓取快照、解析预览并勾选导入频道", async
   // 批量检测：只作用于勾选结果，成功后清空勾选
   await page.locator('[role="toolbar"]').getByRole("button", { name: "批量检测" }).click();
   await expect(page.getByText(/已检测 1 个，其中 1 个不通/)).toBeVisible();
-  await expect(failRow.locator("td").nth(4).getByText("失效")).toBeVisible();
+  await expect(failRow.locator("td").nth(6).getByText("失效")).toBeVisible();
   await expect(listedRow).toHaveCount(0);
   await expect(page.locator('[role="toolbar"]')).toHaveCount(0);
 

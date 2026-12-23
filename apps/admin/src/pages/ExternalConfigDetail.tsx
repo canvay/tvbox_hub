@@ -147,7 +147,7 @@ function ExternalConfigDetailPage({
     if (!parsed) return;
     setImporting(true);
     try {
-      await submitParsedImport(selection, parsed);
+      await submitParsedImport(selection, parsed, { type: "external-config", id });
       notify.success("已导入所选条目");
       await loadParsed();
       setEpoch((n) => n + 1);

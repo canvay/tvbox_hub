@@ -11,6 +11,9 @@ const authConfig = {
   ttlHours: 1,
 };
 
+/** 配置导入必须指明来源外部数据源（#184）：每个 app 预置一个，id 在 makeApp 里记下 */
+let IMPORT_SOURCE: { type: "external-config"; id: number };
+
 async function makeApp() {
   const appDb = createDb(":memory:");
   migrateDb(appDb);
@@ -39,6 +42,17 @@ async function makeApp() {
     expect(res.status).toBe(201);
     return (await res.json()) as { id: number };
   };
+  const config = await req("/api/external-configs", {
+    method: "POST",
+    // text 复用为快照，不请求网络
+    body: JSON.stringify({
+      name: "测试外部数据源",
+      url: "https://hub.example.com/c.json",
+      text: "{}",
+    }),
+  });
+  IMPORT_SOURCE = { type: "external-config", id: ((await config.json()) as { id: number }).id };
+
   return { req, rawApp: (p: string, i?: RequestInit) => app.request(p, i), addSite, addJar, appDb };
 }
 
@@ -242,6 +256,7 @@ describe("配置导入保留站点属性", () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
+        source: IMPORT_SOURCE,
         sites: [
           {
             name: "导入站",

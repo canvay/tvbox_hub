@@ -8,6 +8,7 @@ import {
   inferSpiderType,
   normalizeLiveLines,
   parseJarAddress,
+  type ListingStatus,
   type ParsedSiteEntry,
   type Site,
   type SiteType,
@@ -26,6 +27,15 @@ import { checkHostConnectivity } from "../health/check.js";
 import { importParsedGroups } from "./lives.js";
 import { upsertExternalLiveSource } from "./external-live-sources.js";
 import { loadRuleText } from "../spider-host.js";
+import {
+  MANUAL_SOURCE,
+  importedSource,
+  resolveConfigImportSource,
+  resolveSourceInput,
+  sourceSet,
+  sourceToDto,
+  type SourceColumns,
+} from "../source.js";
 
 const NAME_MAX = 100;
 const REMARK_MAX = 500;
@@ -53,6 +63,8 @@ function toDto(row: SiteRow, siteName: string | null = null): Site {
     jarId: row.jarId,
     spiderType: row.spiderType as SpiderType | null,
     host: row.host,
+    source: sourceToDto(row),
+    listingStatus: row.listingStatus as ListingStatus,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -68,6 +80,8 @@ interface SiteInput {
   spiderType?: SpiderType | null;
   /** 所属真实站点；显式 null 表示解除关联，省略则按 host 自动匹配 */
   siteId?: number | null;
+  /** 来源：null 清空；省略表示不改动（新建时省略记为手动添加） */
+  source?: SourceColumns | null;
 }
 
 /**
@@ -88,10 +102,11 @@ function resolveSpiderType(
   return current;
 }
 
-function validateSiteInput(
+async function validateSiteInput(
+  db: AppDatabase["db"],
   body: unknown,
   { partial = false, currentType }: { partial?: boolean; currentType?: SiteType } = {},
-): { ok: true; value: Partial<SiteInput> } | { ok: false; error: string } {
+): Promise<{ ok: true; value: Partial<SiteInput> } | { ok: false; error: string }> {
   const b = body as Record<string, unknown> | null;
   if (!b || typeof b !== "object") return { ok: false, error: "请求体必须是 JSON 对象" };
 
@@ -173,6 +188,13 @@ function validateSiteInput(
       }
       value.siteId = siteId;
     }
+  }
+
+  // 来源：可改为手动添加、某个外部源，或清空；取值不合法、外部源不存在均拒绝
+  if (b.source !== undefined) {
+    const source = await resolveSourceInput(db, b.source);
+    if (!source.ok) return source;
+    value.source = source.value;
   }
 
   return { ok: true, value };
@@ -302,7 +324,7 @@ export function registerSiteRoutes(
 
   router.post("/", async (c) => {
     const body = await c.req.json().catch(() => null);
-    const v = validateSiteInput(body);
+    const v = await validateSiteInput(db, body);
     if (!v.ok) return c.json({ error: v.error }, 400);
     const type = v.value.type!;
     const url = v.value.url!;
@@ -336,6 +358,8 @@ export function registerSiteRoutes(
         jarId: v.value.jarId ?? null,
         spiderType,
         host,
+        // 不带来源时记为管理员手动添加；新建默认下架（列默认值）
+        ...sourceSet(v.value.source ?? MANUAL_SOURCE),
       })
       .returning();
     const names = await siteNames();
@@ -350,12 +374,15 @@ export function registerSiteRoutes(
     const [current] = await db.select().from(sites).where(eq(sites.id, id));
     if (!current) return c.json({ error: "站点不存在" }, 404);
     const body = await c.req.json().catch(() => null);
-    const v = validateSiteInput(body, { partial: true, currentType: current.type as SiteType });
+    const v = await validateSiteInput(db, body, {
+      partial: true,
+      currentType: current.type as SiteType,
+    });
     if (!v.ok) return c.json({ error: v.error }, 400);
     if (Object.keys(v.value).length === 0) {
       return c.json({ error: "没有需要更新的字段" }, 400);
     }
-    const { spiderType, siteId, ...rest } = v.value;
+    const { spiderType, siteId, source, ...rest } = v.value;
     const effectiveType = (v.value.type ?? current.type) as SiteType;
     const effectiveUrl = v.value.url ?? current.url;
     const urlChanged = v.value.url !== undefined && v.value.url !== current.url;
@@ -398,6 +425,8 @@ export function registerSiteRoutes(
         remark: v.value.remark ?? null,
         host,
         siteId: resolvedSiteId,
+        // 未传 source 时不写入这三列，来源保持不变
+        ...(source !== undefined ? sourceSet(source) : {}),
         updatedAt: new Date(),
       })
       .where(eq(sites.id, id))
@@ -456,11 +485,17 @@ export function registerSiteRoutes(
         builtinLiveGroups?: unknown;
         parses?: unknown;
         spiders?: unknown;
+        /** 来源外部数据源：导入必须可追溯到来源 */
+        source?: unknown;
       }>()
       .catch(() => null);
     if (!body) {
       return c.json({ error: "请提供要导入的条目列表" }, 400);
     }
+    const importSource = await resolveConfigImportSource(db, body.source);
+    if (!importSource.ok) return c.json({ error: importSource.error }, 400);
+    // 本次导入新建条目的来源：导入 · 该外部数据源
+    const source = importedSource(importSource.value);
     const rawSites = Array.isArray(body.sites) ? body.sites : [];
     const rawLives = Array.isArray(body.lives) ? body.lives : [];
     const rawBuiltinGroups = Array.isArray(body.builtinLiveGroups) ? body.builtinLiveGroups : [];
@@ -615,7 +650,7 @@ export function registerSiteRoutes(
         if (siteId === null) {
           const [created] = await db
             .insert(resourceSites)
-            .values({ host: key, name: key })
+            .values({ host: key, name: key, ...sourceSet(source) })
             .returning();
           siteId = created!.id;
           siteIdByHost.set(key, siteId);
@@ -634,6 +669,7 @@ export function registerSiteRoutes(
           host: entry.host,
           ext: entry.ext ?? null,
           jarId: entry.jarBinding ? await ensureJarId(entry.jarBinding, entry.name) : null,
+          ...sourceSet(source),
         })
         .returning();
       inserted.push(row!);
@@ -668,7 +704,7 @@ export function registerSiteRoutes(
           },
         ];
       });
-      if (groups.length) await importParsedGroups(db, groups);
+      if (groups.length) await importParsedGroups(db, groups, source);
     }
 
     // 外部订阅格式：url 唯一，重复导入即更新，不再直接建组/频道
@@ -679,13 +715,17 @@ export function registerSiteRoutes(
         skipped.push(`${name || "未知直播条目"}：直播数据不完整`);
         continue;
       }
-      await upsertExternalLiveSource(db, {
-        name,
-        url,
-        ...(typeof raw.type === "string" ? { type: raw.type } : {}),
-        ...(typeof raw.epg === "string" ? { epg: raw.epg } : {}),
-        ...(typeof raw.playerType === "number" ? { playerType: raw.playerType } : {}),
-      });
+      await upsertExternalLiveSource(
+        db,
+        {
+          name,
+          url,
+          ...(typeof raw.type === "string" ? { type: raw.type } : {}),
+          ...(typeof raw.epg === "string" ? { epg: raw.epg } : {}),
+          ...(typeof raw.playerType === "number" ? { playerType: raw.playerType } : {}),
+        },
+        source,
+      );
       livesImported++;
     }
 

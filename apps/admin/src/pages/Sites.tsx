@@ -14,7 +14,17 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ConfirmDialog, notify, PageHeader, StateEmpty } from "@/components/common";
+import {
+  ConfirmDialog,
+  notify,
+  PageHeader,
+  sourceColumn,
+  sourcePatch,
+  SourceField,
+  sourceToFormValue,
+  StateEmpty,
+  timestampsColumn,
+} from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -92,6 +102,8 @@ interface SiteFormState {
   jarId: string;
   spiderType: SpiderType;
   siteId: string;
+  /** 来源：见 SourceField 的取值约定 */
+  source: string;
 }
 
 interface JarOption {
@@ -109,6 +121,7 @@ const EMPTY_FORM: SiteFormState = {
   jarId: "none",
   spiderType: "unknown",
   siteId: "none",
+  source: sourceToFormValue({ kind: "manual", ref: null, name: null }),
 };
 
 function SitesPage() {
@@ -248,6 +261,7 @@ function SitesPage() {
       jarId: site.jarId ? String(site.jarId) : "none",
       spiderType: site.spiderType ?? inferSpiderType(site.url),
       siteId: site.siteId ? String(site.siteId) : "none",
+      source: sourceToFormValue(site.source),
     });
     setSpiderTypeTouched(false);
     setFormErrors({});
@@ -288,6 +302,7 @@ function SitesPage() {
           jarId: isJavaSite && form.jarId !== "none" ? Number(form.jarId) : null,
           spiderType: form.type === "3" ? form.spiderType : null,
           siteId: form.siteId === "none" ? null : Number(form.siteId),
+          ...sourcePatch(editing?.source, form.source),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -422,6 +437,8 @@ function SitesPage() {
       enableSorting: false,
       meta: { label: "所属站点", className: columnWidth.medium, tdClassName: "truncate text-sm" },
     },
+    sourceColumn<Site>(),
+    timestampsColumn<Site>(),
     {
       accessorKey: "remark",
       header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
@@ -763,6 +780,12 @@ function SitesPage() {
                 />
                 {formErrors.url && <FieldError id="site-url-error">{formErrors.url}</FieldError>}
               </Field>
+              <SourceField
+                id="site-source"
+                value={form.source}
+                onChange={(value) => setForm((prev) => ({ ...prev, source: value }))}
+                allowUnset={editing !== null}
+              />
               <Field>
                 <FieldLabel htmlFor="site-remark">备注</FieldLabel>
                 <Textarea

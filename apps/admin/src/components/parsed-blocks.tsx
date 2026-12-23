@@ -106,15 +106,20 @@ export interface ParsedSets {
   spiders: PreviewSpider[];
 }
 
-/** 把勾选项提交到导入端点；解析页与详情页共用，错误以异常抛出由调用方提示 */
+/**
+ * 把勾选项提交到导入端点；解析页与详情页共用，错误以异常抛出由调用方提示。
+ * source 是来源外部数据源：导入新建的条目都把来源记为它。
+ */
 export async function submitParsedImport(
   selection: ParsedSelection,
   sets: ParsedSets,
+  source: { type: "external-config"; id: number },
 ): Promise<{ error?: string }> {
   const res = await fetch("/api/sites/import", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      source,
       ...(selection.sites.length
         ? {
             sites: selection.sites.map((i) => ({

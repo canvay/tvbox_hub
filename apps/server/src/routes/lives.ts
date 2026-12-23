@@ -7,6 +7,7 @@ import {
   serializeLiveLine,
   serializeLiveM3u,
   serializeLiveTxt,
+  type ListingStatus,
   type LiveChannel,
   type LiveGroup,
   type LiveLineCheckResult,
@@ -15,9 +16,60 @@ import {
 import type { AppDatabase } from "../db/index.js";
 import { liveChannelGroups, liveChannels, liveGroups } from "../db/schema.js";
 import { TVBOX_UA } from "../user-agent.js";
+import {
+  importedSource,
+  resolveSourceForCreate,
+  resolveSourceInput,
+  sourceSet,
+  sourceToDto,
+  type SourceColumns,
+  type SourceRow,
+} from "../source.js";
 
-function channelToDto(row: { id: number; name: string; urls: string }): LiveChannel {
-  return { id: row.id, name: row.name, urls: normalizeLiveLines(JSON.parse(row.urls)) };
+/** 行 → 列表用的「来源 / 上架状态 / 添加时间 / 更新时间」字段 */
+function identityFields(
+  row: SourceRow & {
+    listingStatus: string;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+) {
+  return {
+    source: sourceToDto(row),
+    listingStatus: row.listingStatus as ListingStatus,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * 刷新频道与频道组的更新时间：归属关系变化（频道加入 / 移出组、组内排序）时调用，
+ * 让「更新时间」反映条目内容的最后一次变化。
+ */
+async function touchMembers(
+  db: AppDatabase["db"],
+  groupIds: number[],
+  channelIds: number[],
+  now: Date,
+): Promise<void> {
+  if (groupIds.length) {
+    await db.update(liveGroups).set({ updatedAt: now }).where(inArray(liveGroups.id, groupIds));
+  }
+  if (channelIds.length) {
+    await db
+      .update(liveChannels)
+      .set({ updatedAt: now })
+      .where(inArray(liveChannels.id, channelIds));
+  }
+}
+
+function channelToDto(row: typeof liveChannels.$inferSelect): LiveChannel {
+  return {
+    id: row.id,
+    name: row.name,
+    urls: normalizeLiveLines(JSON.parse(row.urls)),
+    ...identityFields(row),
+  };
 }
 
 /** 频道归属组 id 列表（按组 id 升序，稳定输出） */
@@ -67,6 +119,7 @@ async function loadGroups(db: AppDatabase["db"]): Promise<LiveGroup[]> {
     name: g.name,
     ...(g.password ? { password: g.password } : {}),
     channels: channelsByGroup.get(g.id) ?? [],
+    ...identityFields(g),
   }));
 }
 
@@ -96,11 +149,14 @@ export async function buildTxtFromGroups(
 
 /**
  * 按频道名把解析出的频道并入库：频道名全局唯一，同名频道合并线路并可归属多个组。
+ * source 是本次导入的来源，只写到新建的频道组与频道上；
+ * 命中已有条目（同名组归并、同名频道合并线路）时不改动已有条目的来源。
  * 返回新建/合并统计。
  */
 export async function importParsedGroups(
   db: AppDatabase["db"],
   groups: ParsedLiveGroup[],
+  source: SourceColumns,
 ): Promise<{ groupsCreated: number; channelsCreated: number; urlsMerged: number }> {
   const existingGroups = await loadGroups(db);
   const allChannelRows = await db.select().from(liveChannels);
@@ -108,25 +164,31 @@ export async function importParsedGroups(
   let groupsCreated = 0;
   let channelsCreated = 0;
   let urlsMerged = 0;
+  const now = new Date();
 
   for (const g of groups) {
     let groupRow = existingGroups.find((eg) => eg.name === g.name && eg.password === g.password);
+    let groupIsNew = false;
     if (!groupRow) {
       const [row] = await db
         .insert(liveGroups)
-        .values({ name: g.name, password: g.password ?? null })
+        .values({ name: g.name, password: g.password ?? null, ...sourceSet(source) })
         .returning();
-      groupRow = {
+      const created: LiveGroup = {
         id: row!.id,
         name: row!.name,
         ...(row!.password ? { password: row!.password } : {}),
         channels: [],
+        ...identityFields(row!),
       };
-      existingGroups.push(groupRow);
+      existingGroups.push(created);
+      groupRow = created;
+      groupIsNew = true;
       groupsCreated++;
     }
     for (const ch of g.channels) {
       let canonical = channelByName.get(ch.name);
+      const channelIsNew = !canonical;
       if (canonical) {
         const merged = [...canonical.urls];
         for (const u of ch.urls) {
@@ -138,21 +200,21 @@ export async function importParsedGroups(
         if (merged.length > canonical.urls.length) {
           await db
             .update(liveChannels)
-            .set({ urls: JSON.stringify(merged), updatedAt: new Date() })
+            .set({ urls: JSON.stringify(merged), updatedAt: now })
             .where(eq(liveChannels.id, canonical.id));
           canonical.urls = merged;
         }
       } else {
         const [row] = await db
           .insert(liveChannels)
-          .values({ name: ch.name, urls: JSON.stringify(ch.urls) })
+          .values({ name: ch.name, urls: JSON.stringify(ch.urls), ...sourceSet(source) })
           .returning();
         canonical = channelToDto(row!);
         channelByName.set(ch.name, canonical);
         channelsCreated++;
       }
       // 关联到当前组（已存在则忽略，新关联追加到组内末尾）
-      await db
+      const linked = await db
         .insert(liveChannelGroups)
         .values({
           channelId: canonical.id,
@@ -160,6 +222,15 @@ export async function importParsedGroups(
           sortOrder: await nextChannelSortOrder(db, groupRow.id),
         })
         .onConflictDoNothing();
+      // 新建的组与频道时间戳已是最新的；只刷新「因新增成员而被改动」的已有条目
+      if (linked.changes > 0) {
+        await touchMembers(
+          db,
+          groupIsNew ? [] : [groupRow.id],
+          channelIsNew ? [] : [canonical.id],
+          now,
+        );
+      }
     }
   }
 
@@ -317,63 +388,95 @@ export function registerLiveRoutes(
     });
   });
 
-  // 新建频道（不归属任何组，进入频道库）；频道名全局唯一
-  router.post("/channels", async (c) => {
-    const body = await c.req.json<{ name?: string; urls?: unknown }>().catch(() => null);
+  /**
+   * 新建频道的公共部分：校验名称与线路、查重、落库。
+   * 来源默认记为手动添加（可由请求体改），新建默认下架（列默认值）。
+   */
+  async function createChannel(body: { name?: string; urls?: unknown; source?: unknown } | null) {
     const name = body?.name?.trim();
     const urls = normalizeLiveLines(body?.urls);
-    if (!name) return c.json({ error: "频道名称不能为空" }, 400);
-    if (name.length > 50) return c.json({ error: "频道名称不能超过 50 字" }, 400);
-    if (urls.length === 0) return c.json({ error: "至少需要一个 http(s) 播放地址" }, 400);
+    if (!name) return { status: 400, body: { error: "频道名称不能为空" } } as const;
+    if (name.length > 50)
+      return { status: 400, body: { error: "频道名称不能超过 50 字" } } as const;
+    if (urls.length === 0) {
+      return { status: 400, body: { error: "至少需要一个 http(s) 播放地址" } } as const;
+    }
+    const source = await resolveSourceForCreate(db, body?.source);
+    if (!source.ok) return { status: 400, body: { error: source.error } } as const;
     const [dupe] = await db.select().from(liveChannels).where(eq(liveChannels.name, name));
-    if (dupe) return c.json({ error: `频道名称「${name}」已存在` }, 409);
+    if (dupe) return { status: 409, body: { error: `频道名称「${name}」已存在` } } as const;
     const [row] = await db
       .insert(liveChannels)
-      .values({ name, urls: JSON.stringify(urls) })
+      .values({ name, urls: JSON.stringify(urls), ...sourceSet(source.value) })
       .returning();
-    return c.json(channelToDto(row!), 201);
+    return { status: 201, body: channelToDto(row!) } as const;
+  }
+
+  // 新建频道（不归属任何组，进入频道库）；频道名全局唯一
+  router.post("/channels", async (c) => {
+    const created = await createChannel(
+      await c.req.json<{ name?: string; urls?: unknown; source?: unknown }>().catch(() => null),
+    );
+    return c.json(created.body, created.status);
   });
 
   // 新建分组
   router.post("/", async (c) => {
-    const body = await c.req.json<{ name?: string; password?: string }>().catch(() => null);
+    const body = await c.req
+      .json<{ name?: string; password?: string; source?: unknown }>()
+      .catch(() => null);
     const name = body?.name?.trim();
     if (!name) return c.json({ error: "分组名称不能为空" }, 400);
     if (name.length > 50) return c.json({ error: "分组名称不能超过 50 字" }, 400);
     const password = body?.password?.trim() || null;
+    const source = await resolveSourceForCreate(db, body?.source);
+    if (!source.ok) return c.json({ error: source.error }, 400);
     const dupe = await db.select().from(liveGroups).where(eq(liveGroups.name, name));
     if (dupe.length) return c.json({ error: "同名分组已存在" }, 409);
-    const [row] = await db.insert(liveGroups).values({ name, password }).returning();
+    const [row] = await db
+      .insert(liveGroups)
+      .values({ name, password, ...sourceSet(source.value) })
+      .returning();
     return c.json(
       {
         id: row!.id,
         name: row!.name,
         ...(row!.password ? { password: row!.password } : {}),
         channels: [],
+        ...identityFields(row!),
       },
       201,
     );
   });
 
-  // 更新分组（改名 / 改密码）
+  // 更新分组（改名 / 改密码 / 改来源）
   router.put("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的分组 id" }, 400);
-    const body = await c.req.json<{ name?: string; password?: string }>().catch(() => null);
+    const body = await c.req
+      .json<{ name?: string; password?: string; source?: unknown }>()
+      .catch(() => null);
     const name = body?.name?.trim();
     if (!name) return c.json({ error: "分组名称不能为空" }, 400);
     if (name.length > 50) return c.json({ error: "分组名称不能超过 50 字" }, 400);
-    const patch: { name: string; password?: string | null; updatedAt: Date } = {
+    const patch: Partial<typeof liveGroups.$inferInsert> & { updatedAt: Date } = {
       name,
       updatedAt: new Date(),
     };
     if (body?.password !== undefined) patch.password = body.password.trim() || null;
+    // 来源可改：未传 source 时保持不变
+    if (body?.source !== undefined) {
+      const source = await resolveSourceInput(db, body.source);
+      if (!source.ok) return c.json({ error: source.error }, 400);
+      Object.assign(patch, sourceSet(source.value));
+    }
     const [row] = await db.update(liveGroups).set(patch).where(eq(liveGroups.id, id)).returning();
     if (!row) return c.json({ error: "分组不存在" }, 404);
     return c.json({
       id: row.id,
       name: row.name,
       ...(row.password ? { password: row.password } : {}),
+      ...identityFields(row),
     });
   });
 
@@ -393,24 +496,22 @@ export function registerLiveRoutes(
     const [group] = await db.select().from(liveGroups).where(eq(liveGroups.id, groupId));
     if (!group) return c.json({ error: "分组不存在" }, 404);
 
-    const body = await c.req.json<{ name?: string; urls?: unknown }>().catch(() => null);
-    const name = body?.name?.trim();
-    const urls = normalizeLiveLines(body?.urls);
-    if (!name) return c.json({ error: "频道名称不能为空" }, 400);
-    if (name.length > 50) return c.json({ error: "频道名称不能超过 50 字" }, 400);
-    if (urls.length === 0) return c.json({ error: "至少需要一个 http(s) 播放地址" }, 400);
-    const [dupe] = await db.select().from(liveChannels).where(eq(liveChannels.name, name));
-    if (dupe) return c.json({ error: `频道名称「${name}」已存在` }, 409);
-
-    const [row] = await db
-      .insert(liveChannels)
-      .values({ name, urls: JSON.stringify(urls) })
-      .returning();
+    const body = await c.req
+      .json<{ name?: string; urls?: unknown; source?: unknown }>()
+      .catch(() => null);
+    const created = await createChannel(body);
+    if (created.status !== 201) return c.json(created.body, created.status);
     await db
       .insert(liveChannelGroups)
-      .values({ channelId: row!.id, groupId, sortOrder: await nextChannelSortOrder(db, groupId) })
+      .values({
+        channelId: created.body.id,
+        groupId,
+        sortOrder: await nextChannelSortOrder(db, groupId),
+      })
       .onConflictDoNothing();
-    return c.json(channelToDto(row!), 201);
+    // 频道组多了一个成员，算作频道组被改动
+    await touchMembers(db, [groupId], [], new Date());
+    return c.json(created.body, 201);
   });
 
   // 调整频道在组内的展示顺序：channelIds 必须恰好是该组当前全部频道
@@ -443,6 +544,8 @@ export function registerLiveRoutes(
           and(eq(liveChannelGroups.groupId, groupId), eq(liveChannelGroups.channelId, channelId)),
         );
     }
+    // 组内顺序变化即频道组内容变化
+    await db.update(liveGroups).set({ updatedAt: new Date() }).where(eq(liveGroups.id, groupId));
     return c.json({ channelIds });
   });
 
@@ -450,8 +553,18 @@ export function registerLiveRoutes(
   router.put("/channels/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的频道 id" }, 400);
-    const body = await c.req.json<{ name?: string; urls?: unknown }>().catch(() => null);
-    const patch: { name?: string; urls?: string; updatedAt: Date } = { updatedAt: new Date() };
+    const body = await c.req
+      .json<{ name?: string; urls?: unknown; source?: unknown }>()
+      .catch(() => null);
+    const patch: Partial<typeof liveChannels.$inferInsert> & { updatedAt: Date } = {
+      updatedAt: new Date(),
+    };
+    // 来源可改：未传 source 时保持不变
+    if (body?.source !== undefined) {
+      const source = await resolveSourceInput(db, body.source);
+      if (!source.ok) return c.json({ error: source.error }, 400);
+      Object.assign(patch, sourceSet(source.value));
+    }
     if (body?.name !== undefined) {
       const name = body.name.trim();
       if (!name) return c.json({ error: "频道名称不能为空" }, 400);
@@ -508,6 +621,11 @@ export function registerLiveRoutes(
       .from(liveChannelGroups)
       .where(eq(liveChannelGroups.channelId, id));
     const existingOrder = new Map(existingLinks.map((l) => [l.groupId, l.sortOrder] as const));
+    // 归属变化：频道与增减了成员的频道组都算被改动；归属没变则不刷新更新时间
+    const before = new Set(existingLinks.map((l) => l.groupId));
+    const membershipChanged =
+      groupIds.length !== before.size || groupIds.some((groupId) => !before.has(groupId));
+    const touchedGroups = [...new Set([...groupIds, ...before])];
     await db.delete(liveChannelGroups).where(eq(liveChannelGroups.channelId, id));
     if (groupIds.length) {
       const rows = [];
@@ -520,6 +638,7 @@ export function registerLiveRoutes(
       }
       await db.insert(liveChannelGroups).values(rows);
     }
+    if (membershipChanged) await touchMembers(db, touchedGroups, [id], new Date());
     return c.json({ groupIds: await channelGroupIds(db, id) });
   });
 
@@ -543,7 +662,8 @@ export function registerLiveRoutes(
       return c.json({ error: "未解析出任何分组（请确认是 txt 格式：分组名,#genre#）" }, 422);
     }
 
-    const stats = await importParsedGroups(db, groups);
+    // 粘贴导入没有对应的外部源：记为导入，来源标识留空
+    const stats = await importParsedGroups(db, groups, importedSource(null));
     return c.json({ ...stats, warnings });
   });
 
