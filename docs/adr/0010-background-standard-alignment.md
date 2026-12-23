@@ -3,6 +3,7 @@
 - 状态：Accepted（同日追加修订：配色方案改为照搬 shadcn-admin 精确色值，原"保留锌灰观感"条款已被取代）
 - 日期：2026-12-19
 - 相关：ADR-0009（视觉规范与 shadcn CLI 治理）、`docs/specs/theme-token-foundation.md`
+- 取代：ADR-0009 的色值格式 / 背景令牌结构 / CLI 恢复策略；ADR-0011、ADR-0012 中「配色由锌灰极简基座决定」的表述（二者的结构与对齐决策不变）
 - 参照：`D:/Dev/Projects/shadcn-admin`（satnaing/shadcn-admin v2.2.1, de00d9a）
 
 ## 背景

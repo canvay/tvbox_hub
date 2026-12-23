@@ -1,5 +1,10 @@
 # ADR-0011：布局壳迁移到 shadcn-admin 结构
 
+- 状态：Accepted
+- 日期：2026-12-18
+- 相关：`docs/specs/layout-shell-migration.md`、ADR-0009、ADR-0010、ADR-0013、ADR-0014
+- 后续修订（ADR-0010）：下文「保留『锌灰极简』token」的表述已被取代——配色与背景令牌后由 ADR-0010 改为对齐 shadcn-admin 的 slate 系 OKLCH 色值；本决策的结构与导航约定不受影响。
+
 管理端布局壳从自研固定侧栏 + 全局页头迁移为 `D:\Dev\Projects\shadcn-admin`（satnaing/shadcn-admin）的 shadcn `Sidebar` + 顶栏 + `Cmd+K` 命令面板结构，但**保留「锌灰极简」token、hash 路由与现有组件/业务内容**：新壳是结构升级而非视觉重做。顶栏去掉面包屑与页面标题（由页面自身的 PageHeader 承担），17 页改用逐页 `PageShell` 包装（expand–contract，每批保持构建绿）。
 
 ## Considered Options

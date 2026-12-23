@@ -1,8 +1,8 @@
-# ADR-0010：用 Storybook 作为组件目录与视觉规范活文档
+# ADR-0015：用 Storybook 作为组件目录与视觉规范活文档
 
-- 状态：Accepted
+- 状态：Accepted（原编号 ADR-0010，与「背景规范对齐 shadcn-admin」重号，2026-12-23 改为 ADR-0015）
 - 日期：2026-12-18
-- 相关：`docs/specs/storybook-component-preview.md`、ADR-0009、GLOSSARY「组件目录（Storybook）」
+- 相关：`docs/specs/storybook-component-preview.md`、`docs/specs/storybook-stories-separate-dir.md`、ADR-0009、GLOSSARY「组件目录（Storybook）」
 
 管理端有 25 个 `components/ui/` 标准组件与 7 个有 UI 的 `components/common/` 共享组件，但视觉规范只能靠静态文档查看，没有可交互的组件浏览器。决定在 `apps/admin` 内用 `@storybook/react-vite` 搭建 Storybook 11 组件目录，覆盖上述组件并附一页设计 token 可视化，作为 ADR-0009 的可视化补充；仅本地脚本，不接 CI/部署，不替代 Playwright 视觉基线。
 
