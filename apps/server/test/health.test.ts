@@ -41,7 +41,7 @@ async function makeApp(fetchFn: typeof fetch) {
     expect(res.status).toBe(201);
     return (await res.json()) as Site;
   };
-  return { req, addSite };
+  return { req, addSite, appDb };
 }
 
 /** 上游返回标准 maccms JSON */
@@ -334,5 +334,34 @@ describe("检测端点", () => {
     expect(records.items).toHaveLength(10);
     expect(records.items[0]!.ok).toBe(false);
     expect(records.items[9]!.ok).toBe(true);
+  });
+
+  it("检测记录同毫秒时按 id 倒序稳定返回", async () => {
+    const { req: req5, appDb } = await makeApp(okFetch);
+    const site = await addResourceSite(req5, "tie.example.com", "同毫秒站");
+    const now = Date.now();
+    const insert = appDb.sqlite.prepare(
+      "INSERT INTO health_checks (site_id, ok, latency_ms, reason, checked_at) VALUES (?, ?, 0, NULL, ?)",
+    );
+    for (let i = 0; i < 12; i++) {
+      insert.run(site.id, i % 2 === 0 ? 1 : 0, now);
+    }
+    const records = (await (
+      await req5(`/api/resource-sites/${site.id}/health-records`)
+    ).json()) as { items: Array<{ ok: boolean }> };
+    expect(records.items.map((r) => r.ok)).toEqual([
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+    ]);
   });
 });
