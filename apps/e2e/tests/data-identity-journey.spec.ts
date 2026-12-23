@@ -13,7 +13,8 @@ import { clickRowAction } from "./row-actions";
  */
 
 const SOURCE_LABEL = "导入 · e2e来源配置";
-const LONG_NAME = `e2e超长名称验证省略号与悬停完整名称${"一二三四五六七八九十".repeat(2)}`;
+// 避免包含「名称」等常见表单 label 词，以免干扰同分片其他用例的 getByLabel 定位
+const LONG_NAME = `e2e超长标题用于省略号与悬停完整内容展示${"一二三四五六七八九十".repeat(2)}`;
 
 /** 列头在行内的下标，用于精确定位单元格 */
 async function columnIndex(page: Page, title: string): Promise<number> {
@@ -193,27 +194,40 @@ test("5 张列表名称列限长省略号 + 悬停完整名称（含站点图标
       data: { name: `${LONG_NAME}直播源`, url: "https://e2e-long.example.com/live.txt" },
     }),
   };
+  const ids: Record<string, number> = {};
   for (const [key, res] of Object.entries(created)) {
     expect(res.status(), `${key}: ${await res.text()}`).toBe(201);
+    ids[key] = ((await res.json()) as { id: number }).id;
   }
 
-  for (const [nav, rowName, fullName] of [
-    ["影视接口", LONG_NAME, LONG_NAME],
-    ["影视站点", `${LONG_NAME}站点`, `${LONG_NAME}站点`],
-    ["频道分组", `${LONG_NAME}分组`, `${LONG_NAME}分组`],
-    ["直播频道", `${LONG_NAME}频道`, `${LONG_NAME}频道`],
-    ["直播源", `${LONG_NAME}直播源`, `${LONG_NAME}直播源`],
-  ] as const) {
-    await page.goto("/");
-    await clickNavLink(page, nav);
-    const headerName = nav === "频道分组" ? "组名" : nav === "直播频道" ? "频道名" : "名称";
-    const nameIndex = await columnIndex(page, headerName);
-    const row = page.getByRole("row", { name: new RegExp(rowName) });
-    await expect(row).toBeVisible();
-    const cell = row.getByRole("cell").nth(nameIndex);
-    // 名称列最大宽度沿用 columnWidth.name（w-48 = 192px），不挤压其他列
-    expect((await cell.boundingBox())?.width ?? 999).toBeLessThanOrEqual(193);
-    await expectTruncatedName(cell.locator("span[title]", { hasText: fullName }).first(), fullName);
+  try {
+    for (const [nav, rowName, fullName] of [
+      ["影视接口", LONG_NAME, LONG_NAME],
+      ["影视站点", `${LONG_NAME}站点`, `${LONG_NAME}站点`],
+      ["频道分组", `${LONG_NAME}分组`, `${LONG_NAME}分组`],
+      ["直播频道", `${LONG_NAME}频道`, `${LONG_NAME}频道`],
+      ["直播源", `${LONG_NAME}直播源`, `${LONG_NAME}直播源`],
+    ] as const) {
+      await page.goto("/");
+      await clickNavLink(page, nav);
+      const headerName = nav === "频道分组" ? "组名" : nav === "直播频道" ? "频道名" : "名称";
+      const nameIndex = await columnIndex(page, headerName);
+      const row = page.getByRole("row", { name: new RegExp(rowName) });
+      await expect(row).toBeVisible();
+      const cell = row.getByRole("cell").nth(nameIndex);
+      // 名称列最大宽度沿用 columnWidth.name（w-48 = 192px），不挤压其他列
+      expect((await cell.boundingBox())?.width ?? 999).toBeLessThanOrEqual(193);
+      await expectTruncatedName(
+        cell.locator("span[title]", { hasText: fullName }).first(),
+        fullName,
+      );
+    }
+  } finally {
+    await page.request.delete(`/api/sites/${ids.site}`).catch(() => {});
+    await page.request.delete(`/api/resource-sites/${ids.resourceSite}`).catch(() => {});
+    await page.request.delete(`/api/lives/channels/${ids.channel}`).catch(() => {});
+    await page.request.delete(`/api/lives/${ids.group}`).catch(() => {});
+    await page.request.delete(`/api/external-live-sources/${ids.liveSource}`).catch(() => {});
   }
 });
 
@@ -238,40 +252,45 @@ test("备注列彻底移除，但字段仍入库且详情 / 编辑可查看修�
   expect(resourceRes.status()).toBe(201);
   const resourceId = ((await resourceRes.json()) as { id: number }).id;
 
-  // 备注仍在库中
-  const sites = (await (await page.request.get("/api/sites")).json()) as {
-    items: Array<{ id: number; remark: string | null }>;
-  };
-  expect(sites.items.find((s) => s.id === siteId)?.remark).toBe("e2e备注保留");
-  const resources = (await (await page.request.get("/api/resource-sites")).json()) as {
-    items: Array<{ id: number; remark: string | null }>;
-  };
-  expect(resources.items.find((s) => s.id === resourceId)?.remark).toBe("e2e站点备注保留");
+  try {
+    // 备注仍在库中
+    const sites = (await (await page.request.get("/api/sites")).json()) as {
+      items: Array<{ id: number; remark: string | null }>;
+    };
+    expect(sites.items.find((s) => s.id === siteId)?.remark).toBe("e2e备注保留");
+    const resources = (await (await page.request.get("/api/resource-sites")).json()) as {
+      items: Array<{ id: number; remark: string | null }>;
+    };
+    expect(resources.items.find((s) => s.id === resourceId)?.remark).toBe("e2e站点备注保留");
 
-  // 影视接口：列表与视图菜单无备注列，编辑表单可查看与修改备注
-  await clickNavLink(page, "影视接口");
-  await expectNoRemarkColumn(page);
-  const row = page.getByRole("row", { name: /e2e备注接口/ });
-  await expect(row).not.toContainText("e2e备注保留");
-  await clickRowAction(page, row, "编辑");
-  await expect(page.getByRole("dialog").getByRole("textbox", { name: "备注" })).toHaveValue(
-    "e2e备注保留",
-  );
-  await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+    // 影视接口：列表与视图菜单无备注列，编辑表单可查看与修改备注
+    await clickNavLink(page, "影视接口");
+    await expectNoRemarkColumn(page);
+    const row = page.getByRole("row", { name: /e2e备注接口/ });
+    await expect(row).not.toContainText("e2e备注保留");
+    await clickRowAction(page, row, "编辑");
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "备注" })).toHaveValue(
+      "e2e备注保留",
+    );
+    await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
 
-  // 影视站点：列表与视图菜单无备注列，详情可见备注、编辑表单可修改
-  await clickNavLink(page, "影视站点");
-  await expectNoRemarkColumn(page);
-  const siteRow = page.getByRole("row", { name: /e2e备注站点/ });
-  await expect(siteRow).not.toContainText("e2e站点备注保留");
-  await clickRowAction(page, siteRow, "查看");
-  await expect(page.getByText("e2e站点备注保留")).toBeVisible();
-  // 详情同时可见添加时间与更新时间
-  await expect(page.getByText(/^添加 \d{2}-\d{2} \d{2}:\d{2}$/)).toBeVisible();
-  await expect(page.getByText(/^更新 \d{2}-\d{2} \d{2}:\d{2}$/)).toBeVisible();
-  await page.getByRole("button", { name: "关闭" }).first().click();
-  await clickRowAction(page, siteRow, "编辑");
-  await expect(page.getByRole("textbox", { name: "备注" })).toHaveValue("e2e站点备注保留");
+    // 影视站点：列表与视图菜单无备注列，详情可见备注、编辑表单可修改
+    await clickNavLink(page, "影视站点");
+    await expectNoRemarkColumn(page);
+    const siteRow = page.getByRole("row", { name: /e2e备注站点/ });
+    await expect(siteRow).not.toContainText("e2e站点备注保留");
+    await clickRowAction(page, siteRow, "查看");
+    await expect(page.getByText("e2e站点备注保留")).toBeVisible();
+    // 详情同时可见添加时间与更新时间
+    await expect(page.getByText(/^添加 \d{2}-\d{2} \d{2}:\d{2}$/)).toBeVisible();
+    await expect(page.getByText(/^更新 \d{2}-\d{2} \d{2}:\d{2}$/)).toBeVisible();
+    await page.getByRole("button", { name: "关闭" }).first().click();
+    await clickRowAction(page, siteRow, "编辑");
+    await expect(page.getByRole("textbox", { name: "备注" })).toHaveValue("e2e站点备注保留");
+  } finally {
+    await page.request.delete(`/api/sites/${siteId}`).catch(() => {});
+    await page.request.delete(`/api/resource-sites/${resourceId}`).catch(() => {});
+  }
 });
 
 test("编辑方案页双行名称列：两行均限长省略号 + 悬停完整名称", async ({ page }) => {
