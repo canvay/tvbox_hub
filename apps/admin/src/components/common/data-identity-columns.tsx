@@ -22,17 +22,13 @@ export function sourceColumn<T extends { source: DataSource | null }>(): ColumnD
   };
 }
 
-/** 列表「时间」列：添加时间在上、更新时间在下 */
-export function timestampsColumn<
-  T extends { createdAt: string; updatedAt: string },
->(): ColumnDef<T> {
+/** 列表「时间」列：只显示更新时间（短时间，悬停完整时间） */
+export function timestampsColumn<T extends { updatedAt: string }>(): ColumnDef<T> {
   return {
     id: "timestamps",
     accessorFn: (row) => row.updatedAt,
     header: "时间",
-    cell: ({ row }) => (
-      <TimestampsCell createdAt={row.original.createdAt} updatedAt={row.original.updatedAt} />
-    ),
+    cell: ({ row }) => <TimestampsCell updatedAt={row.original.updatedAt} />,
     enableSorting: false,
     meta: { label: "时间", className: columnWidth.compact },
   };

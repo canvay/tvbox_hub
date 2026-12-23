@@ -4,6 +4,7 @@ import {
   ConfirmDialog,
   HEALTH_STATUS_META,
   HealthBadge,
+  NameCell,
   notify,
   PageHeader,
   sourceColumn,
@@ -301,10 +302,17 @@ function ResourceSitesPage() {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
       cell: ({ row }) => (
-        <div className="flex items-center gap-1.5">
-          <SiteIcon url={row.original.iconUrl} name={row.original.name} host={row.original.host} />
-          {row.original.name}
-        </div>
+        <NameCell
+          name={row.original.name}
+          icon={
+            <SiteIcon
+              url={row.original.iconUrl}
+              name={row.original.name}
+              host={row.original.host}
+            />
+          }
+          className="font-medium"
+        />
       ),
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
@@ -368,17 +376,6 @@ function ResourceSitesPage() {
     },
     sourceColumn<ResourceSite>(),
     timestampsColumn<ResourceSite>(),
-    {
-      accessorKey: "remark",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="备注" />,
-      cell: ({ row }) => row.original.remark ?? "-",
-      enableSorting: false,
-      meta: {
-        label: "备注",
-        className: columnWidth.remark,
-        tdClassName: "truncate text-muted-foreground",
-      },
-    },
     {
       id: "actions",
       header: () => null,

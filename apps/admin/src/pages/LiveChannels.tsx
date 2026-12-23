@@ -7,6 +7,7 @@ import {
   sourceToFormValue,
   StateEmpty,
   ConfirmDialog,
+  NameCell,
   notify,
   PageHeader,
   timestampsColumn,
@@ -183,7 +184,7 @@ function LiveChannelsPage() {
       {
         accessorKey: "name",
         header: ({ column }) => <DataTableColumnHeader column={column} title="频道名" />,
-        cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+        cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
         meta: { label: "频道名", className: columnWidth.name, tdClassName: "truncate" },
       },
       {

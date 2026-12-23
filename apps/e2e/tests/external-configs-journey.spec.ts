@@ -225,11 +225,15 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await clickNavLink(page, "爬虫包");
   await expect(page.getByText("e2e导入爬虫.jar").first()).toBeVisible();
 
-  /* 断言地址一致跳过：甲保持旧名与备注；乙是新导入 */
+  /* 断言地址一致跳过：甲保持旧名与备注（#198 备注列彻底移除，改从 API / 编辑表单核验）；乙是新导入 */
+  const sitesAfterImport = (await (await page.request.get("/api/sites")).json()) as {
+    items: Array<{ name: string; remark: string | null }>;
+  };
+  expect(sitesAfterImport.items.find((s) => s.name === "旧名甲")?.remark).toBe("手动备注");
   await clickNavLink(page, "影视接口");
   const rowOldA = page.getByRole("row", { name: /旧名甲/ });
   await expect(rowOldA).toBeVisible();
-  await expect(rowOldA.getByText("手动备注")).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "备注" })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /e2e导入站甲/ })).toHaveCount(0);
   const rowB = page.getByRole("row", { name: /e2e导入站乙/ });
   await expect(rowB).toBeVisible();

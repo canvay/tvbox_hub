@@ -9,7 +9,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** 来源的三种形态：手动添加、导入 · 外部源名、存量留空（「—」，无悬停提示） */
+/** 来源的三种形态：手动添加、导入 · 外部源名、存量留空（`-`，text-muted-foreground，无悬停提示） */
 export const Sources: Story = {
   render: () => (
     <table className="w-96 text-sm">
@@ -43,9 +43,18 @@ export const Sources: Story = {
   ),
 };
 
-/** 「时间」双行：上添加、下更新，完整时间在悬停提示里 */
+/** 「时间」列表：只显示更新时间短时间，完整时间在悬停提示里 */
 export const Timestamps: Story = {
+  render: () => <TimestampsCell updatedAt="2026-12-23T14:05:00.000Z" />,
+};
+
+/** 「时间」详情：添加时间与更新时间同时可见 */
+export const TimestampsDetail: Story = {
   render: () => (
-    <TimestampsCell createdAt="2026-12-01T08:30:00.000Z" updatedAt="2026-12-23T14:05:00.000Z" />
+    <TimestampsCell
+      createdAt="2026-12-01T08:30:00.000Z"
+      updatedAt="2026-12-23T14:05:00.000Z"
+      showCreated
+    />
   ),
 };

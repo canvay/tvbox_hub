@@ -28,3 +28,4 @@ export { JsonViewThemed } from "./json-view";
 export { SourceCell, TimestampsCell, SourceField } from "./data-identity";
 export { sourceColumn, timestampsColumn } from "./data-identity-columns";
 export { formatSource, sourcePatch, sourceToFormValue } from "./data-identity-utils";
+export { NameCell, TruncatedText } from "./name-cell";

@@ -22,11 +22,11 @@ import {
  * 数据身份的展示与编辑控件；取值转换见 data-identity-utils.ts，列表列见 data-identity-columns.tsx。
  */
 
-/** 列表「来源」单元格：存量数据留空显示「—」，不显示成手动添加，也不加悬停提示 */
+/** 列表「来源」单元格：存量数据留空显示 `-`（text-muted-foreground），不显示成手动添加，也不加悬停提示 */
 export function SourceCell({ source }: { source: DataSource | null | undefined }) {
   const text = formatSource(source);
-  return text === "—" ? (
-    <span className="text-subtle">—</span>
+  return text === "-" ? (
+    <span className="text-muted-foreground">-</span>
   ) : (
     <span className="block truncate">{text}</span>
   );
@@ -48,16 +48,30 @@ function fullTime(iso: string): string {
 }
 
 /**
- * 列表「时间」单元格：上行为添加时间、下行为更新时间，悬停显示完整时间。
- * 审计场景需要一眼看全，所以不用相对时间。
+ * 时间单元格：列表只显示更新时间（短时间 MM-DD HH:mm，悬停为完整时间，不用相对时间）；
+ * 详情等审计场景可传 showCreated 同时查看添加时间。
  */
-export function TimestampsCell({ createdAt, updatedAt }: { createdAt: string; updatedAt: string }) {
+type TimestampsCellProps =
+  | { updatedAt: string; createdAt?: string; showCreated?: false }
+  | { updatedAt: string; createdAt: string; showCreated: true };
+
+export function TimestampsCell({ updatedAt, ...rest }: TimestampsCellProps) {
+  if (!rest.showCreated) {
+    return (
+      <span
+        className="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        title={fullTime(updatedAt)}
+      >
+        {shortTime(updatedAt)}
+      </span>
+    );
+  }
   return (
     <div
       className="flex flex-col leading-tight text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-      title={`添加：${fullTime(createdAt)}\n更新：${fullTime(updatedAt)}`}
+      title={`添加：${fullTime(rest.createdAt)}\n更新：${fullTime(updatedAt)}`}
     >
-      <span>添加 {shortTime(createdAt)}</span>
+      <span>添加 {shortTime(rest.createdAt)}</span>
       <span>更新 {shortTime(updatedAt)}</span>
     </div>
   );
