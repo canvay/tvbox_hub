@@ -337,13 +337,12 @@ function ExternalLiveSourcesPage() {
         row.original.category ? (
           <Badge variant="outline">{EXTERNAL_LIVE_CATEGORY_LABELS[row.original.category]}</Badge>
         ) : (
-          <span className="text-xs text-subtle">未识别</span>
+          <span className="text-muted-foreground">-</span>
         ),
       filterFn: arrayFilterFn,
       enableSorting: false,
       meta: { label: "格式", className: columnWidth.short },
     },
-    sourceColumn<ExternalLiveSource>(),
     {
       accessorKey: "url",
       header: "地址",
@@ -354,6 +353,7 @@ function ExternalLiveSourcesPage() {
         tdClassName: "truncate font-mono text-xs text-muted-foreground",
       },
     },
+    sourceColumn<ExternalLiveSource>(),
     timestampsColumn<ExternalLiveSource>(),
     {
       id: "health",

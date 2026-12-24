@@ -36,7 +36,7 @@ interface ParsedResponse extends ParsedSets {
   fetchedAt: string | null;
 }
 
-/** 外部数据源详情页：只读已存快照 + 从快照解析出的配置块，显式「重新拉取」才联网 */
+/** 外部配置源详情页：只读已存快照 + 从快照解析出的配置块，显式「重新拉取」才联网 */
 function ExternalConfigDetailPage({
   id,
   onBack,
@@ -93,12 +93,12 @@ function ExternalConfigDetailPage({
           fetch(`/api/external-configs/${id}/raw`),
           fetch(`/api/external-configs/${id}/parsed`),
         ]);
-        if (!listRes.ok) throw new Error("无法读取外部数据源列表");
+        if (!listRes.ok) throw new Error("无法读取外部配置源列表");
         const list = (await listRes.json()) as { items: ExternalConfig[] };
         const found = list.items.find((item) => item.id === id) ?? null;
         if (!active) return;
         if (!found) {
-          setError("外部数据源不存在");
+          setError("外部配置源不存在");
           return;
         }
         setRecord(found);
@@ -185,7 +185,7 @@ function ExternalConfigDetailPage({
     return (
       <div className="flex flex-col gap-4 sm:gap-6">
         <PageHeader
-          title="外部数据源详情"
+          title="外部配置源详情"
           actions={
             <Button variant="ghost" onClick={onBack}>
               <ArrowLeft />
@@ -193,7 +193,7 @@ function ExternalConfigDetailPage({
             </Button>
           }
         />
-        <StateError message={error ?? "外部数据源不存在"} />
+        <StateError message={error ?? "外部配置源不存在"} />
       </div>
     );
   }
@@ -201,7 +201,7 @@ function ExternalConfigDetailPage({
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title={`外部数据源详情 · ${record.name}`}
+        title={`外部配置源详情 · ${record.name}`}
         actions={
           <>
             <Button variant="ghost" onClick={onBack}>
@@ -267,7 +267,7 @@ function ExternalConfigDetailPage({
         {jsonText === null ? (
           <Alert variant="info">
             <AlertDescription>
-              该外部数据源还没有配置原文，点右上角「重新拉取」后即可查看解析内容。
+              该外部配置源还没有配置原文，点右上角「重新拉取」后即可查看解析内容。
             </AlertDescription>
           </Alert>
         ) : parsed ? (

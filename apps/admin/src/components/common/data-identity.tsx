@@ -82,7 +82,7 @@ interface ExternalOption {
   name: string;
 }
 
-/** 可作为导入来源的外部源：外部数据源与外部直播源 */
+/** 可作为导入来源的外部源：外部配置源与外部直播源 */
 function useSourceOptions() {
   const [configs, setConfigs] = useState<ExternalOption[]>([]);
   const [liveSources, setLiveSources] = useState<ExternalOption[]>([]);
@@ -113,7 +113,7 @@ function useSourceOptions() {
 }
 
 /**
- * 编辑表单里的「来源」下拉：手动添加，或某个外部数据源 / 外部直播源（记为从它导入）。
+ * 编辑表单里的「来源」下拉：手动添加，或某个外部配置源 / 外部直播源（记为从它导入）。
  * allowUnset 为真时多一项「未记录」，用于存量数据；新建表单不提供这一项。
  */
 export function SourceField({
@@ -156,7 +156,7 @@ export function SourceField({
           )}
           {visibleConfigs.length > 0 && (
             <SelectGroup>
-              <SelectLabel>外部数据源</SelectLabel>
+              <SelectLabel>外部配置源</SelectLabel>
               {visibleConfigs.map((config) => (
                 <SelectItem key={config.id} value={`${IMPORT_PREFIX}external-config:${config.id}`}>
                   导入 · {config.name}

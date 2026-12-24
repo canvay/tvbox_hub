@@ -6,7 +6,7 @@
 
 - **真实站点（Site）**：互联网上的一个影视资源站，以 `host`（域名[:端口]，小写）为唯一身份；`name` 全局唯一并直接作为 TVBox 站点列表的展示名。持有健康状态与检测记录，并可指定一个默认接口。一个真实站点可下挂多个站点接口。
 - **站点接口（Site interface）**：一条具体接入（库内 `sites` 表），含接口地址 `url`、接入类型、展示名 `name`、`ext` 与可选的 `siteId`；**Java 站点接口**另绑定一个 **Jar 包**。接口自身没有健康状态、不参与检测；是否进入某个方案由方案成员关系决定。
-- **Java 站点接口（Java site interface）**：`spiderType=java` 的**站点接口**，其 `api` 为 Java 类名形态（如 `csp_` 前缀）。必须绑定一个 **Jar 包** 才算有效；绑定来源是接口自带的 jar 地址，或外部数据源配置顶层的全局 jar（导入时一并关联为 **Jar 包**）。两者皆无者为无效接口，不可导入。
+- **Java 站点接口（Java site interface）**：`spiderType=java` 的**站点接口**，其 `api` 为 Java 类名形态（如 `csp_` 前缀）。必须绑定一个 **Jar 包** 才算有效；绑定来源是接口自带的 jar 地址，或外部配置源配置顶层的全局 jar（导入时一并关联为 **Jar 包**）。两者皆无者为无效接口，不可导入。
   _Avoid_: java 类型接口、Java 爬虫接口
 - **默认接口（Default interface）**：代表真实站点的接口。站点有多个接口时必须设置一个；有效默认接口为显式指定的 `defaultInterfaceId`，未设置时取创建最早（id 最小）的接口。**只有已上架的接口才能设为默认接口**，未上架接口的「设为默认」禁用并给原因，后端 `PUT /api/resource-sites/:id` 同步校验（否则 400）。**删除或下架默认接口均不会使站点自动下架**：单条 / 批量删除确认弹窗与单条 / 批量下架确认弹窗均提示「该接口已绑定为站点「X」的默认接口」（批量列出受影响站点，最多 3 个 +「等 N 个」），删除响应以 `defaultBoundSites` 返回受影响站点，解除关联不涉及此提示；**默认接口下架后站点保持原上架状态、不禁用站点添加**，添加站点时取该站点下其他已上架接口中 id 最小（创建最早）的一个。方案「按站点添加」时取该接口。
 - **源池**：所有站点接口的集合，与「方案」正交。
@@ -39,9 +39,10 @@
 - **目标资源站（targetHosts）**：接口级探测为一条站点接口给出的候选资源站列表，每项含 `host`、可达性与探测耗时。type 0/1/4 取接口地址的 host；type 3 的 js/python 从规则脚本解析出全部疑似目标站（显式声明优先、URL 出现频次降序、排除脚本自身与代码托管/CDN、去重、最多 10 个），供用户选定其一作为接口所属资源站；java/http/unknown 无候选、判为不支持直接探测。
 - **站点检测**：只对真实站点进行，探测其 `host` 连通性（不看状态码与响应内容）；v2 起仅支持手动单站点、批量、全部触发，不再有服务端定时检测调度。结果写入站点健康状态与检测记录；健康判定口径不变、不删检测历史。
 
-## 外部数据源
+## 外部配置源
 
-- **外部数据源详情页（External source detail）**：管理端整页视图（hash 路由 `#/external/:id`），展示某个外部数据源最近一次存档的配置原文（默认折叠、限高滚动）与从该原文解析出的站点/直播/解析器/**Jar 包** 分块；块内可批量导入。查看与解析只读快照、不联网，抓取仅由详情页「重新拉取」显式触发。
+- **外部配置源（External config source）**：原「外部数据源」的前端与文档术语（#213），仅改文案，不动 hash 路由 `#/external` `#/external/:id` 与后端实体名 `external-configs`；不与**外部直播源**混淆。
+- **外部配置源详情页（External source detail）**：管理端整页视图（hash 路由 `#/external/:id`），展示某个外部配置源最近一次存档的配置原文（默认折叠、限高滚动）与从该原文解析出的站点/直播/解析器/**Jar 包** 分块；块内可批量导入。查看与解析只读快照、不联网，抓取仅由详情页「重新拉取」显式触发。
 
 ## 直播
 
@@ -71,10 +72,10 @@
 
 - **视觉语言（slate，shadcn-admin 对齐）**：管理端现行配色照搬 shadcn-admin 的 slate 系 OKLCH 精确色值——`:root` 浅色、`.dark` 深色按 `background → card → popover` 三层亮度递进，不再使用原「锌灰极简」色值；圆角 `--radius: 0.25rem`、14px system-ui 字体栈、紧凑尺寸与 outline 焦点环保留。由 ADR-0009 建立 token / CLI 治理，ADR-0010 修订配色与背景令牌（见 ADR-0009、ADR-0010）。
   _Avoid_: 锌灰极简、中性灰自定义色板
-- **设计 token（Design token）**：集中定义间距（4px 刻度）、字号/行高、圆角、阴影、层级与语义色的 CSS 变量；组件只引用 token，不硬编码色值或间距。调主题只改 token 定义处。
+- **设计 token（Design token）**：集中定义间距（4px 刻度）、字号/行高、圆角、阴影、层级与语义色的 CSS 变量；组件只引用 token，不硬编码色值或间距。调主题只改 token 定义处。图表色 `--chart-1`～`--chart-5` 在浅色与深色主题均为蓝 / 青色系（#213，避开红橙），组件经 `--color-chart-*` 引用。
 - **UI 组件层（`components/ui/`）**：`apps/admin/src/components/ui/` 下的标准组件，由 shadcn CLI 独占管理（`components.json` + `add`），不手写；本地自定义变体通过 smart-merge 保留。story 文件集中在 `apps/admin/src/stories/`，不与组件实现同目录，CLI 无需例外规则。
   _Avoid_: 手写 shadcn 组件、手抄组件
-- **业务共享层（`components/common/`）**：跨页面复用的自建共享组件，与 `components/ui/` 物理隔离，避免被 CLI `add` 覆盖。当前活跃：`PageHeader`、`CollapsibleSection`、`MasterDetailLayout`（chats 主从布局，供 `Profiles` / `LiveSubscriptions` 共用）、`StateEmpty` / `StateLoading` / `StateSpinner` / `StateError`、`ConfirmDialog`、`notify`、`JsonViewThemed`、`StatusBadge` 系列状态标签（`HealthBadge` / `ExternalCheckBadge` / `ConnectivityBadge` / `ConnectivitySummaryBadge` / `SiteCheckBadge` / `ServerStatusBadge` / `ListingStatusBadge`），上架状态列、筛选与批量操作共享 `data-identity-columns.tsx` 与 `listing-status.tsx`；表格封装位于 `components/data-table/`（`DataTableView`、`DataTableToolbar`、`DataTableRowActions`、`DataTableBulkActions`、`useDataTable`、`columnWidth`、`arrayFilterFn`、`searchFieldsFilterFn` 等）。`columnWidth.name` 统一为 180px（`w-45 max-w-45`），`columnWidth.address` 统一为 `max-w-0`；「延迟」列通过 `defaultColumnVisibility` 默认隐藏，视图菜单开启后紧邻「健康状态」右侧。`FilterBar`、`DetailSection` 已因 0 页面引用移除（#151）。健康 / 可达 / 连通 / 服务端状态与上架 / 下架状态等标签的文案与 tone 映射集中在 `components/common/status-badge-meta.ts`，徽标组件集中在 `components/common/status-badge.tsx`（上架状态与健康状态分列展示，列名为「上架状态」与「健康状态」）。
+- **业务共享层（`components/common/`）**：跨页面复用的自建共享组件，与 `components/ui/` 物理隔离，避免被 CLI `add` 覆盖。当前活跃：`PageHeader`、`CollapsibleSection`、`MasterDetailLayout`（chats 主从布局，供 `Profiles` / `LiveSubscriptions` 共用）、`StateEmpty` / `StateLoading` / `StateSpinner` / `StateError`、`ConfirmDialog`、`notify`、`JsonViewThemed`、`StatusBadge` 系列状态标签（`HealthBadge` / `ExternalCheckBadge` / `ConnectivityBadge` / `ConnectivitySummaryBadge` / `SiteCheckBadge` / `ServerStatusBadge` / `ListingStatusBadge`），上架状态列、筛选与批量操作共享 `data-identity-columns.tsx` 与 `listing-status.tsx`；表格封装位于 `components/data-table/`（`DataTableView`、`DataTableToolbar`、`DataTableRowActions`、`DataTableBulkActions`、`useDataTable`、`columnWidth`、`arrayFilterFn`、`searchFieldsFilterFn` 等）。`columnWidth.name` 统一为 180px（`w-45 max-w-45`），`columnWidth.address` 统一为 `max-w-0`，`columnWidth.owner` 为 ≤180px（`w-44 max-w-45`）；「延迟」列通过 `defaultColumnVisibility` 默认隐藏，视图菜单开启后紧邻「健康状态」右侧；影视接口页「所属站点」与爬虫包页 md5 列默认隐藏、视图菜单可开启（#213）。`FilterBar`、`DetailSection` 已因 0 页面引用移除（#151）。健康 / 可达 / 连通 / 服务端状态与上架 / 下架状态等标签的文案与 tone 映射集中在 `components/common/status-badge-meta.ts`，徽标组件集中在 `components/common/status-badge.tsx`（上架状态与健康状态分列展示，列名为「上架状态」与「健康状态」）。
 - **页面骨架模式**：跨页统一的内容结构约定（见 ADR-0013、ADR-0014）——常规页面为 `PageShell(auto)` + `PageHeader`（`h2`），按六类布局组织（概览 / 表格管理 / 卡片网格 / 侧栏导航双栏 / 详情页 / 主从对话双栏）；表格页直接 `DataTableView`，详情页用 `CollapsibleSection` + 分隔线；`Profiles` / `LiveSubscriptions` 为 chats 主从布局（`PageShell fixed`，左列自写 `h1` + 右详情面板）；`Card` 仅用于概览统计/图表卡与 `Login` 登录卡。反馈统一 `sonner`、危险操作统一 `alert-dialog`。
 - **主从对话布局（chats）**：`Profiles` 与 `LiveSubscriptions` 专用的主从双栏骨架，由 `MasterDetailLayout` 实现——左列为可键盘操作的列表（`ScrollArea`）与页面 `h1`，右列为带 `bg-card` 顶栏和常驻操作按钮的详情/编辑面板，两列各自内部滚动，移动端选中后详情面板覆盖全屏并可返回。仅此两页使用 `<PageShell fixed>`，见 ADR-0014。_Avoid_: 主从双栏（指旧 `1fr:4fr` 网格约定）
 - **组件目录（Storybook）**：`apps/admin` 内用 `@storybook/react-vite` 搭建的组件浏览器，story 集中在 `apps/admin/src/stories/`（镜像 `ui/` 与 `common/` 结构），覆盖对应组件，作为 ADR-0009 的可视化补充；仅本地脚本、不接 CI/部署，不替代 Playwright 端到端回归。

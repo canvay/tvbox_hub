@@ -66,12 +66,12 @@
   --dialog-width-wide: min(92vw, 40rem);
   --dialog-width-wider: min(92vw, 44rem);
 
-  /* 图表色：shadcn-admin 精确色值 */
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
+  /* 图表色：蓝 / 青色系（#213，避开红橙；仍由 --color-chart-* token 供组件引用） */
+  --chart-1: oklch(0.6 0.118 184.704);
+  --chart-2: oklch(0.488 0.243 264.376);
   --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.7 0.12 210);
+  --chart-5: oklch(0.55 0.15 250);
 
   /* sidebar：基础令牌别名，浅/深两模式自动跟随 */
   --sidebar: var(--background);
@@ -119,12 +119,12 @@
   --warning: oklch(0.837 0.164 84.4);
   --warning-soft: color-mix(in srgb, var(--warning) 18%, var(--background));
 
-  /* 图表色：shadcn-admin 精确色值 */
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  /* 图表色：蓝 / 青色系（#213，深浅主题一致避开红橙） */
+  --chart-1: oklch(0.696 0.17 224.48);
+  --chart-2: oklch(0.75 0.11 196);
+  --chart-3: oklch(0.6 0.118 184.704);
+  --chart-4: oklch(0.65 0.19 255);
+  --chart-5: oklch(0.8 0.1 215);
 }
 
 /* 把变量映射进 Tailwind v4 的工具色板 */

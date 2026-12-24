@@ -159,7 +159,8 @@ function SitesPage() {
   const [selectedSpiderTypes, setSelectedSpiderTypes] = useState<SpiderType[]>([]);
   const [listingFilter, setListingFilter] = useState<ListingStatusFilter>("all");
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  /** 「所属站点」列默认隐藏以给地址列留足宽度，视图菜单可开启（#213）；#190 按所属站点筛选不受影响 */
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({ site: false });
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -365,6 +366,9 @@ function SitesPage() {
     void loadSiteOptions();
   }
 
+  const source = sourceColumn<Site>();
+  const timestamps = timestampsColumn<Site>();
+
   const columns: ColumnDef<Site>[] = [
     {
       id: "select",
@@ -411,7 +415,7 @@ function SitesPage() {
         );
       },
       enableSorting: false,
-      meta: { label: "类型", className: columnWidth.compact },
+      meta: { label: "类型", className: columnWidth.short },
     },
     {
       accessorKey: "url",
@@ -419,10 +423,13 @@ function SitesPage() {
       cell: ({ row }) => {
         const site = row.original;
         return (
-          <div className="flex items-center gap-2 truncate">
-            <span className="truncate">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate">
               {/^https?:\/\//i.test(site.url) ? (
-                <ExternalLink href={site.url} className="text-xs text-muted-foreground" />
+                <ExternalLink
+                  href={site.url}
+                  className="block truncate text-xs text-muted-foreground"
+                />
               ) : (
                 site.url
               )}
@@ -440,7 +447,8 @@ function SitesPage() {
       meta: {
         label: "地址",
         className: columnWidth.address,
-        tdClassName: "truncate font-mono text-xs text-muted-foreground",
+        thClassName: "min-w-64",
+        tdClassName: "min-w-64 truncate font-mono text-xs text-muted-foreground",
       },
     },
     {
@@ -469,11 +477,17 @@ function SitesPage() {
         );
       },
       enableSorting: false,
-      meta: { label: "所属站点", className: columnWidth.medium, tdClassName: "truncate text-sm" },
+      meta: { label: "所属站点", className: columnWidth.owner, tdClassName: "truncate text-sm" },
     },
     listingStatusColumn<Site>(),
-    sourceColumn<Site>(),
-    timestampsColumn<Site>(),
+    {
+      ...source,
+      meta: { ...source.meta, className: columnWidth.short },
+    },
+    {
+      ...timestamps,
+      meta: { ...timestamps.meta, className: columnWidth.short },
+    },
     {
       id: "actions",
       header: () => null,

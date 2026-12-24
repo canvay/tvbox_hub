@@ -26,7 +26,7 @@ interface Stats {
   sites: number | null;
   /** 直播频道数（各分组频道之和） */
   channels: number | null;
-  /** 外部数据源数（外部影视配置源） */
+  /** 外部配置源数（外部影视配置源） */
   externalConfigs: number | null;
   /** 外部直播源数（外部直播订阅） */
   externalLiveSources: number | null;
@@ -108,7 +108,7 @@ function OverviewPage() {
     const resourceSites = pick(resourceSitesR, "影视站点");
     const lives = pick(livesR, "直播频道");
     const interfaces = pick(sitesR, "影视接口");
-    const externalConfigs = pick(externalConfigsR, "外部数据源");
+    const externalConfigs = pick(externalConfigsR, "外部配置源");
     const externalLives = pick(externalLivesR, "外部直播源");
 
     const siteTypeCounts = new Map(interfaces?.items.map((s) => [s.type, 0]));
@@ -195,7 +195,7 @@ function OverviewPage() {
           icon={Tv}
         />
         <StatCard
-          title="外部数据源数量"
+          title="外部配置源数量"
           value={stats.externalConfigs}
           description="外部影视配置源"
           icon={Database}

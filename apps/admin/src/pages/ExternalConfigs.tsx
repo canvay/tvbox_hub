@@ -244,7 +244,7 @@ function ExternalConfigsPage({
         setFormErrors({ form: body.error ?? "保存失败" });
         return;
       }
-      notify.success(editing ? "外部数据源已更新" : "外部数据源已添加");
+      notify.success(editing ? "外部配置源已更新" : "外部配置源已添加");
       if (!editing && body.hasConfigJson === false) {
         notify.warning("配置拉取失败，可稍后点「重新拉取」获取");
       }
@@ -262,7 +262,7 @@ function ExternalConfigsPage({
       notify.error("删除失败");
       return;
     }
-    notify.success("外部数据源已删除");
+    notify.success("外部配置源已删除");
     await load();
   }
 
@@ -374,7 +374,7 @@ function ExternalConfigsPage({
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <PageHeader
-        title="外部数据源"
+        title="外部配置源"
         description="保存 TVBox 配置地址，可随时检测、解析、挑站点导入；不被接口方案引用。"
         actions={
           <Button onClick={openCreate}>
@@ -404,9 +404,9 @@ function ExternalConfigsPage({
             ]}
           />
         }
-        empty={<StateEmpty description="还没有外部数据源——点右上角「添加」" />}
+        empty={<StateEmpty description="还没有外部配置源——点右上角「添加」" />}
       >
-        <DataTableBulkActions table={table} entityName="外部数据源">
+        <DataTableBulkActions table={table} entityName="外部配置源">
           <Button
             variant="secondary"
             size="sm"
@@ -438,7 +438,7 @@ function ExternalConfigsPage({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? "编辑外部数据源" : "新增外部数据源"}</DialogTitle>
+            <DialogTitle>{editing ? "编辑外部配置源" : "新增外部配置源"}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave}>
             <FieldGroup>
@@ -496,7 +496,7 @@ function ExternalConfigsPage({
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="确认删除该外部数据源？"
+        title="确认删除该外部配置源？"
         description={<>删除后「{deleteTarget?.name}」不再出现在列表中；已导入的站点不受影响。</>}
         onConfirm={() => void handleDelete(deleteTarget!)}
       />
@@ -505,11 +505,11 @@ function ExternalConfigsPage({
       <ConfirmDialog
         open={batchDeleteOpen}
         onOpenChange={setBatchDeleteOpen}
-        title="批量删除已勾选的外部数据源？"
+        title="批量删除已勾选的外部配置源？"
         description={
           <>
             将删除已勾选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
-            个外部数据源；已导入的站点不受影响。
+            个外部配置源；已导入的站点不受影响。
           </>
         }
         confirmLabel="确定删除"

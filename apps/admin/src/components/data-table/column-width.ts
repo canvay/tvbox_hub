@@ -17,6 +17,8 @@ export const columnWidth = {
   compact: "w-36",
   /** 名称、所属对象等中等列 */
   medium: "w-44",
+  /** 所属对象列（默认隐藏时释放宽度给地址列，开启后不超过 180px） */
+  owner: "w-44 max-w-45",
   /** 名称列：≤180px 限长并配合 truncate，避免长名称挤压其他列（#212） */
   name: "w-45 max-w-45",
   /** 固定长度的长字段列（如 md5） */

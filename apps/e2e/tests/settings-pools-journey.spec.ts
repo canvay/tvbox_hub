@@ -38,6 +38,10 @@ test("设置项池旅程：三池维护（flags 在视频解析页）、方案�
     .getByLabel("爬虫包地址")
     .fill("https://jar.example.com/e2e.jar;md5;0123456789abcdef0123456789abcdef");
   await addDialog.getByRole("button", { name: "确定" }).click();
+  // #213：md5 列默认隐藏，视图菜单开启后校验列头与值
+  await page.getByRole("button", { name: "视图" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "md5", exact: true }).click();
+  await page.keyboard.press("Escape");
   // Jar 包页改为表格：列头齐全，条目落在表格行里
   const jarTable = page.locator("main table");
   for (const header of ["名称", "地址", "md5", "接口", "健康状态"]) {

@@ -20,7 +20,7 @@ test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并
     expect(res.status()).toBe(201);
   }
 
-  await clickNavLink(page, "配置源");
+  await clickNavLink(page, "外部配置源");
 
   // 无效 Java 接口：无自带 jar 且配置无顶层 spider
   const invalidSourceRow = page.getByRole("row", { name: /e2e-java-invalid/ });

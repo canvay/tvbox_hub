@@ -201,7 +201,7 @@ function LiveChannelsPage() {
     {
       id: "groups",
       accessorFn: (ch) => ch.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join(","),
-      header: ({ column }) => <DataTableColumnHeader column={column} title="频道分组" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="所属分组" />,
       cell: ({ row }) =>
         row.original.groupIds.length === 0 ? (
           <span className="text-xs text-muted-foreground">未分组</span>
@@ -211,7 +211,7 @@ function LiveChannelsPage() {
           </span>
         ),
       enableSorting: false,
-      meta: { label: "频道分组", tdClassName: "truncate" },
+      meta: { label: "所属分组", tdClassName: "truncate" },
     },
     {
       id: "lines",

@@ -68,6 +68,10 @@ test("站点旅程：新建站点→接口按 host 匹配关联→删除站点�
   await apiDialog.getByRole("button", { name: /确\s*定/ }).click();
   const apiRow = page.getByRole("row", { name: /e2e归组接口/ });
   await expect(apiRow).toBeVisible();
+  // #213：「所属站点」列默认隐藏，从视图菜单开启后校验关联展示
+  await page.getByRole("button", { name: "视图" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "所属站点", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(apiRow.getByText(SITE_NAME)).toBeVisible();
 
   // 「接口」列数字可点击，弹出接口列表（站点名 + 关联接口）
@@ -89,8 +93,11 @@ test("站点旅程：新建站点→接口按 host 匹配关联→删除站点�
   await viewDrawer.locator('[data-slot="sheet-close"]').click();
   await expect(viewDrawer).toBeHidden();
 
-  // 站点接口页「所属站点」列点击可查看对应站点接口列表
+  // 站点接口页「所属站点」列点击可查看对应站点接口列表（默认隐藏，视图菜单开启）
   await clickNavLink(page, "影视接口");
+  await page.getByRole("button", { name: "视图" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "所属站点", exact: true }).click();
+  await page.keyboard.press("Escape");
   await apiRow.getByRole("button", { name: SITE_NAME }).click();
   await expect(page.getByRole("dialog").getByText(`接口列表 · ${SITE_NAME}`)).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "关闭" }).click();
@@ -102,6 +109,9 @@ test("站点旅程：新建站点→接口按 host 匹配关联→删除站点�
   await expect(siteRow).toHaveCount(0);
 
   await clickNavLink(page, "影视接口");
+  await page.getByRole("button", { name: "视图" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "所属站点", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(apiRow.getByText("未关联")).toBeVisible();
 });
 
@@ -201,6 +211,10 @@ test("站点接口旅程：手动选择所属站点", async ({ page }) => {
 
   const apiRow = page.getByRole("row", { name: /e2e手动关联接口/ });
   await expect(apiRow).toBeVisible();
+  // #213：「所属站点」列默认隐藏，从视图菜单开启后校验关联展示
+  await page.getByRole("button", { name: "视图" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "所属站点", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(apiRow.getByText("e2e手动站点")).toBeVisible();
 });
 

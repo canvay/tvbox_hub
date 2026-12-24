@@ -60,7 +60,7 @@ export const Health: Story = {
 };
 
 export const ExternalCheck: Story = {
-  name: "ExternalCheckBadge（外部数据源可达性）",
+  name: "ExternalCheckBadge（外部配置源可达性）",
   render: () => (
     <div className="flex flex-wrap items-center gap-2">
       <ExternalCheckBadge status="unknown" />

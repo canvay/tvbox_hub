@@ -30,7 +30,7 @@ export const Sources: Story = {
           <td className="py-1">
             <SourceCell source={{ kind: "import", ref: "external-config:3", name: "聚合配置" }} />
           </td>
-          <td className="text-muted-foreground py-1">从外部数据源导入</td>
+          <td className="text-muted-foreground py-1">从外部配置源导入</td>
         </tr>
         <tr>
           <td className="py-1">

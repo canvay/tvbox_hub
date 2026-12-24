@@ -12,7 +12,7 @@ export const HEALTH_STATUS_META: Record<HealthStatus, StatusMeta> = {
   failed: { tone: "danger", label: "失效" },
 };
 
-/** 外部数据源地址级检测状态的唯一文案与 tone 映射 */
+/** 外部配置源地址级检测状态的唯一文案与 tone 映射 */
 export const EXTERNAL_CHECK_STATUS_META: Record<ExternalCheckStatus, StatusMeta> = {
   unknown: { tone: "default", label: "未测" },
   ok: { tone: "ok", label: "可达" },
