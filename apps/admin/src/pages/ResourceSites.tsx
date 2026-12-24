@@ -444,31 +444,28 @@ function ResourceSitesPage() {
     },
   ];
 
+  // 检测记录表沿用 #212 统一口径：更新时间紧邻健康状态左侧、延迟独立默认隐藏、原因吸收剩余宽度
   const recordColumns: ColumnDef<HealthRecord>[] = [
     {
       accessorKey: "checkedAt",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="时间" />,
+      header: "更新时间",
       cell: ({ row }) => new Date(row.original.checkedAt).toLocaleString("zh-CN"),
       meta: {
-        label: "时间",
-        className: columnWidth.name,
+        label: "更新时间",
+        className: columnWidth.compact,
         tdClassName: "text-xs text-muted-foreground",
       },
     },
     {
-      id: "result",
+      id: "health",
       accessorFn: (r) => (r.ok ? "ok" : "failed"),
-      header: "结果",
+      header: "健康状态",
       cell: ({ row }) => <HealthBadge status={row.original.ok ? "ok" : "failed"} />,
-      meta: { label: "结果", className: columnWidth.short },
+      filterFn: arrayFilterFn,
+      enableSorting: false,
+      meta: { label: "健康状态", className: columnWidth.short },
     },
-    {
-      id: "latency",
-      accessorFn: (r) => r.latencyMs ?? -1,
-      header: ({ column }) => <DataTableColumnHeader column={column} title="延迟" />,
-      cell: ({ row }) => (row.original.latencyMs === null ? "-" : `${row.original.latencyMs}ms`),
-      meta: { label: "延迟", className: columnWidth.count, tdClassName: "tabular-nums" },
-    },
+    latencyColumn<HealthRecord>((r) => r.latencyMs),
     {
       accessorKey: "reason",
       header: "原因",
@@ -491,6 +488,7 @@ function ResourceSitesPage() {
     data: records,
     columns: recordColumns,
     getRowId: (r) => String(r.id),
+    initialColumnVisibility: defaultColumnVisibility,
   });
 
   return (
@@ -697,6 +695,21 @@ function ResourceSitesPage() {
               table={recordTable}
               loading={recordsLoading}
               empty={<StateEmpty description="还没有检测记录" />}
+              toolbar={
+                <DataTableToolbar
+                  table={recordTable}
+                  filters={[
+                    {
+                      columnId: "health",
+                      title: "健康状态",
+                      options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
+                        label: meta.label,
+                        value: key,
+                      })),
+                    },
+                  ]}
+                />
+              }
             />
           </div>
         </DialogContent>

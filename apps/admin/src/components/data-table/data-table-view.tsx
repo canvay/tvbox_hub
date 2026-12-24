@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StateEmpty, StateLoading } from "@/components/common/states";
+import { isStickySelectColumn, stickyColumnClass } from "./column-width";
 import { DataTablePagination } from "./pagination";
 
 type DataTableViewProps<TData> = {
@@ -57,6 +58,9 @@ export function DataTableView<TData>({
   const rows = table.getRowModel().rows;
   const leafColumns = table.getVisibleLeafColumns();
   const colSpan = Math.max(1, leafColumns.length);
+  const hasSelect = leafColumns.some((column) =>
+    isStickySelectColumn(column.columnDef.meta?.className, column.columnDef.meta?.stickyClassName),
+  );
 
   return (
     <div
@@ -70,20 +74,24 @@ export function DataTableView<TData>({
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id} className="group/row">
-                {headerGroup.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    className={cn(
-                      "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
-                      header.column.columnDef.meta?.className,
-                      header.column.columnDef.meta?.thClassName,
-                    )}
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : renderTemplate(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
+                {headerGroup.headers.map((header) => {
+                  const meta = header.column.columnDef.meta;
+                  return (
+                    <TableHead
+                      key={header.id}
+                      className={cn(
+                        "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
+                        meta?.className,
+                        meta?.thClassName,
+                        stickyColumnClass(meta?.className, meta?.stickyClassName, hasSelect),
+                      )}
+                    >
+                      {header.isPlaceholder
+                        ? null
+                        : renderTemplate(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
+                  );
+                })}
               </TableRow>
             ))}
           </TableHeader>
@@ -104,19 +112,28 @@ export function DataTableView<TData>({
                     data-state={row.getIsSelected() && "selected"}
                     className={cn("group/row", rowProps?.className)}
                   >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        className={cn(
-                          "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
-                          cell.column.columnDef.meta?.className,
-                          cell.column.columnDef.meta?.tdClassName,
-                          row.depth > 0 && "bg-muted/30",
-                        )}
-                      >
-                        {renderTemplate(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
+                    {row.getVisibleCells().map((cell) => {
+                      const meta = cell.column.columnDef.meta;
+                      const sticky = stickyColumnClass(
+                        meta?.className,
+                        meta?.stickyClassName,
+                        hasSelect,
+                      );
+                      return (
+                        <TableCell
+                          key={cell.id}
+                          className={cn(
+                            "bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted",
+                            meta?.className,
+                            meta?.tdClassName,
+                            row.depth > 0 && (sticky ? "bg-muted" : "bg-muted/30"),
+                            sticky,
+                          )}
+                        >
+                          {renderTemplate(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      );
+                    })}
                   </TableRow>
                 );
               })

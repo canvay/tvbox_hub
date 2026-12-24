@@ -83,7 +83,7 @@ test("配置管理旅程：外部配置源检测、解析导入、地址重复�
   await page.keyboard.press("Escape");
   await expect(sourceRow.getByText(/\d+ms/)).toBeVisible();
 
-  // 查看详情：整页详情页，URL 带 hash；JSON 默认折叠、展开限高
+  // 查看：整页详情页，URL 带 hash；JSON 默认折叠、展开限高
   await clickRowAction(page, sourceRow, "查看");
   await expect(page).toHaveURL(/\/#\/external\/\d+/);
   const detail = page.locator("main");

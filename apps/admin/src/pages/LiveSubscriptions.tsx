@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { ConfirmDialog, MasterDetailLayout, notify, StateEmpty } from "@/components/common";
-import { DataTableView, columnWidth, useDataTable } from "@/components/data-table";
+import { DataTableView, columnWidth, stickyPosition, useDataTable } from "@/components/data-table";
 import { ChevronRight, Copy, GripVertical, ListVideo, Pencil, Plus, Trash2 } from "lucide-react";
 import type { LiveChannel, LiveGroup, LiveSubscription } from "@tvbox-hub/shared";
 import { validateLiveSubscriptionSlug } from "@tvbox-hub/shared";
@@ -679,7 +679,11 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     {
       id: "select",
       header: () => null,
-      meta: { className: "w-14", tdClassName: "px-2" },
+      meta: {
+        className: "w-14",
+        stickyClassName: stickyPosition.left,
+        tdClassName: "px-2",
+      },
       cell: ({ row }) => {
         if (!editing) return null;
         if (row.original.kind === "group") {
@@ -733,7 +737,12 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       id: "name",
       accessorFn: (row) => (row.kind === "group" ? row.group.name : row.channel.name),
       header: "名称",
-      meta: { label: "名称", className: columnWidth.address, tdClassName: "max-w-0 truncate" },
+      meta: {
+        label: "名称",
+        className: columnWidth.name,
+        stickyClassName: stickyPosition.nameAfterWideSelect,
+        tdClassName: "truncate",
+      },
       cell: ({ row }) => {
         if (row.original.kind === "group") {
           const g = row.original.group;
@@ -777,7 +786,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       accessorFn: (row) =>
         row.kind === "group" ? row.group.channels.length : row.channel.urls.length,
       header: "频道数 / 线路数",
-      meta: { label: "频道数 / 线路数", className: "w-36 text-right", thClassName: "text-right" },
+      meta: { label: "频道数 / 线路数", className: columnWidth.address, thClassName: "text-right" },
       cell: ({ row }) => {
         if (row.original.kind === "group") {
           return (
@@ -804,7 +813,12 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
     {
       id: "actions",
       header: () => null,
-      meta: { label: "操作", className: "w-14 text-right", thClassName: "text-right" },
+      meta: {
+        label: "操作",
+        className: "w-14 text-right",
+        stickyClassName: stickyPosition.right,
+        thClassName: "text-right",
+      },
       cell: ({ row }) => {
         if (!editing) return null;
         if (row.original.kind === "group") {
