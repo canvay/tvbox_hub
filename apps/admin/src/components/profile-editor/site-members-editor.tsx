@@ -40,11 +40,26 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-/** 开关覆盖项的只读展示：空串按默认值解析，1 = 是，0 = 否 */
-function switchLabel(value: string | undefined, fallback: "0" | "1"): string {
-  return (value || fallback) === "1" ? "是" : "否";
+/** 表格中二态勾选直接编辑的开关列（#193） */
+export type SiteSwitchFlag = "searchable" | "quickSearch" | "hide";
+
+const SITE_SWITCH_FLAGS: Array<{
+  id: SiteSwitchFlag;
+  label: string;
+  hint: string;
+  fallback: "0" | "1";
+}> = [
+  { id: "searchable", label: "全局搜索", hint: "勾选参与全局搜索（默认：是）", fallback: "1" },
+  { id: "quickSearch", label: "快捷搜索", hint: "勾选支持快捷搜索（默认：是）", fallback: "1" },
+  { id: "hide", label: "菜单隐藏", hint: "勾选在多站点列表中隐藏（默认：否）", fallback: "0" },
+];
+
+/** 开关覆盖项的生效值：空串按继承默认值解析，1 = 是，0 = 否 */
+function switchChecked(value: string | undefined, fallback: "0" | "1"): boolean {
+  return (value || fallback) === "1";
 }
 
 type SiteOverrideFlags = {
@@ -61,10 +76,9 @@ interface SiteEditRow {
   url: string;
   listingStatus: Site["listingStatus"];
   jarLabel?: string;
-  searchable: string;
-  quickSearch: string;
-  hide: string;
-  hasOverride: boolean;
+  searchable: boolean;
+  quickSearch: boolean;
+  hide: boolean;
 }
 
 function togglePendingList(list: number[], id: number): number[] {
@@ -81,6 +95,7 @@ export function SiteMembersEditor({
   onSiteIdsChange,
   onSwapInterface,
   onOpenOverride,
+  onSiteOverrideFlagChange,
 }: {
   siteIds: Set<number>;
   sites: Site[];
@@ -90,6 +105,7 @@ export function SiteMembersEditor({
   onSiteIdsChange: (next: Set<number>) => void;
   onSwapInterface: (oldId: number, newId: number) => void;
   onOpenOverride: (siteId: number) => void;
+  onSiteOverrideFlagChange: (siteId: number, flag: SiteSwitchFlag, value: "0" | "1") => void;
 }) {
   /** 搜索词仅作用于当前组件内的站点成员表格，不共享给频道列表等其他区块（#192） */
   const [search, setSearch] = useState("");
@@ -145,10 +161,9 @@ export function SiteMembersEditor({
                   s.jarId ? (jarNameById.get(s.jarId) ?? "已失效") : "未绑定"
                 }`
               : undefined,
-          searchable: switchLabel(override?.searchable, "1"),
-          quickSearch: switchLabel(override?.quickSearch, "1"),
-          hide: switchLabel(override?.hide, "0"),
-          hasOverride: override !== undefined,
+          searchable: switchChecked(override?.searchable, "1"),
+          quickSearch: switchChecked(override?.quickSearch, "1"),
+          hide: switchChecked(override?.hide, "0"),
         };
       }),
     [siteIds, siteById, jarNameById, siteOverrides],
@@ -402,7 +417,7 @@ export function SiteMembersEditor({
           </>
         );
         const cellClass =
-          "flex w-full min-w-0 items-center gap-2 px-2 py-2 text-left font-mono text-xs text-muted-foreground";
+          "flex w-full min-w-0 items-center gap-2 overflow-hidden px-2 py-2 text-left font-mono text-xs text-muted-foreground";
         return canSwap ? (
           <button
             type="button"
@@ -427,31 +442,42 @@ export function SiteMembersEditor({
         tdClassName: "relative max-w-0 p-0 font-mono text-xs text-muted-foreground",
       },
     },
-    {
-      id: "searchable",
-      accessorFn: (row) => row.searchable,
-      header: "全局搜索",
-      cell: ({ row }) => (
-        <span className="text-xs text-muted-foreground">{row.original.searchable}</span>
+    ...SITE_SWITCH_FLAGS.map(({ id, label, hint }): ColumnDef<SiteEditRow> => ({
+      id,
+      accessorFn: (row) => row[id],
+      header: () => (
+        <div className="text-center">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="cursor-help">{label}</span>
+            </TooltipTrigger>
+            <TooltipContent>{hint}</TooltipContent>
+          </Tooltip>
+        </div>
       ),
-      meta: { label: "全局搜索", className: "w-24" },
-    },
-    {
-      id: "quickSearch",
-      accessorFn: (row) => row.quickSearch,
-      header: "快捷搜索",
-      cell: ({ row }) => (
-        <span className="text-xs text-muted-foreground">{row.original.quickSearch}</span>
-      ),
-      meta: { label: "快捷搜索", className: "w-24" },
-    },
-    {
-      id: "hide",
-      accessorFn: (row) => row.hide,
-      header: "菜单隐藏",
-      cell: ({ row }) => <span className="text-xs text-muted-foreground">{row.original.hide}</span>,
-      meta: { label: "菜单隐藏", className: "w-24" },
-    },
+      cell: ({ row }) => {
+        const inputId = `site-switch-${id}-${row.original.id}`;
+        return (
+          <label
+            htmlFor={inputId}
+            title={hint}
+            data-testid={`site-switch-hit-${id}-${row.original.id}`}
+            className="mx-auto flex size-6 cursor-pointer items-center justify-center rounded-sm hover:bg-muted"
+          >
+            <Checkbox
+              id={inputId}
+              checked={row.original[id]}
+              data-testid={`site-switch-${id}-${row.original.id}`}
+              aria-label={`${label} ${row.original.name}`}
+              onCheckedChange={(value) =>
+                onSiteOverrideFlagChange(row.original.id, id, value === true ? "1" : "0")
+              }
+            />
+          </label>
+        );
+      },
+      meta: { label, className: "w-24 text-center", tdClassName: "text-center" },
+    })),
     {
       id: "actions",
       header: () => null,
