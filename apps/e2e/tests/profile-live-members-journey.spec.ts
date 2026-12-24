@@ -14,11 +14,20 @@ test("方案编辑直播：三类成员、拖拽排序与输出一致", async ({
   const group = (await (
     await page.request.post("/api/lives", { data: { name: "e2e方案成员组" } })
   ).json()) as { id: number };
-  await page.request.post(`/api/lives/${group.id}/channels`, {
-    data: {
-      name: "e2e方案成员频道",
-      urls: [{ url: "http://localhost:3198/member.m3u8" }],
-    },
+  const channel = (await (
+    await page.request.post(`/api/lives/${group.id}/channels`, {
+      data: {
+        name: "e2e方案成员频道",
+        urls: [{ url: "http://localhost:3198/member.m3u8" }],
+      },
+    })
+  ).json()) as { id: number };
+  // #188：方案制作仅上架频道组（且组内至少一个已上架频道）可选
+  await page.request.post("/api/lives/channels/batch/listing-status", {
+    data: { ids: [channel.id], listingStatus: "listed" },
+  });
+  await page.request.post("/api/lives/batch/listing-status", {
+    data: { ids: [group.id], listingStatus: "listed" },
   });
   const external = (await (
     await page.request.post("/api/external-live-sources", {

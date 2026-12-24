@@ -7,8 +7,9 @@ import {
   notify,
   StateEmpty,
 } from "@/components/common";
-import { Copy, Layers, Pencil } from "lucide-react";
+import { AlertTriangle, Copy, Layers, Pencil } from "lucide-react";
 import type {
+  ListingStatus,
   LiveSubscription,
   Parse,
   ProfileLiveMember,
@@ -18,6 +19,7 @@ import type {
   TvboxRepoConfig,
 } from "@tvbox-hub/shared";
 import { JAR_LINK_SYMBOL, PARSE_TYPE_LABELS, validateProfileSlug } from "@tvbox-hub/shared";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -411,7 +413,13 @@ function ProfilesPage() {
   const [spiderId, setSpiderId] = useState<string>("none");
   /** 选中 Jar 包后展开的包内 Java 接口（来自 /spider-jars/:id/interfaces） */
   const [jarInterfaces, setJarInterfaces] = useState<
-    Array<{ id: number; name: string; url: string; siteName: string | null }>
+    Array<{
+      id: number;
+      name: string;
+      url: string;
+      siteName: string | null;
+      listingStatus: ListingStatus;
+    }>
   >([]);
   const [saving, setSaving] = useState(false);
   const [saveErrors, setSaveErrors] = useState<{ name?: string; form?: string }>({});
@@ -1001,6 +1009,15 @@ function ProfilesPage() {
 
   const editing = mode === "edit";
   const showingContent = mode === "content";
+  /** 有效输出为空：按当前草稿实时计算，不回滚保留上一份可用配置（#188） */
+  const effectiveOutputEmpty =
+    members.siteIds.size === 0 && members.liveMembers.length === 0 && members.parseIds.size === 0;
+  const emptyOutputAlert = (
+    <Alert variant="warning" data-testid="empty-output-warning">
+      <AlertTriangle />
+      <AlertDescription>方案没有成员，输出为空配置</AlertDescription>
+    </Alert>
+  );
 
   /** 切换原文视图：进入时按当前方案拉取输出 JSON */
   function toggleContent() {
@@ -1142,6 +1159,11 @@ function ProfilesPage() {
             <div className="flex h-full min-h-0 flex-col" data-testid="config-json-block">
               {jsonLoading && <Spinner text="正在读取输出…" />}
               {jsonError && <p className="text-xs text-danger">加载失败：{jsonError}</p>}
+              {jsonConfig &&
+                jsonConfig.sites.length === 0 &&
+                jsonConfig.lives.length === 0 &&
+                jsonConfig.parses.length === 0 &&
+                emptyOutputAlert}
               {jsonConfig && (
                 <div
                   data-testid="config-json"
@@ -1158,6 +1180,7 @@ function ProfilesPage() {
           ) : (
             <div className="flex flex-col gap-5">
               {basicInfoBlock}
+              {effectiveOutputEmpty && emptyOutputAlert}
 
               {!editing ? (
                 /* ---------------- 只读视图：只展示当前配置 ---------------- */
@@ -1252,23 +1275,34 @@ function ProfilesPage() {
                               <StateEmpty compact description="该爬虫包暂无绑定的 Java 站点接口" />
                             ) : (
                               <ul className="divide-y divide-border">
-                                {jarInterfaces.map((item) => (
-                                  <li key={item.id} className="flex items-center gap-2 px-3 py-2">
-                                    <Checkbox
-                                      checked={members.siteIds.has(item.id)}
-                                      onCheckedChange={(checked) =>
-                                        toggleSiteMember(item.id, checked === true)
-                                      }
-                                      aria-label={`选择包内接口 ${item.siteName ?? item.name}`}
-                                    />
-                                    <span className="min-w-0 flex-1 truncate text-sm">
-                                      {item.siteName ?? item.name}
-                                    </span>
-                                    <span className="truncate font-mono text-xs text-subtle">
-                                      {item.url}
-                                    </span>
-                                  </li>
-                                ))}
+                                {jarInterfaces.map((item) => {
+                                  const unlisted = item.listingStatus !== "listed";
+                                  return (
+                                    <li key={item.id} className="flex items-center gap-2 px-3 py-2">
+                                      <Checkbox
+                                        checked={members.siteIds.has(item.id)}
+                                        disabled={unlisted}
+                                        onCheckedChange={(checked) =>
+                                          toggleSiteMember(item.id, checked === true)
+                                        }
+                                        aria-label={`选择包内接口 ${item.siteName ?? item.name}`}
+                                      />
+                                      <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                                        <span className="truncate">
+                                          {item.siteName ?? item.name}
+                                        </span>
+                                        {unlisted && (
+                                          <Badge variant="outline" className="shrink-0 text-xs">
+                                            未上架
+                                          </Badge>
+                                        )}
+                                      </span>
+                                      <span className="truncate font-mono text-xs text-subtle">
+                                        {item.url}
+                                      </span>
+                                    </li>
+                                  );
+                                })}
                               </ul>
                             )}
                           </div>

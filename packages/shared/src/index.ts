@@ -1630,6 +1630,7 @@ export interface JarBoundInterface {
   siteId: number | null;
   siteName: string | null;
   spiderType: SpiderType | null;
+  listingStatus: ListingStatus;
 }
 
 export interface JarInterfacesResponse {

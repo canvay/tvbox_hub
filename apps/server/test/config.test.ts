@@ -117,4 +117,48 @@ describe("GET /api/config/repo.json", () => {
     const cfg = (await (await req("/api/config/repo.json")).json()) as TvboxRepoConfig;
     expect(cfg.flags).toEqual(["youku", "qq", "iqiyi", "m3u8"]);
   });
+
+  it("#188 配置输出无后端上架门禁：下架成员直接请求仍照常输出", async () => {
+    const { req, addSite } = await makeApp();
+    const site = await addSite({
+      name: "未上架接口",
+      type: 1,
+      url: "https://unlisted.example.com/api.php/provide/vod",
+    });
+    expect(site.listingStatus).toBe("unlisted");
+    const groupRes = await req("/api/lives", {
+      method: "POST",
+      body: JSON.stringify({ name: "未上架频道组" }),
+    });
+    expect(groupRes.status).toBe(201);
+    const group = (await groupRes.json()) as { id: number; listingStatus: string };
+    expect(group.listingStatus).toBe("unlisted");
+    const channelRes = await req(`/api/lives/${group.id}/channels`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: "未上架频道",
+        urls: [{ url: "https://unlisted.example.com/live.m3u8" }],
+      }),
+    });
+    expect(channelRes.status).toBe(201);
+    const channel = (await channelRes.json()) as { id: number; listingStatus: string };
+    expect(channel.listingStatus).toBe("unlisted");
+
+    const membersRes = await req("/api/profiles/default/members", {
+      method: "PUT",
+      body: JSON.stringify({
+        siteIds: [site.id],
+        parseIds: [],
+        liveMembers: [{ kind: "group", id: group.id }],
+      }),
+    });
+    expect(membersRes.status).toBe(200);
+
+    const cfg = (await (await req("/api/config/repo.json")).json()) as TvboxRepoConfig;
+    expect(cfg.sites.map((s) => s.key)).toEqual([`hub_${site.id}`]);
+    expect(cfg.lives.map((l) => l.group)).toEqual(["未上架频道组"]);
+    const txt = await (await req("/api/config/live.txt")).text();
+    expect(txt).toContain("未上架频道");
+    expect(channel.id).toBeGreaterThan(0);
+  });
 });

@@ -35,6 +35,11 @@ test("方案旅程：新建方案、抽屉添加站点、排序、flags 搭配�
   };
   await mkSite("e2e方案站甲");
   await mkSite("e2e方案站乙");
+  // #188：方案制作仅上架接口可选
+  const listRes = await page.request.post("/api/sites/batch/listing-status", {
+    data: { ids: Object.values(siteIds), listingStatus: "listed" },
+  });
+  expect(listRes.status()).toBe(200);
 
   // 进入方案页，新建方案
   await clickNavLink(page, "配置接口");
@@ -257,6 +262,15 @@ test("方案编辑站点区：站点库 / 未管理站点添加、接口切换�
   const ifaceA = await mkInterface("e2e库接口甲", resourceSite.id);
   const ifaceB = await mkInterface("e2e库接口乙", resourceSite.id);
   const unmanaged = await mkInterface("e2e未管理接口", null);
+  // #188：方案制作仅上架站点与上架接口可选
+  const listRes = await page.request.post("/api/sites/batch/listing-status", {
+    data: { ids: createdSiteIds, listingStatus: "listed" },
+  });
+  expect(listRes.status()).toBe(200);
+  const listSiteRes = await page.request.post("/api/resource-sites/batch/listing-status", {
+    data: { ids: [resourceSite.id], listingStatus: "listed" },
+  });
+  expect(listSiteRes.status()).toBe(200);
 
   try {
     await clickNavLink(page, "配置接口");
