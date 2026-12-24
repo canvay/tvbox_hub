@@ -4,9 +4,10 @@ import {
   normalizeLiveLines,
   parseLiveLine,
   parseLiveTxt,
-  serializeLiveLine,
   serializeLiveM3u,
   serializeLiveTxt,
+  formatImportSkipDetail,
+  type ImportSkippedDuplicate,
   type ListingStatus,
   type LiveChannel,
   type LiveGroup,
@@ -149,24 +150,71 @@ export async function buildTxtFromGroups(
 
 /**
  * 按频道名把解析出的频道并入库：频道名全局唯一，同名频道合并线路并可归属多个组。
- * source 是本次导入的来源，只写到新建的频道组与频道上；
- * 命中已有条目（同名组归并、同名频道合并线路）时不改动已有条目的来源。
- * 返回新建/合并统计。
+ * 线路地址（精确字符串）命中库内已有线路时跳过该线路，不重复建条目、不覆盖已有频道；
+ * 其余同名组归并、同名频道合并新线路、来源只写新建条目等既有行为保持不变。
+ * 返回新建/合并统计与按线路地址跳过的明细。
  */
 export async function importParsedGroups(
   db: AppDatabase["db"],
   groups: ParsedLiveGroup[],
   source: SourceColumns,
-): Promise<{ groupsCreated: number; channelsCreated: number; urlsMerged: number }> {
+): Promise<{
+  groupsCreated: number;
+  channelsCreated: number;
+  urlsMerged: number;
+  duplicateSkipped: ImportSkippedDuplicate[];
+  skipped: string[];
+}> {
   const existingGroups = await loadGroups(db);
   const allChannelRows = await db.select().from(liveChannels);
   const channelByName = new Map(allChannelRows.map((c) => [c.name, channelToDto(c)] as const));
+  const lineOwnerByUrl = new Map<string, { channelId: number; channelName: string }>();
+  for (const row of allChannelRows) {
+    for (const line of normalizeLiveLines(JSON.parse(row.urls))) {
+      if (!lineOwnerByUrl.has(line.url)) {
+        lineOwnerByUrl.set(line.url, { channelId: row.id, channelName: row.name });
+      }
+    }
+  }
+  const duplicateSkipped: ImportSkippedDuplicate[] = [];
+  const skipped: string[] = [];
+  const seenBatchUrls = new Set<string>();
   let groupsCreated = 0;
   let channelsCreated = 0;
   let urlsMerged = 0;
   const now = new Date();
 
   for (const g of groups) {
+    const channels = g.channels.flatMap((ch) => {
+      const newLines: LiveChannel["urls"] = [];
+      for (const line of ch.urls) {
+        const owner = lineOwnerByUrl.get(line.url);
+        if (owner) {
+          const detail: ImportSkippedDuplicate = {
+            field: "线路地址",
+            value: line.url,
+            existingKind: "频道",
+            existingName: owner.channelName,
+            existingId: owner.channelId,
+            name: ch.name,
+          };
+          duplicateSkipped.push(detail);
+          skipped.push(formatImportSkipDetail(detail));
+          continue;
+        }
+        if (seenBatchUrls.has(line.url)) {
+          skipped.push(`${ch.name}：线路地址批内重复（${line.url}）`);
+          continue;
+        }
+        seenBatchUrls.add(line.url);
+        newLines.push(line);
+      }
+      // 已有同名频道即便无新线路也保留归属归并；全新频道若无可用线路则不创建
+      if (newLines.length === 0 && !channelByName.has(ch.name)) return [];
+      return [{ name: ch.name, urls: newLines }];
+    });
+    if (channels.length === 0) continue;
+
     let groupRow = existingGroups.find((eg) => eg.name === g.name && eg.password === g.password);
     let groupIsNew = false;
     if (!groupRow) {
@@ -186,13 +234,13 @@ export async function importParsedGroups(
       groupIsNew = true;
       groupsCreated++;
     }
-    for (const ch of g.channels) {
+    for (const ch of channels) {
       let canonical = channelByName.get(ch.name);
       const channelIsNew = !canonical;
       if (canonical) {
         const merged = [...canonical.urls];
         for (const u of ch.urls) {
-          if (!merged.some((e) => serializeLiveLine(e) === serializeLiveLine(u))) {
+          if (!merged.some((e) => e.url === u.url)) {
             merged.push(u);
             urlsMerged++;
           }
@@ -204,6 +252,9 @@ export async function importParsedGroups(
             .where(eq(liveChannels.id, canonical.id));
           canonical.urls = merged;
         }
+        for (const u of ch.urls) {
+          lineOwnerByUrl.set(u.url, { channelId: canonical.id, channelName: canonical.name });
+        }
       } else {
         const [row] = await db
           .insert(liveChannels)
@@ -211,6 +262,9 @@ export async function importParsedGroups(
           .returning();
         canonical = channelToDto(row!);
         channelByName.set(ch.name, canonical);
+        for (const u of ch.urls) {
+          lineOwnerByUrl.set(u.url, { channelId: canonical.id, channelName: canonical.name });
+        }
         channelsCreated++;
       }
       // 关联到当前组（已存在则忽略，新关联追加到组内末尾）
@@ -234,7 +288,7 @@ export async function importParsedGroups(
     }
   }
 
-  return { groupsCreated, channelsCreated, urlsMerged };
+  return { groupsCreated, channelsCreated, urlsMerged, duplicateSkipped, skipped };
 }
 
 const LINE_CHECK_TIMEOUT_MS = 8000;

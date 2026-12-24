@@ -5,6 +5,7 @@ import {
   CollapsibleSection,
   ConnectivityBadge,
   ConnectivitySummaryBadge,
+  formatImportSkipDetails,
   notify,
   PageHeader,
   StateEmpty,
@@ -20,6 +21,7 @@ import { Activity, AlertTriangle, ArrowLeft, ChevronDown, Pencil, RefreshCw } fr
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
   type ExternalLiveSource,
+  type ImportSkippedDuplicate,
   type LiveLine,
   type LiveLineCheckResult,
   type ParsedLiveGroup,
@@ -431,12 +433,17 @@ function ExternalLiveSourceDetailPage({
         groupsCreated?: number;
         channelsCreated?: number;
         urlsMerged?: number;
+        duplicateSkipped?: ImportSkippedDuplicate[];
         error?: string;
       };
       if (!res.ok) return notify.error(body.error ?? "导入失败");
-      notify.success(
-        `导入完成：新建 ${body.groupsCreated} 组、${body.channelsCreated} 频道，合并 ${body.urlsMerged} 路`,
-      );
+      const skipped = body.duplicateSkipped?.length ?? 0;
+      const message = `导入完成：新建 ${body.groupsCreated} 组、${body.channelsCreated} 频道，合并 ${body.urlsMerged} 路${
+        skipped > 0 ? `；跳过 ${skipped}（已存在）` : ""
+      }`;
+      const description = formatImportSkipDetails(body.duplicateSkipped ?? []);
+      if (skipped > 0) notify.warning(message, description);
+      else notify.success(message);
       setSelected(new Set());
       await load();
     } finally {

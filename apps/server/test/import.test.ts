@@ -683,7 +683,7 @@ describe("直播与解析器导入（票 21）", () => {
     ({ req } = await makeApp(okFetch));
   });
 
-  it("外部订阅条目落成外部直播源；url 唯一、重复导入即更新", async () => {
+  it("外部订阅条目落成外部直播源；站点地址命中时跳过、不覆盖", async () => {
     const res = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -717,7 +717,7 @@ describe("直播与解析器导入（票 21）", () => {
     });
     expect(sources.items[1]!.epg).toBe("http://epg.xml");
 
-    // 同名同址再次导入：url 唯一，更新而非新建
+    // #185：站点地址命中已有外部直播源时跳过、不覆盖名称
     const again = await req("/api/sites/import", {
       method: "POST",
       body: JSON.stringify({
@@ -725,13 +725,24 @@ describe("直播与解析器导入（票 21）", () => {
         lives: [{ name: "导入直播组（改名）", url: "https://live-a.example.com/tv.txt" }],
       }),
     });
-    const againBody = (await again.json()) as { livesImported: number };
-    expect(againBody.livesImported).toBe(1);
+    const againBody = (await again.json()) as {
+      livesImported: number;
+      duplicateSkipped: Array<{ field: string; value: string; existingName: string }>;
+    };
+    expect(againBody.livesImported).toBe(0);
+    expect(againBody.duplicateSkipped).toEqual([
+      expect.objectContaining({
+        field: "站点地址",
+        value: "https://live-a.example.com/tv.txt",
+        existingName: "导入直播组",
+      }),
+    ]);
     const after = (await (await req("/api/external-live-sources")).json()) as {
       items: Array<{ name: string }>;
     };
     expect(after.items).toHaveLength(2);
-    expect(after.items.find((s) => s.name === "导入直播组（改名）")).toBeTruthy();
+    expect(after.items.find((s) => s.name === "导入直播组")).toBeTruthy();
+    expect(after.items.find((s) => s.name === "导入直播组（改名）")).toBeUndefined();
   });
 
   it("内置格式直播条目直接导入为频道组与频道", async () => {

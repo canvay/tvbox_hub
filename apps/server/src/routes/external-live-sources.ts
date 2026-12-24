@@ -133,32 +133,40 @@ async function refreshSnapshot(
 }
 
 /**
- * 外部订阅条目落库：url 唯一，重复导入即更新属性而非新建。
- * source 只写到新建的记录上；地址命中已有记录时不改动它的来源。
+ * 外部订阅条目落库：站点地址（url）精确字符串唯一。
+ * 命中已有地址时跳过、不覆盖任何属性与来源，并返回已有条目供导入反馈定位。
  */
-export async function upsertExternalLiveSource(
+export async function importExternalLiveSource(
   db: AppDatabase["db"],
   entry: ParsedLiveEntry,
   source: SourceColumns,
-): Promise<{ id: number; created: boolean }> {
+): Promise<{
+  id: number;
+  created: boolean;
+  duplicate?: { existingName: string; existingId: number };
+}> {
   const [existing] = await db
-    .select()
+    .select({ id: externalLiveSources.id, name: externalLiveSources.name })
     .from(externalLiveSources)
     .where(eq(externalLiveSources.url, entry.url));
-  const values = {
-    name: entry.name,
-    type: entry.type ?? null,
-    epg: entry.epg ?? null,
-    playerType: entry.playerType ?? null,
-    updatedAt: new Date(),
-  };
   if (existing) {
-    await db.update(externalLiveSources).set(values).where(eq(externalLiveSources.id, existing.id));
-    return { id: existing.id, created: false };
+    return {
+      id: existing.id,
+      created: false,
+      duplicate: { existingName: existing.name, existingId: existing.id },
+    };
   }
   const [row] = await db
     .insert(externalLiveSources)
-    .values({ ...values, url: entry.url, ...sourceSet(source) })
+    .values({
+      name: entry.name,
+      url: entry.url,
+      type: entry.type ?? null,
+      epg: entry.epg ?? null,
+      playerType: entry.playerType ?? null,
+      ...sourceSet(source),
+      updatedAt: new Date(),
+    })
     .returning();
   return { id: row!.id, created: true };
 }

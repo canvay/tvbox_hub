@@ -557,7 +557,7 @@ describe("导入入口落来源", () => {
     expect(interfaces).toHaveLength(1);
     // 地址命中的手动接口被跳过，来源不变
     expect(interfaces[0]!.source).toEqual(manual);
-    // 外部直播源地址命中：更新属性但不改来源
+    // 外部直播源站点地址命中：跳过、不覆盖属性与来源
     const externalLives = await listItems<ExternalLiveSource>(req, "/api/external-live-sources");
     expect(externalLives).toHaveLength(1);
     expect(externalLives[0]!.source).toEqual(manual);

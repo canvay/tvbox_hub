@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { useCallback, useEffect, useState } from "react";
 import {
   CollapsibleSection,
+  formatImportSkipDetails,
   notify,
   PageHeader,
   StateEmpty,
@@ -10,9 +11,9 @@ import {
   ConfirmDialog,
   JsonViewThemed,
 } from "@/components/common";
-import { ArrowLeft, RefreshCw } from "lucide-react";
-import type { ExternalConfig } from "@tvbox-hub/shared";
-import { parseLooseJson } from "@tvbox-hub/shared";
+import { ArrowLeft, RefreshCw, TriangleAlert } from "lucide-react";
+import type { ExternalConfig, ImportSkippedDuplicate } from "@tvbox-hub/shared";
+import { formatImportSkipDetail, parseLooseJson } from "@tvbox-hub/shared";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,8 @@ function ExternalConfigDetailPage({
   const [openJson, setOpenJson] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const [importing, setImporting] = useState(false);
+  const [skipSummary, setSkipSummary] = useState<ImportSkippedDuplicate[]>([]);
+  const [skipDetailsOpen, setSkipDetailsOpen] = useState(false);
 
   const loadRaw = useCallback(async () => {
     const res = await fetch(`/api/external-configs/${id}/raw`);
@@ -147,8 +150,21 @@ function ExternalConfigDetailPage({
     if (!parsed) return;
     setImporting(true);
     try {
-      await submitParsedImport(selection, parsed, { type: "external-config", id });
-      notify.success("已导入所选条目");
+      const result = await submitParsedImport(selection, parsed, { type: "external-config", id });
+      const added =
+        result.imported +
+        result.livesImported +
+        (result.groupsCreated ?? 0) +
+        (result.channelsCreated ?? 0) +
+        result.parsesImported +
+        result.spidersImported;
+      const skipped = result.duplicateSkipped.length;
+      const message = `导入完成：新增 ${added}，跳过 ${skipped}（已存在）`;
+      const description = formatImportSkipDetails(result.duplicateSkipped);
+      if (skipped > 0) notify.warning(message, description);
+      else notify.success(message);
+      setSkipSummary(result.duplicateSkipped);
+      setSkipDetailsOpen(false);
       await loadParsed();
       setEpoch((n) => n + 1);
     } catch (err) {
@@ -257,6 +273,32 @@ function ExternalConfigDetailPage({
         ) : parsed ? (
           <>
             <Separator />
+            {skipSummary.length >= 10 && (
+              <Alert variant="warning">
+                <TriangleAlert />
+                <AlertDescription className="flex flex-col items-start gap-2">
+                  <span>
+                    本次导入按接口地址 / 站点地址 / 线路地址精确比对，跳过 {skipSummary.length}{" "}
+                    条已存在数据，未覆盖已有条目。
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => setSkipDetailsOpen((v) => !v)}>
+                    {skipDetailsOpen ? "收起已存在条目" : "查看已存在条目"}
+                  </Button>
+                  {skipDetailsOpen && (
+                    <ul className="max-h-60 w-full space-y-1 overflow-auto text-xs">
+                      {skipSummary.map((d, i) => (
+                        <li
+                          key={`${d.field}-${d.value}-${d.existingId}-${i}`}
+                          className="break-all font-mono"
+                        >
+                          {formatImportSkipDetail(d)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
             <ParsedBlocks
               key={epoch}
               variant="detail"

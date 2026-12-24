@@ -18,6 +18,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, ChevronDown, FileJson, Info, TriangleAlert, Zap } from "lucide-react";
 import type {
   BatchSiteCheckResultItem,
+  ImportSkippedDuplicate,
   ParsedLiveEntry,
   ParsedLiveGroup,
   ParsedParseEntry,
@@ -78,7 +79,11 @@ export type PreviewEntry = ParsedSiteEntry & {
   siteName?: string | null;
 };
 export type PreviewLive = ParsedLiveEntry & { sourceExists?: boolean };
-export type PreviewLiveGroup = ParsedLiveGroup & { groupExists?: boolean };
+export type PreviewLiveGroup = ParsedLiveGroup & {
+  groupExists?: boolean;
+  duplicateLineCount?: number;
+  duplicateLines?: string[];
+};
 export type PreviewParse = ParsedParseEntry & { existing?: boolean };
 export type PreviewSpider = ParsedSpiderEntry & { existing?: boolean };
 
@@ -106,6 +111,23 @@ export interface ParsedSets {
   spiders: PreviewSpider[];
 }
 
+/** 全量配置导入结果：含各类新增/覆盖统计与按身份跳过的明细 */
+export interface ParsedImportResult {
+  imported: number;
+  updated: number;
+  livesImported: number;
+  groupsCreated?: number;
+  channelsCreated?: number;
+  urlsMerged?: number;
+  parsesImported: number;
+  parsesUpdated: number;
+  spidersImported: number;
+  spidersUpdated: number;
+  skipped: string[];
+  duplicateSkipped: ImportSkippedDuplicate[];
+  checkResults: Array<{ name: string; ok: boolean | null; reason?: string }>;
+}
+
 /**
  * 把勾选项提交到导入端点；解析页与详情页共用，错误以异常抛出由调用方提示。
  * source 是来源外部数据源：导入新建的条目都把来源记为它。
@@ -114,7 +136,7 @@ export async function submitParsedImport(
   selection: ParsedSelection,
   sets: ParsedSets,
   source: { type: "external-config"; id: number },
-): Promise<{ error?: string }> {
+): Promise<ParsedImportResult> {
   const res = await fetch("/api/sites/import", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -152,7 +174,7 @@ export async function submitParsedImport(
         : {}),
     }),
   });
-  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  const body = (await res.json().catch(() => ({}))) as ParsedImportResult & { error?: string };
   if (!res.ok) throw new Error(body.error ?? "导入失败");
   return body;
 }
@@ -478,7 +500,11 @@ export function ParsedBlocks({
         const check = checks[row.index];
         return (
           <div className="flex flex-wrap items-center gap-1.5">
-            {entry.existing && <StatusBadge tone="warning">已存在 · 将跳过</StatusBadge>}
+            {entry.existing && (
+              <StatusBadge tone="warning" title={`接口地址：${entry.api}`}>
+                已存在 · 将跳过
+              </StatusBadge>
+            )}
             {entry.spiderType === "java" && !entry.jarBinding && (
               <StatusBadge tone="danger">无效：缺少爬虫包</StatusBadge>
             )}
@@ -553,7 +579,9 @@ export function ParsedBlocks({
       className: columnWidth.medium,
       cell: (row) =>
         row.entry.sourceExists && (
-          <StatusBadge tone="warning">外部直播源已存在 · 导入将更新</StatusBadge>
+          <StatusBadge tone="warning" title={`站点地址：${row.entry.url}`}>
+            已存在 · 将跳过
+          </StatusBadge>
         ),
     },
     {
@@ -623,8 +651,18 @@ export function ParsedBlocks({
       key: "flags",
       header: "标记",
       className: columnWidth.medium,
-      cell: (row) =>
-        row.entry.groupExists && <StatusBadge tone="warning">同名分组已存在 · 将归并</StatusBadge>,
+      cell: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {row.entry.groupExists && (
+            <StatusBadge tone="warning">同名分组已存在 · 将归并</StatusBadge>
+          )}
+          {!!row.entry.duplicateLineCount && (
+            <StatusBadge tone="warning" title={row.entry.duplicateLines?.join("\n")}>
+              已存在 · 将跳过 {row.entry.duplicateLineCount} 条线路
+            </StatusBadge>
+          )}
+        </div>
+      ),
     },
     {
       key: "actions",

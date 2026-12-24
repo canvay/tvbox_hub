@@ -153,12 +153,20 @@ describe("直播源端点", () => {
       groupsCreated: number;
       channelsCreated: number;
       urlsMerged: number;
+      duplicateSkipped: Array<{ field: string; value: string; existingName: string }>;
     };
     // 央视频道同名归并；卫视频道新建
     expect(body.groupsCreated).toBe(1);
-    // 新建频道 = CCTV-1（导入名与改名后的「CCTV-1 综合」不同名 → 独立新建）、
-    // CCTV-5、东方卫视；同名同址的归并逻辑已由纯函数用例覆盖
-    expect(body.channelsCreated).toBe(3);
+    // CCTV-1 的线路地址已在「CCTV-1 综合」下存在 → 按线路地址跳过、不另建频道；
+    // 新建频道 = CCTV-5、东方卫视
+    expect(body.channelsCreated).toBe(2);
+    expect(body.duplicateSkipped).toEqual([
+      expect.objectContaining({
+        field: "线路地址",
+        value: "http://b.example.com/cctv1.m3u8",
+        existingName: "CCTV-1 综合",
+      }),
+    ]);
 
     const list = (await (await req("/api/lives")).json()) as { items: LiveGroup[] };
     const cctv = list.items
