@@ -26,6 +26,10 @@ test("检测旅程：站点可用变绿、失效变红、健康记录可查", as
   const goodRow = page.getByRole("row", { name: /e2e好站/ });
   await clickRowAction(page, goodRow, "检测");
   await expect(goodRow.getByText("可用")).toBeVisible();
+  // 延迟独立成列、默认隐藏，视图菜单开启后展示
+  await page.getByRole("button", { name: "视图" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "延迟" }).click();
+  await page.keyboard.press("Escape");
   await expect(goodRow.getByText(/\d+ms/)).toBeVisible();
 
   // 必败上游：本地未监听端口，连接立即拒绝；不走真实 DNS、不占 8s 探测超时

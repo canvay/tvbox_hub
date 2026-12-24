@@ -194,9 +194,9 @@ function LiveChannelsPage() {
     },
     {
       accessorKey: "name",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="频道名" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
       cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
-      meta: { label: "频道名", className: columnWidth.name, tdClassName: "truncate" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       id: "groups",
@@ -253,15 +253,15 @@ function LiveChannelsPage() {
         <DataTableRowActions
           label={`操作 ${row.original.name}`}
           actions={[
-            listingStatusRowAction(
-              row.original.listingStatus,
-              (status) => void handleListingStatus([row.original.id], status),
-            ),
             {
               label: "编辑",
               icon: Pencil,
               onSelect: () => openChannelModal(row.original),
             },
+            listingStatusRowAction(
+              row.original.listingStatus,
+              (status) => void handleListingStatus([row.original.id], status),
+            ),
             {
               label: "删除",
               icon: Trash2,

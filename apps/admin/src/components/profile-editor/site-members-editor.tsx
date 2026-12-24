@@ -400,7 +400,7 @@ export function SiteMembersEditor({
     {
       id: "interface",
       accessorFn: (row) => row.url,
-      header: "接口",
+      header: "地址",
       cell: ({ row }) => {
         const listedCount =
           row.original.resourceSiteId == null
@@ -437,7 +437,7 @@ export function SiteMembersEditor({
         );
       },
       meta: {
-        label: "接口",
+        label: "地址",
         className: columnWidth.address,
         tdClassName: "relative max-w-0 p-0 font-mono text-xs text-muted-foreground",
       },

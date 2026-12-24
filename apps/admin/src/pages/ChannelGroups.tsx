@@ -551,9 +551,9 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
     },
     {
       accessorKey: "name",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="组名" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
       cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
-      meta: { label: "组名", className: columnWidth.name, tdClassName: "truncate" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       id: "channels",
@@ -606,10 +606,6 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
           <DataTableRowActions
             label={`操作 ${g.name}`}
             actions={[
-              listingStatusRowAction(
-                g.listingStatus,
-                (status) => void handleListingStatus([g.id], status),
-              ),
               {
                 label: "查看",
                 icon: Eye,
@@ -620,6 +616,10 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
                 icon: Pencil,
                 onSelect: () => openEditDrawer(g),
               },
+              listingStatusRowAction(
+                g.listingStatus,
+                (status) => void handleListingStatus([g.id], status),
+              ),
               {
                 label: "删除",
                 icon: Trash2,

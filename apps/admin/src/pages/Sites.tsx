@@ -415,7 +415,7 @@ function SitesPage() {
     },
     {
       accessorKey: "url",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="接口地址" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="地址" />,
       cell: ({ row }) => {
         const site = row.original;
         return (
@@ -438,7 +438,7 @@ function SitesPage() {
       },
       enableSorting: false,
       meta: {
-        label: "接口地址",
+        label: "地址",
         className: columnWidth.address,
         tdClassName: "truncate font-mono text-xs text-muted-foreground",
       },
@@ -484,11 +484,11 @@ function SitesPage() {
           <DataTableRowActions
             label={`操作 ${site.name}`}
             actions={[
+              { label: "编辑", icon: Pencil, onSelect: () => openEdit(site) },
               listingStatusRowAction(
                 site.listingStatus,
                 (status) => void handleListingStatus([site.id], status),
               ),
-              { label: "编辑", icon: Pencil, onSelect: () => openEdit(site) },
               {
                 label: "删除",
                 icon: Trash2,
@@ -634,7 +634,7 @@ function SitesPage() {
         toolbar={
           <DataTableToolbar
             table={table}
-            searchPlaceholder="按名称搜索"
+            searchPlaceholder="按名称或地址搜索"
             searchValue={search}
             onSearchChange={setSearch}
             filters={[

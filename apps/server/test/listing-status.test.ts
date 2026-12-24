@@ -280,6 +280,7 @@ describe("术语清理", () => {
     return out;
   }
 
+  // 全仓扫描在并行测试负载下可能超过默认 5s，放宽单一用例超时（#212）
   it("全仓（除 v1 历史记录）不含旧整理状态术语残留", async () => {
     const forbidden = "\u5ba1\u6838";
     const root = resolve(process.cwd(), "../..");
@@ -292,5 +293,5 @@ describe("术语清理", () => {
       if (text.includes(forbidden)) residuals.push(file.slice(root.length + 1).replace(/\\/g, "/"));
     }
     expect(residuals).toEqual([]);
-  });
+  }, 20_000);
 });

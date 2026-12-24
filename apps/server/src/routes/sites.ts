@@ -336,7 +336,9 @@ export function registerSiteRoutes(
     const typeValues = parseMulti(multi.type);
     const spiderValues = parseMulti(multi.spiderType);
 
-    if (q.search) conds.push(like(sites.name, `%${q.search}%`));
+    // #212：搜索框同时支持按名称或接口地址匹配
+    if (q.search)
+      conds.push(or(like(sites.name, `%${q.search}%`), like(sites.url, `%${q.search}%`))!);
     // 按所属站点名称模糊筛选（#190）：命中站点 id 后约束接口 siteId，未关联接口不参与匹配
     const siteName = q.siteName?.trim();
     if (siteName) {

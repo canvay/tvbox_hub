@@ -154,10 +154,16 @@ describe("列表筛选与排序", () => {
     }
   });
 
-  it("按名称搜索与类型筛选", async () => {
+  it("按名称或地址搜索与类型筛选", async () => {
     const { r } = await seed();
-    const search = (await (await r("/api/sites?search=苹果CMS")).json()) as { items: Site[] };
-    expect(search.items).toHaveLength(2);
+    const byName = (await (await r("/api/sites?search=苹果CMS")).json()) as { items: Site[] };
+    expect(byName.items).toHaveLength(2);
+
+    // #212：接口列表的搜索框同时支持按地址搜索
+    const byUrl = (await (await r("/api/sites?search=c.com/spider.js")).json()) as {
+      items: Site[];
+    };
+    expect(byUrl.items.map((s) => s.name)).toEqual(["爬虫源"]);
 
     const byType = (await (await r("/api/sites?type=1")).json()) as { items: Site[] };
     expect(byType.items.every((s) => s.type === 1)).toBe(true);

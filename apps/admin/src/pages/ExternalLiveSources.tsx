@@ -19,6 +19,7 @@ import {
   HEALTH_STATUS_META,
   HealthBadge,
   NameCell,
+  latencyColumn,
   notify,
   PageHeader,
   sourceColumn,
@@ -34,7 +35,10 @@ import {
   DataTableRowActions,
   DataTableToolbar,
   DataTableView,
+  arrayFilterFn,
   columnWidth,
+  defaultColumnVisibility,
+  searchFieldsFilterFn,
 } from "@/components/data-table";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -119,7 +123,8 @@ function ExternalLiveSourcesPage() {
   const [savingForm, setSavingForm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ExternalLiveSource | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] =
+    useState<VisibilityState>(defaultColumnVisibility);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -287,19 +292,11 @@ function ExternalLiveSourcesPage() {
 
   function renderHealth(item: ExternalLiveSource) {
     return (
-      <div className="flex items-center gap-1.5" title={item.lastCheck?.reason ?? undefined}>
+      <div title={item.lastCheck?.reason ?? undefined}>
         <HealthBadge status={item.healthStatus} />
-        {item.lastCheck?.latencyMs != null && (
-          <span className="tabular-nums text-xs text-muted-foreground">
-            {item.lastCheck.latencyMs}ms
-          </span>
-        )}
       </div>
     );
   }
-
-  const arrayFilter = (row: { getValue: (id: string) => unknown }, id: string, value: unknown) =>
-    !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
 
   const columns: ColumnDef<ExternalLiveSource>[] = [
     {
@@ -342,31 +339,32 @@ function ExternalLiveSourcesPage() {
         ) : (
           <span className="text-xs text-subtle">未识别</span>
         ),
-      filterFn: arrayFilter,
+      filterFn: arrayFilterFn,
       enableSorting: false,
       meta: { label: "格式", className: columnWidth.short },
     },
     sourceColumn<ExternalLiveSource>(),
-    timestampsColumn<ExternalLiveSource>(),
     {
       accessorKey: "url",
-      header: "订阅地址",
+      header: "地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
       meta: {
-        label: "订阅地址",
+        label: "地址",
         className: columnWidth.address,
         tdClassName: "truncate font-mono text-xs text-muted-foreground",
       },
     },
+    timestampsColumn<ExternalLiveSource>(),
     {
       id: "health",
       accessorFn: (item) => item.healthStatus,
-      header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="健康状态" />,
       cell: ({ row }) => renderHealth(row.original),
-      filterFn: arrayFilter,
+      filterFn: arrayFilterFn,
       enableSorting: false,
-      meta: { label: "状态", className: columnWidth.compact },
+      meta: { label: "健康状态", className: columnWidth.compact },
     },
+    latencyColumn<ExternalLiveSource>((item) => item.lastCheck?.latencyMs),
     {
       id: "actions",
       header: () => null,
@@ -378,19 +376,19 @@ function ExternalLiveSourcesPage() {
             label={`操作 ${item.name}`}
             actions={[
               {
-                label: "查看详情",
+                label: "查看",
                 icon: Eye,
                 onSelect: () => {
                   window.location.hash = `#/external-live/${item.id}`;
                 },
               },
+              { label: "编辑", icon: Pencil, onSelect: () => openForm(item) },
               {
                 label: "检测",
                 icon: Activity,
                 disabled: checkingId === item.id,
                 onSelect: () => void handleCheck(item),
               },
-              { label: "编辑", icon: Pencil, onSelect: () => openForm(item) },
               {
                 label: "删除",
                 icon: Trash2,
@@ -422,6 +420,7 @@ function ExternalLiveSourcesPage() {
     getPaginationRowModel: getPaginationRowModel(),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
+    globalFilterFn: searchFieldsFilterFn<ExternalLiveSource>(["name", "url"]),
   });
 
   const pageCount = table.getPageCount();
@@ -458,8 +457,8 @@ function ExternalLiveSourcesPage() {
         toolbar={
           <DataTableToolbar
             table={table}
-            searchPlaceholder="按名称搜索"
-            searchKey="name"
+            searchPlaceholder="按名称或地址搜索"
+            searchFields={["name", "url"]}
             filters={[
               {
                 columnId: "category",
@@ -473,7 +472,7 @@ function ExternalLiveSourcesPage() {
               },
               {
                 columnId: "health",
-                title: "状态",
+                title: "健康状态",
                 options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
                   label: meta.label,
                   value: key,

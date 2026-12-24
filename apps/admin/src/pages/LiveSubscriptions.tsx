@@ -755,7 +755,9 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                   !row.getCanExpand() && "opacity-40",
                 )}
               />
-              <span className="truncate font-medium">{g.name}</span>
+              <span className="truncate font-medium" title={g.name}>
+                {g.name}
+              </span>
               {g.password && <span className="shrink-0 text-xs text-subtle">（含密码）</span>}
             </button>
           );
@@ -763,7 +765,9 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
         return (
           <div className="flex min-w-0 items-center gap-2 pl-4 text-sm">
             <span className="size-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate">{row.original.channel.name}</span>
+            <span className="min-w-0 flex-1 truncate" title={row.original.channel.name}>
+              {row.original.channel.name}
+            </span>
           </div>
         );
       },

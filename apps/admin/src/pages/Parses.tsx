@@ -1,6 +1,6 @@
 import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { notify, PageHeader, StateEmpty, ConfirmDialog } from "@/components/common";
+import { notify, PageHeader, StateEmpty, ConfirmDialog, NameCell } from "@/components/common";
 import { DataTableView, useDataTable, columnWidth } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, Server, Tag, Trash2, X } from "lucide-react";
@@ -160,7 +160,7 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
     {
       accessorKey: "name",
       header: "名称",
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
@@ -175,10 +175,10 @@ function ParsesPage({ initialTab }: { initialTab?: ParsesTab }) {
     },
     {
       accessorKey: "url",
-      header: "解析地址",
+      header: "地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
       meta: {
-        label: "解析地址",
+        label: "地址",
         className: columnWidth.address,
         tdClassName: "truncate font-mono text-xs text-muted-foreground",
       },

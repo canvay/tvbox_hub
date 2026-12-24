@@ -219,6 +219,7 @@ function ExternalConfigDetailPage({
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>配置地址：</span>
           <ExternalLink href={record.url} />
+          {record.remark && <span>备注：{record.remark}</span>}
           {jsonVia && <Badge variant="outline">来源：{jsonVia}</Badge>}
           {jsonFetchedAt && (
             <span>最近拉取：{new Date(jsonFetchedAt).toLocaleString("zh-CN")}</span>

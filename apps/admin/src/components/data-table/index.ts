@@ -5,6 +5,11 @@ export { DataTableBulkActions, BulkActionsBar } from "./bulk-actions";
 export { DataTableView } from "./data-table-view";
 export { DataTableFacetedFilter, type FacetOption } from "./faceted-filter";
 export { DataTableViewOptions } from "./view-options";
-export { useDataTable } from "./use-data-table";
+export {
+  useDataTable,
+  arrayFilterFn,
+  searchFieldsFilterFn,
+  defaultColumnVisibility,
+} from "./use-data-table";
 export { DataTableRowActions, type RowAction } from "./row-actions";
 export { columnWidth } from "./column-width";
