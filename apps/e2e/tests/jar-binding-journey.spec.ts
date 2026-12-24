@@ -3,13 +3,13 @@ import { clickRowAction } from "./row-actions";
 import { test, expect } from "@playwright/test";
 
 /**
- * Java 接口绑定旅程：外部数据源详情解析标记无效接口且不可勾选；
+ * Java 接口绑定旅程：外部配置源详情解析标记无效接口且不可勾选；
  * 自带 jar 与顶层全局 jar 两条有效接口显示绑定来源并可导入落库。
  */
 test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并导入落库", async ({ page }) => {
   await page.goto("/");
 
-  // 预置两个外部数据源（列表不再提供「从地址解析」入口）
+  // 预置两个外部配置源（列表不再提供「从地址解析」入口）
   for (const [name, url] of [
     ["e2e-java-invalid", "http://localhost:3198/java-invalid.json"],
     ["e2e-java-config", "http://localhost:3198/java-config.json"],

@@ -5,7 +5,7 @@ import { clickRowAction } from "./row-actions";
 /**
  * 数据身份与共享列旅程（#184 / #198）：
  * - 手动新建的条目来源显示「手动添加」；
- * - 来源可在编辑表单里修改（改成从某个外部数据源导入）；
+ * - 来源可在编辑表单里修改（改成从某个外部配置源导入）；
  * - 清空来源的条目显示 ASCII `-`（text-muted-foreground，无悬停提示），不显示成手动添加；
  * - 5 张列表只显示更新时间（短时间 MM-DD HH:mm，悬停完整时间），添加时间仍入库；
  * - 名称列（含编辑方案页双行名称列）限长省略号 + 悬停完整名称；
@@ -76,7 +76,7 @@ async function expectNoRemarkColumn(page: Page) {
 }
 
 test("影视接口：显示来源与时间，编辑可修改来源，清空后显示 `-` 且无悬停提示", async ({ page }) => {
-  // 一个外部数据源作为可选择的导入来源
+  // 一个外部配置源作为可选择的导入来源
   const configRes = await page.request.post("/api/external-configs", {
     data: {
       name: "e2e来源配置",
