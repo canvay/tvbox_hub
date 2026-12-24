@@ -2,7 +2,6 @@ import type { ComponentProps } from "react";
 import { useCallback, useEffect, useState } from "react";
 import {
   CollapsibleSection,
-  formatImportSkipDetails,
   notify,
   PageHeader,
   StateEmpty,
@@ -160,8 +159,8 @@ function ExternalConfigDetailPage({
         result.spidersImported;
       const skipped = result.duplicateSkipped.length;
       const message = `导入完成：新增 ${added}，跳过 ${skipped}（已存在）`;
-      const description = formatImportSkipDetails(result.duplicateSkipped);
-      if (skipped > 0) notify.warning(message, description);
+      notify.dismissAll();
+      if (skipped > 0) notify.warning(message);
       else notify.success(message);
       setSkipSummary(result.duplicateSkipped);
       setSkipDetailsOpen(false);
@@ -273,7 +272,7 @@ function ExternalConfigDetailPage({
         ) : parsed ? (
           <>
             <Separator />
-            {skipSummary.length >= 10 && (
+            {skipSummary.length > 0 && (
               <Alert variant="warning">
                 <TriangleAlert />
                 <AlertDescription className="flex flex-col items-start gap-2">
