@@ -21,14 +21,13 @@ test("站点旅程：新建站点→接口按 host 匹配关联→删除站点�
   await dialog.getByRole("button", { name: /确\s*定/ }).click();
   const siteRow = page.getByRole("row", { name: new RegExp(SITE_NAME) });
   await expect(siteRow).toBeVisible();
-  // 列表展示「网址」列，点击新标签打开 https://host；站点名不再可点击
-  await expect(page.getByRole("columnheader", { name: "网址", exact: true })).toBeVisible();
+  // 影视站点列表移除「网址」列，改为点击「名称」新标签打开 https://host
+  await expect(page.getByRole("columnheader", { name: "网址", exact: true })).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "接口", exact: true })).toBeVisible();
-  await expect(siteRow.getByRole("link", { name: `https://${SITE_HOST}` })).toHaveAttribute(
-    "href",
-    `https://${SITE_HOST}`,
-  );
-  await expect(siteRow.getByRole("link", { name: new RegExp(SITE_NAME) })).toHaveCount(0);
+  const nameLink = siteRow.getByRole("link", { name: new RegExp(SITE_NAME) });
+  await expect(nameLink).toHaveAttribute("href", `https://${SITE_HOST}`);
+  await expect(nameLink).toHaveAttribute("target", "_blank");
+  await expect(nameLink).toHaveAttribute("rel", "noopener noreferrer");
   // 操作列去掉「记录」「接口」，改用「查看」
   await expect(siteRow.getByRole("button", { name: "记录", exact: true })).toHaveCount(0);
   await expect(siteRow.getByRole("button", { name: "接口", exact: true })).toHaveCount(0);
@@ -203,4 +202,75 @@ test("站点接口旅程：手动选择所属站点", async ({ page }) => {
   const apiRow = page.getByRole("row", { name: /e2e手动关联接口/ });
   await expect(apiRow).toBeVisible();
   await expect(apiRow.getByText("e2e手动站点")).toBeVisible();
+});
+
+test("影视站点列表：移除网址列与筛选，点名称新标签打开 https://host 且不触发抽屉/编辑", async ({
+  page,
+  context,
+}) => {
+  const host = "e2e-name-link.example.com";
+  const name = "e2e名称链接站点";
+  const longName = `${name}${"一二三四五六七八九十".repeat(6)}`;
+  const created = await page.request.post("/api/resource-sites", {
+    data: { host, name: longName },
+  });
+  expect(created.status()).toBe(201);
+  const siteId = ((await created.json()) as { id: number }).id;
+
+  try {
+    await page.goto("/");
+    await clickNavLink(page, "影视站点");
+    const row = page.getByRole("row", { name: new RegExp(name) });
+    await expect(row).toBeVisible();
+
+    // 网址列、视图菜单中的网址列开关与按网址筛选一并移除，不改为名称匹配覆盖
+    await expect(page.getByRole("columnheader", { name: "网址", exact: true })).toHaveCount(0);
+    await expect(row).not.toContainText(host);
+    await page.getByRole("button", { name: "视图" }).click();
+    await expect(page.getByRole("menuitemcheckbox", { name: "网址" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    const search = page.getByPlaceholder("按站点名称搜索");
+    await search.fill(host);
+    await expect(row).toHaveCount(0);
+    await search.fill("");
+    await expect(row).toBeVisible();
+
+    // 名称列：图标与名称同在可点击链接内；限长省略号 + 悬停完整名称，地址由 href 承载
+    const nameLink = row.getByRole("link", { name: new RegExp(name) });
+    await expect(nameLink).toHaveAttribute("href", `https://${host}`);
+    await expect(nameLink).toHaveAttribute("target", "_blank");
+    await expect(nameLink).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(nameLink).toHaveAttribute("title", longName);
+    await expect(nameLink.locator("span[title]").first()).toBeVisible();
+    const textEl = nameLink.locator("span[title]", { hasText: longName }).first();
+    await expect(textEl).toHaveAttribute("title", longName);
+    const style = await textEl.evaluate((node) => {
+      const cs = getComputedStyle(node);
+      return {
+        textOverflow: cs.textOverflow,
+        whiteSpace: cs.whiteSpace,
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+      };
+    });
+    expect(style.textOverflow).toBe("ellipsis");
+    expect(style.whiteSpace).toBe("nowrap");
+    expect(style.scrollWidth).toBeGreaterThan(style.clientWidth);
+
+    // 点击名称仅新标签打开 https://host，不触发详情抽屉 / 编辑等其他动作
+    await context.route(`https://${host}/**`, (route) =>
+      route.fulfill({ status: 200, body: "ok" }),
+    );
+    const popupPromise = context.waitForEvent("page");
+    await nameLink.click();
+    const popup = await popupPromise;
+    await popup.waitForLoadState("domcontentloaded");
+    expect(popup.url()).toBe(`https://${host}/`);
+    await popup.close();
+    await expect(page.getByTestId("resource-site-drawer")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row).toBeVisible();
+  } finally {
+    await page.request.delete(`/api/resource-sites/${siteId}`).catch(() => {});
+  }
 });

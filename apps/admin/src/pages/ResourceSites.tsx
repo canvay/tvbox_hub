@@ -39,7 +39,6 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Spinner } from "@/components/ui/spinner";
-import { ExternalLink } from "@/components/external-link";
 import { ResourceSiteDetailDialog } from "@/components/resource-site-detail-dialog";
 import { ResourceSiteDrawer, type ResourceSiteDrawerMode } from "@/components/resource-site-drawer";
 import { SiteIcon } from "@/components/site-icon";
@@ -272,6 +271,7 @@ function ResourceSitesPage() {
   const healthFilterFn = (row: { getValue: (id: string) => unknown }, id: string, value: unknown) =>
     !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
 
+  const source = sourceColumn<ResourceSite>();
   const columns: ColumnDef<ResourceSite>[] = [
     {
       id: "select",
@@ -304,6 +304,7 @@ function ResourceSitesPage() {
       cell: ({ row }) => (
         <NameCell
           name={row.original.name}
+          href={`https://${row.original.host}`}
           icon={
             <SiteIcon
               url={row.original.iconUrl}
@@ -315,21 +316,6 @@ function ResourceSitesPage() {
         />
       ),
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
-    },
-    {
-      accessorKey: "host",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="网址" />,
-      cell: ({ row }) => (
-        <ExternalLink href={`https://${row.original.host}`} className="text-muted-foreground">
-          {`https://${row.original.host}`}
-        </ExternalLink>
-      ),
-      enableSorting: false,
-      meta: {
-        label: "网址",
-        className: columnWidth.address,
-        tdClassName: "truncate font-mono text-xs text-muted-foreground",
-      },
     },
     {
       id: "interfaces",
@@ -374,7 +360,11 @@ function ResourceSitesPage() {
       enableSorting: false,
       meta: { label: "状态", className: columnWidth.compact },
     },
-    sourceColumn<ResourceSite>(),
+    // 网址列移除后由「来源」列吸收剩余宽度，保证名称列维持 columnWidth.name（w-48）限长
+    {
+      ...source,
+      meta: { ...source.meta, className: columnWidth.address },
+    },
     timestampsColumn<ResourceSite>(),
     {
       id: "actions",

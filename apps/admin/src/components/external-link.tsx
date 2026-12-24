@@ -7,19 +7,22 @@ export function ExternalLink({
   children,
   className,
   mono = true,
+  title,
 }: {
   href: string;
   children?: ReactNode;
   className?: string;
   /** 是否使用等宽字体，默认开启 */
   mono?: boolean;
+  /** 悬停提示，默认显示 href */
+  title?: string;
 }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      title={href}
+      title={title ?? href}
       className={cn(
         "cursor-pointer break-all text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         mono && "font-mono",
