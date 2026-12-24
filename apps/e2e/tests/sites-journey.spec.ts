@@ -184,3 +184,55 @@ test("批量操作：全选/反选与批量删除", async ({ page }) => {
   await expect(rowA).toHaveCount(0);
   await expect(rowB).toBeVisible();
 });
+
+test("#190 影视接口页按所属站点名称模糊筛选与清空恢复", async ({ page }) => {
+  const createResourceSite = async (host: string, name: string) => {
+    const res = await page.request.post("/api/resource-sites", { data: { host, name } });
+    expect(res.status(), `创建站点失败: ${await res.text()}`).toBe(201);
+    return (await res.json()) as { id: number };
+  };
+  const createInterface = async (host: string, name: string, siteId: number | null = null) => {
+    const res = await page.request.post("/api/sites", {
+      data: {
+        name,
+        type: 1,
+        url: `https://${host}/${encodeURIComponent(name)}.php/provide/vod`,
+        siteId,
+      },
+    });
+    expect(res.status()).toBe(201);
+    return (await res.json()) as { id: number };
+  };
+
+  const alpha = await createResourceSite("e2e-190-alpha.example.com", "e2e筛选影视甲站");
+  const beta = await createResourceSite("e2e-190-beta.example.com", "e2e筛选资源乙站");
+  await createInterface("e2e-190-alpha.example.com", "e2e甲站采集接口", alpha.id);
+  await createInterface("e2e-190-beta.example.com", "e2e乙站采集接口", beta.id);
+  await createInterface("e2e-190-orphan.example.com", "e2e无站点接口");
+
+  await gotoSitesPage(page);
+  const rowA = page.getByRole("row", { name: /e2e甲站采集接口/ });
+  const rowB = page.getByRole("row", { name: /e2e乙站采集接口/ });
+  const rowOrphan = page.getByRole("row", { name: /e2e无站点接口/ });
+  await expect(rowA).toBeVisible();
+  await expect(rowB).toBeVisible();
+  await expect(rowOrphan).toBeVisible();
+
+  // 按所属站点名称子串筛选（关键词只出现在站点名中，不出现在接口名中）
+  const filterTrigger = page.getByRole("button", { name: "筛选：所属站点" });
+  await filterTrigger.click();
+  const filterInput = page.getByRole("textbox", { name: "按所属站点名称筛选" });
+  await filterInput.fill("影视甲");
+  await page.keyboard.press("Escape");
+  await expect(rowA).toBeVisible();
+  await expect(rowB).toHaveCount(0);
+  await expect(rowOrphan).toHaveCount(0);
+
+  // 清空筛选后列表恢复
+  await filterTrigger.click();
+  await page.getByRole("button", { name: "清除筛选" }).click();
+  await page.keyboard.press("Escape");
+  await expect(rowA).toBeVisible();
+  await expect(rowB).toBeVisible();
+  await expect(rowOrphan).toBeVisible();
+});

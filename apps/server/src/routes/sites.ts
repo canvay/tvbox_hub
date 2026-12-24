@@ -321,7 +321,7 @@ export function registerSiteRoutes(
     return bound;
   }
 
-  // 列表：筛选（search/type/spiderType）+ 排序（sort/order）
+  // 列表：筛选（search/siteName/type/spiderType/listingStatus）+ 排序（sort/order）
   // type / spiderType 支持多选：重复参数或逗号分隔；spiderType 作为 type=3 的细分条件
   router.get("/", async (c) => {
     const q = c.req.query();
@@ -337,6 +337,20 @@ export function registerSiteRoutes(
     const spiderValues = parseMulti(multi.spiderType);
 
     if (q.search) conds.push(like(sites.name, `%${q.search}%`));
+    // 按所属站点名称模糊筛选（#190）：命中站点 id 后约束接口 siteId，未关联接口不参与匹配
+    const siteName = q.siteName?.trim();
+    if (siteName) {
+      const matchedSites = await db
+        .select({ id: resourceSites.id })
+        .from(resourceSites)
+        .where(like(resourceSites.name, `%${siteName}%`));
+      conds.push(
+        inArray(
+          sites.siteId,
+          matchedSites.map((row) => row.id),
+        ),
+      );
+    }
     if (typeValues.length) {
       const types = typeValues.map(Number);
       if (types.some((type) => !SITE_TYPES.includes(type as SiteType))) {

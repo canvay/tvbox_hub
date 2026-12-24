@@ -180,6 +180,53 @@ describe("列表筛选与排序", () => {
     expect((await r("/api/sites?type=9")).status).toBe(400);
     expect((await r("/api/sites?sort=hacker")).status).toBe(400);
   });
+
+  it("按所属站点名称模糊筛选，清空筛选参数恢复全量列表", async () => {
+    const { req: r } = await makeApp();
+    const createResourceSite = async (name: string, host: string) => {
+      const res = await r("/api/resource-sites", {
+        method: "POST",
+        body: JSON.stringify({ name, host }),
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as { id: number };
+    };
+    const alpha = await createResourceSite("阿尔法影视站", "alpha-190.example.com");
+    const beta = await createResourceSite("贝塔资源站", "beta-190.example.com");
+    const fixtures = [
+      {
+        name: "甲接口",
+        url: "https://alpha-190.example.com/api.php/provide/vod",
+        siteId: alpha.id,
+      },
+      { name: "乙接口", url: "https://beta-190.example.com/api.php/provide/vod", siteId: beta.id },
+      { name: "未关联接口", url: "https://orphan-190.example.com/api.php/provide/vod" },
+    ];
+    for (const f of fixtures) {
+      const res = await r("/api/sites", {
+        method: "POST",
+        body: JSON.stringify({ ...f, type: 1 }),
+      });
+      expect(res.status).toBe(201);
+    }
+
+    // 站点名称子串匹配（接口名与站点名不同，确保命中的是所属站点名称）
+    const fuzzy = (await (await r("/api/sites?siteName=影视")).json()) as { items: Site[] };
+    expect(fuzzy.items.map((s) => s.name)).toEqual(["甲接口"]);
+    expect(fuzzy.items[0]!.siteName).toBe("阿尔法影视站");
+
+    // 截断关键词同样按模糊匹配生效
+    const partial = (await (await r("/api/sites?siteName=贝塔")).json()) as { items: Site[] };
+    expect(partial.items.map((s) => s.name)).toEqual(["乙接口"]);
+
+    // 无所属站点的接口不会被匹配
+    const none = (await (await r("/api/sites?siteName=不存在的站点")).json()) as { items: Site[] };
+    expect(none.items).toHaveLength(0);
+
+    // 清空（不传 siteName）恢复全量列表
+    const full = (await (await r("/api/sites")).json()) as { items: Site[] };
+    expect(full.items).toHaveLength(3);
+  });
 });
 
 describe("鉴权边界", () => {

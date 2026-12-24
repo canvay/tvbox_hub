@@ -154,6 +154,7 @@ function SitesPage() {
   const [jarOptions, setJarOptions] = useState<JarOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [siteNameFilter, setSiteNameFilter] = useState("");
   const [selectedTypes, setSelectedTypes] = useState<number[]>([]);
   const [selectedSpiderTypes, setSelectedSpiderTypes] = useState<SpiderType[]>([]);
   const [listingFilter, setListingFilter] = useState<ListingStatusFilter>("all");
@@ -189,12 +190,13 @@ function SitesPage() {
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
     if (search) p.set("search", search);
+    if (siteNameFilter.trim()) p.set("siteName", siteNameFilter.trim());
     selectedTypes.forEach((t) => p.append("type", String(t)));
     selectedSpiderTypes.forEach((s) => p.append("spiderType", s));
     const listingStatus = listingStatusQuery(listingFilter);
     if (listingStatus) p.set("listingStatus", listingStatus);
     return p.toString();
-  }, [search, selectedTypes, selectedSpiderTypes, listingFilter]);
+  }, [search, siteNameFilter, selectedTypes, selectedSpiderTypes, listingFilter]);
 
   /** Jar 包 id → 名称，供 Java 接口地址列展示所属 Jar */
   const jarNameById = useMemo(
@@ -534,7 +536,7 @@ function SitesPage() {
     table.setPageIndex(0);
     table.resetRowSelection();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, selectedTypes, selectedSpiderTypes, listingFilter]);
+  }, [search, siteNameFilter, selectedTypes, selectedSpiderTypes, listingFilter]);
 
   // 数据变少时修正越界的页码
   useEffect(() => {
@@ -636,6 +638,38 @@ function SitesPage() {
             searchValue={search}
             onSearchChange={setSearch}
             filters={[
+              {
+                columnId: "site",
+                title: "所属站点",
+                options: [],
+                value: siteNameFilter.trim() ? [siteNameFilter.trim()] : [],
+                onValueChange: (values) => {
+                  setSiteNameFilter(values[0] ?? "");
+                  table.resetRowSelection();
+                },
+                renderContent: ({ selected, applyValues }) => (
+                  <div className="flex flex-col gap-2">
+                    <Input
+                      aria-label="按所属站点名称筛选"
+                      placeholder="输入站点名称模糊匹配"
+                      value={siteNameFilter}
+                      onChange={(event) => setSiteNameFilter(event.target.value)}
+                      className="h-8"
+                    />
+                    {selected.size > 0 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full justify-start"
+                        onClick={() => applyValues([])}
+                      >
+                        清除筛选
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
               siteTypeFacetConfig({
                 selectedTypes,
                 selectedSpiderTypes,
