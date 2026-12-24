@@ -5,6 +5,8 @@ import {
   ConfirmDialog,
   HEALTH_STATUS_META,
   HealthBadge,
+  NameCell,
+  latencyColumn,
   notify,
   PageHeader,
   StateEmpty,
@@ -16,7 +18,10 @@ import {
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  arrayFilterFn,
   columnWidth,
+  defaultColumnVisibility,
+  searchFieldsFilterFn,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -99,10 +104,7 @@ function isHttpUrl(url: string): boolean {
   }
 }
 
-const healthFilterFn = (row: { getValue: (id: string) => unknown }, id: string, value: unknown) =>
-  !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
-
-/** Jar 包表格列：标题 / 地址 / md5 / 接口（可点击查看列表）/ 状态 / 操作 */
+/** Jar 包表格列：名称 / 地址 / md5 / 接口（可点击查看列表）/ 健康状态 / 延迟（默认隐藏）/ 操作 */
 function makeJarColumns({
   onViewInterfaces,
   onCheck,
@@ -144,9 +146,9 @@ function makeJarColumns({
     },
     {
       accessorKey: "name",
-      header: ({ column }) => <DataTableColumnHeader column={column} title="标题" />,
-      cell: ({ row }) => row.original.name,
-      meta: { label: "标题", className: columnWidth.name, tdClassName: "truncate font-medium" },
+      header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
     {
       accessorKey: "url",
@@ -188,24 +190,17 @@ function makeJarColumns({
     {
       id: "health",
       accessorFn: (item) => item.healthStatus,
-      header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
-      cell: ({ row }) => {
-        const item = row.original;
-        return (
-          <div className="flex items-center gap-1.5" title={item.lastCheck?.reason ?? undefined}>
-            <HealthBadge status={item.healthStatus} />
-            {item.lastCheck?.latencyMs != null && (
-              <span className="tabular-nums text-xs text-muted-foreground">
-                {item.lastCheck.latencyMs}ms
-              </span>
-            )}
-          </div>
-        );
-      },
-      filterFn: healthFilterFn,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="健康状态" />,
+      cell: ({ row }) => (
+        <div title={row.original.lastCheck?.reason ?? undefined}>
+          <HealthBadge status={row.original.healthStatus} />
+        </div>
+      ),
+      filterFn: arrayFilterFn,
       enableSorting: false,
-      meta: { label: "状态", className: columnWidth.compact },
+      meta: { label: "健康状态", className: columnWidth.compact },
     },
+    latencyColumn<SpiderJarPoolItem>((item) => item.lastCheck?.latencyMs),
     {
       id: "actions",
       header: () => null,
@@ -214,13 +209,13 @@ function makeJarColumns({
         <DataTableRowActions
           label={`操作爬虫包 ${row.original.name}`}
           actions={[
+            { label: "编辑", icon: Pencil, onSelect: () => onEdit(row.original) },
             {
               label: "检测",
               icon: Activity,
               disabled: checkingId === row.original.id,
               onSelect: () => onCheck(row.original),
             },
-            { label: "编辑", icon: Pencil, onSelect: () => onEdit(row.original) },
             {
               label: "删除",
               icon: Trash2,
@@ -392,6 +387,8 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     data: jarRows,
     columns: jarColumns,
     getRowId: (item) => String(item.id),
+    initialColumnVisibility: defaultColumnVisibility,
+    globalFilterFn: searchFieldsFilterFn<SpiderJarPoolItem>(["name", "url"]),
   });
 
   async function handleCheck(item: SpiderJarPoolItem) {
@@ -507,12 +504,12 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
             toolbar={
               <DataTableToolbar
                 table={jarTable}
-                searchPlaceholder="按名称搜索"
-                searchKey="name"
+                searchPlaceholder="按名称或地址搜索"
+                searchFields={["name", "url"]}
                 filters={[
                   {
                     columnId: "health",
-                    title: "状态",
+                    title: "健康状态",
                     options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
                       label: meta.label,
                       value: key,

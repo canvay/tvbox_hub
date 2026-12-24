@@ -4,6 +4,7 @@ import {
   getCoreRowModel,
   getExpandedRowModel,
   getFilteredRowModel,
+  type FilterFn,
   getSortedRowModel,
   getPaginationRowModel,
   getFacetedRowModel,
@@ -16,6 +17,33 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 
+/** 视图菜单多选筛选（健康状态、上架状态、格式等）的共用匹配函数 */
+export function arrayFilterFn(
+  row: { getValue: (id: string) => unknown },
+  id: string,
+  value: unknown,
+): boolean {
+  return !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
+}
+
+/** 按若干列做不区分大小写的包含匹配，供搜索框同时匹配名称与地址 */
+export function searchFieldsFilterFn<TData>(fields: string[]): FilterFn<TData> {
+  return (row, _columnId, value: unknown) => {
+    const query = String(value ?? "")
+      .trim()
+      .toLowerCase();
+    if (!query) return true;
+    return fields.some((field) =>
+      String(row.getValue(field) ?? "")
+        .toLowerCase()
+        .includes(query),
+    );
+  };
+}
+
+/** 「延迟」列默认隐藏，视图菜单可按需开启（#212） */
+export const defaultColumnVisibility: VisibilityState = { latency: false };
+
 type UseDataTableOptions<TData> = {
   data: TData[];
   columns: ColumnDef<TData>[];
@@ -24,6 +52,8 @@ type UseDataTableOptions<TData> = {
   /** 返回子行以启用树形表格；子行与父行共用同一套列定义 */
   getSubRows?: (row: TData, index: number) => TData[] | undefined;
   initialPageSize?: number;
+  initialColumnVisibility?: VisibilityState;
+  globalFilterFn?: FilterFn<TData>;
   enableRowSelection?: boolean;
 };
 
@@ -37,10 +67,13 @@ export function useDataTable<TData>({
   getRowId,
   getSubRows,
   initialPageSize = 20,
+  initialColumnVisibility = {},
+  globalFilterFn,
   enableRowSelection = true,
 }: UseDataTableOptions<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] =
+    useState<VisibilityState>(initialColumnVisibility);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [expanded, setExpanded] = useState<ExpandedState>({});
   const [pagination, setPagination] = useState<PaginationState>({
@@ -65,6 +98,7 @@ export function useDataTable<TData>({
     onRowSelectionChange: setRowSelection,
     onExpandedChange: setExpanded,
     onPaginationChange: setPagination,
+    globalFilterFn,
     getCoreRowModel: getCoreRowModel(),
     getExpandedRowModel: getExpandedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),

@@ -77,10 +77,14 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await clickRowAction(page, sourceRow, "检测");
   await expect(sourceRow.getByRole("cell", { name: "2", exact: true })).toBeVisible();
   await expect(sourceRow.getByText(/可达/)).toBeVisible();
+  // 延迟独立成列、默认隐藏，视图菜单开启后展示
+  await page.getByRole("button", { name: "视图" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "延迟" }).click();
+  await page.keyboard.press("Escape");
   await expect(sourceRow.getByText(/\d+ms/)).toBeVisible();
 
   // 查看详情：整页详情页，URL 带 hash；JSON 默认折叠、展开限高
-  await clickRowAction(page, sourceRow, "查看详情");
+  await clickRowAction(page, sourceRow, "查看");
   await expect(page).toHaveURL(/\/#\/external\/\d+/);
   const detail = page.locator("main");
   const jsonToggle = detail.getByRole("button", { name: /配置原文/ });
@@ -140,7 +144,7 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByRole("button", { name: /从地址解析/ })).toHaveCount(0);
 
   // 再次进入详情页：展开各区块并完成整批解析导入
-  await clickRowAction(page, sourceRow, "查看详情");
+  await clickRowAction(page, sourceRow, "查看");
   await expect(page).toHaveURL(/\/#\/external\/\d+/);
   const importDetail = page.locator("main");
   await expect(importDetail.getByRole("button", { name: "切换站点" })).toBeVisible();
@@ -242,5 +246,5 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(rowOldA.getByText("手动添加", { exact: true })).toBeVisible();
   await expect(rowB.getByText("导入 · e2e外部数据源", { exact: true })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "来源" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "时间" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "更新时间" })).toBeVisible();
 });

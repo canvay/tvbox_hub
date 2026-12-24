@@ -28,7 +28,12 @@ export { notify } from "./notify";
 export { JsonViewThemed } from "./json-view";
 
 export { SourceCell, TimestampsCell, SourceField } from "./data-identity";
-export { sourceColumn, timestampsColumn, listingStatusColumn } from "./data-identity-columns";
+export {
+  sourceColumn,
+  timestampsColumn,
+  listingStatusColumn,
+  latencyColumn,
+} from "./data-identity-columns";
 export { formatSource, sourcePatch, sourceToFormValue } from "./data-identity-utils";
 export {
   LISTING_STATUS_FILTER_OPTIONS,

@@ -3,10 +3,14 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useCallback, useEffect, useState } from "react";
 import {
   ConfirmDialog,
+  EXTERNAL_CHECK_STATUS_META,
   ExternalCheckBadge,
+  NameCell,
+  latencyColumn,
   notify,
   PageHeader,
   StateEmpty,
+  timestampsColumn,
 } from "@/components/common";
 import {
   DataTableBulkActions,
@@ -15,7 +19,10 @@ import {
   DataTableToolbar,
   DataTableView,
   useDataTable,
+  arrayFilterFn,
   columnWidth,
+  defaultColumnVisibility,
+  searchFieldsFilterFn,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -96,24 +103,18 @@ function ExternalConfigsPage({
     {
       accessorKey: "name",
       header: ({ column }) => <DataTableColumnHeader column={column} title="名称" />,
-      cell: ({ row }) => row.original.name,
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate font-medium" },
     },
     {
       accessorKey: "url",
-      header: "配置地址",
+      header: "地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
       meta: {
-        label: "配置地址",
+        label: "地址",
         className: columnWidth.address,
         tdClassName: "truncate font-mono text-xs text-muted-foreground",
       },
-    },
-    {
-      id: "health",
-      header: "健康状况",
-      cell: ({ row }) => renderLastCheck(row.original),
-      meta: { label: "健康状况", className: columnWidth.compact },
     },
     {
       id: "siteCount",
@@ -126,16 +127,17 @@ function ExternalConfigsPage({
       ),
       meta: { label: "站点数", className: columnWidth.short },
     },
+    timestampsColumn<ExternalConfig>(),
     {
-      accessorKey: "remark",
-      header: "备注",
-      cell: ({ row }) => row.original.remark ?? "-",
-      meta: {
-        label: "备注",
-        className: columnWidth.remark,
-        tdClassName: "truncate text-muted-foreground",
-      },
+      id: "health",
+      accessorFn: (rec) => rec.lastCheckStatus,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="健康状态" />,
+      cell: ({ row }) => <ExternalCheckBadge status={row.original.lastCheckStatus} />,
+      filterFn: arrayFilterFn,
+      enableSorting: false,
+      meta: { label: "健康状态", className: columnWidth.compact },
     },
+    latencyColumn<ExternalConfig>((rec) => rec.lastCheckLatencyMs),
     {
       id: "actions",
       header: () => null,
@@ -147,19 +149,19 @@ function ExternalConfigsPage({
             label={`操作 ${rec.name}`}
             actions={[
               {
-                label: "查看详情",
+                label: "查看",
                 icon: Eye,
                 onSelect: () => {
                   window.location.hash = `#/external/${rec.id}`;
                 },
               },
+              { label: "编辑", icon: Pencil, onSelect: () => openEdit(rec) },
               {
                 label: "检测",
                 icon: Activity,
                 disabled: checkingId === rec.id,
                 onSelect: () => void handleCheck(rec),
               },
-              { label: "编辑", icon: Pencil, onSelect: () => openEdit(rec) },
               {
                 label: "删除",
                 icon: Trash2,
@@ -175,7 +177,13 @@ function ExternalConfigsPage({
     },
   ];
 
-  const { table } = useDataTable({ data: items, columns, getRowId: (rec) => String(rec.id) });
+  const { table } = useDataTable({
+    data: items,
+    columns,
+    getRowId: (rec) => String(rec.id),
+    initialColumnVisibility: defaultColumnVisibility,
+    globalFilterFn: searchFieldsFilterFn<ExternalConfig>(["name", "url"]),
+  });
 
   const load = useCallback(async () => {
     const res = await fetch("/api/external-configs");
@@ -350,18 +358,6 @@ function ExternalConfigsPage({
     }
   }
 
-  function renderLastCheck(rec: ExternalConfig) {
-    const latency = rec.lastCheckLatencyMs == null ? "" : `${rec.lastCheckLatencyMs}ms`;
-    return (
-      <div className="flex items-center gap-2">
-        <ExternalCheckBadge status={rec.lastCheckStatus} />
-        {latency && (
-          <span className="text-xs text-muted-foreground whitespace-nowrap">{latency}</span>
-        )}
-      </div>
-    );
-  }
-
   /* 详情页（整页替换列表视图）：#/external/:id */
   if (routeParam && /^\d+$/.test(routeParam)) {
     return (
@@ -390,7 +386,24 @@ function ExternalConfigsPage({
       <DataTableView
         table={table}
         loading={loading}
-        toolbar={<DataTableToolbar table={table} />}
+        toolbar={
+          <DataTableToolbar
+            table={table}
+            searchFields={["name", "url"]}
+            filters={[
+              {
+                columnId: "health",
+                title: "健康状态",
+                options: Object.entries(EXTERNAL_CHECK_STATUS_META).map(([key, meta]) => ({
+                  label: meta.label,
+                  value: key,
+                })),
+                counts: table.getColumn("health")?.getFacetedUniqueValues() as
+                  Map<string, number> | undefined,
+              },
+            ]}
+          />
+        }
         empty={<StateEmpty description="还没有外部数据源——点右上角「添加」" />}
       >
         <DataTableBulkActions table={table} entityName="外部数据源">

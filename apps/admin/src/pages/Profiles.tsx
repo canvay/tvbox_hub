@@ -4,6 +4,7 @@ import {
   ConfirmDialog,
   JsonViewThemed,
   MasterDetailLayout,
+  NameCell,
   notify,
   StateEmpty,
   TwoLineNameCell,
@@ -253,7 +254,7 @@ function OverrideGroup({
   );
 }
 
-/** 只读态解析接口表格：与编辑态同构，展示名称 / 类型 / 解析地址 */
+/** 只读态解析接口表格：与编辑态同构，展示名称 / 类型 / 地址 */
 function ParseReadonlyTable({ rows }: { rows: Parse[] }) {
   if (rows.length === 0) return <StateEmpty compact description="未添加解析接口" />;
 
@@ -262,15 +263,17 @@ function ParseReadonlyTable({ rows }: { rows: Parse[] }) {
       <Table className="table-auto">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-48">名称</TableHead>
+            <TableHead className={columnWidth.name}>名称</TableHead>
             <TableHead className="w-36">类型</TableHead>
-            <TableHead className="max-w-0">解析地址</TableHead>
+            <TableHead className={columnWidth.address}>地址</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="w-48 truncate font-medium">{row.name}</TableCell>
+              <TableCell className={cn(columnWidth.name, "truncate font-medium")}>
+                <NameCell name={row.name} className="font-medium" />
+              </TableCell>
               <TableCell className="w-36">
                 <Badge variant="outline">
                   {row.type} · {PARSE_TYPE_LABELS[row.type]}
@@ -304,7 +307,7 @@ function switchLabel(value: string | undefined, fallback: "0" | "1"): string {
   return (value || fallback) === "1" ? "是" : "否";
 }
 
-/** 只读态影视站点表格：名称 + 接口 + 全局搜索 + 快捷搜索 + 菜单隐藏 */
+/** 只读态影视站点表格：名称 + 地址 + 全局搜索 + 快捷搜索 + 菜单隐藏 */
 function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
   if (rows.length === 0) return <StateEmpty compact description="未添加站点" />;
 
@@ -314,7 +317,7 @@ function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
         <TableHeader>
           <TableRow>
             <TableHead className={columnWidth.name}>名称</TableHead>
-            <TableHead className={columnWidth.address}>接口</TableHead>
+            <TableHead className={columnWidth.address}>地址</TableHead>
             <TableHead className="w-24">全局搜索</TableHead>
             <TableHead className="w-24">快捷搜索</TableHead>
             <TableHead className="w-24">菜单隐藏</TableHead>
@@ -362,23 +365,24 @@ function LiveReadonlyTable({ rows }: { rows: LiveReadonlyRow[] }) {
       <Table className="table-auto">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-48">名称</TableHead>
+            <TableHead className={columnWidth.name}>名称</TableHead>
             <TableHead className="w-28">类型</TableHead>
-            <TableHead className="max-w-0">地址</TableHead>
+            <TableHead className={columnWidth.address}>地址</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.key}>
-              <TableCell className="w-48 truncate">
+              <TableCell className={cn(columnWidth.name, "truncate")}>
                 <Button
                   variant="link"
-                  className="h-auto p-0 font-medium"
+                  className="h-auto max-w-full p-0 font-medium"
+                  title={row.name}
                   onClick={() => {
                     window.location.hash = row.href;
                   }}
                 >
-                  {row.name}
+                  <span className="block truncate">{row.name}</span>
                 </Button>
               </TableCell>
               <TableCell className="w-28 text-xs text-muted-foreground">{row.kindLabel}</TableCell>

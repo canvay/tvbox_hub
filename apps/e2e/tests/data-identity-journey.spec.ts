@@ -107,7 +107,7 @@ test("影视接口：显示来源与时间，编辑可修改来源，清空后�
   await clickNavLink(page, "影视接口");
   const row = page.getByRole("row", { name: /e2e来源接口/ });
   const sourceIndex = await columnIndex(page, "来源");
-  const timeIndex = await columnIndex(page, "时间");
+  const timeIndex = await columnIndex(page, "更新时间");
   await expect(row.getByText("手动添加", { exact: true })).toBeVisible();
   await expectTimeCell(row, timeIndex);
   await expectNoRemarkColumn(page);
@@ -167,10 +167,10 @@ test("站点、频道分组、直播频道、外部直播源的列表都显示�
     const row = page.getByRole("row", { name: new RegExp(rowName) });
     await expect(row).toBeVisible();
     await expect(row.getByText("手动添加", { exact: true })).toBeVisible();
-    const timeIndex = await columnIndex(page, "时间");
+    const timeIndex = await columnIndex(page, "更新时间");
     await expectTimeCell(row, timeIndex);
     await expect(page.getByRole("columnheader", { name: "来源" })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "时间" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "更新时间" })).toBeVisible();
     await expectNoRemarkColumn(page);
   }
 });
@@ -210,13 +210,12 @@ test("5 张列表名称列限长省略号 + 悬停完整名称（含站点图标
     ] as const) {
       await page.goto("/");
       await clickNavLink(page, nav);
-      const headerName = nav === "频道分组" ? "组名" : nav === "直播频道" ? "频道名" : "名称";
-      const nameIndex = await columnIndex(page, headerName);
+      const nameIndex = await columnIndex(page, "名称");
       const row = page.getByRole("row", { name: new RegExp(rowName) });
       await expect(row).toBeVisible();
       const cell = row.getByRole("cell").nth(nameIndex);
-      // 名称列最大宽度沿用 columnWidth.name（w-48 = 192px），不挤压其他列
-      expect((await cell.boundingBox())?.width ?? 999).toBeLessThanOrEqual(193);
+      // 名称列最大宽度沿用 columnWidth.name（w-45 = 180px），不挤压其他列
+      expect((await cell.boundingBox())?.width ?? 999).toBeLessThanOrEqual(181);
       await expectTruncatedName(
         cell.locator("span[title]", { hasText: fullName }).first(),
         fullName,

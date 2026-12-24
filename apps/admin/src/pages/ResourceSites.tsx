@@ -8,6 +8,7 @@ import {
   NameCell,
   applyListingStatus,
   listingStatusColumn,
+  latencyColumn,
   listingStatusQuery,
   nextListingStatusFilter,
   listingStatusRowAction,
@@ -30,6 +31,8 @@ import {
   DataTableView,
   useDataTable,
   columnWidth,
+  arrayFilterFn,
+  defaultColumnVisibility,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, CircleCheck, CircleMinus, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
@@ -304,9 +307,6 @@ function ResourceSitesPage() {
     }
   }
 
-  const healthFilterFn = (row: { getValue: (id: string) => unknown }, id: string, value: unknown) =>
-    !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id));
-
   const source = sourceColumn<ResourceSite>();
   const columns: ColumnDef<ResourceSite>[] = [
     {
@@ -369,10 +369,17 @@ function ResourceSitesPage() {
       ),
       meta: { label: "接口", className: columnWidth.count },
     },
+    listingStatusColumn<ResourceSite>(),
+    // 网址列移除后由「来源」列吸收剩余宽度，保证名称列维持 columnWidth.name（180px）限长
+    {
+      ...source,
+      meta: { ...source.meta, className: columnWidth.address },
+    },
+    timestampsColumn<ResourceSite>(),
     {
       id: "health",
       accessorFn: (site) => site.healthStatus,
-      header: ({ column }) => <DataTableColumnHeader column={column} title="健康" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="健康状态" />,
       cell: ({ row }) => {
         const site = row.original;
         return (
@@ -384,25 +391,14 @@ function ResourceSitesPage() {
             title="查看检测记录"
           >
             <HealthBadge status={site.healthStatus} />
-            {site.lastCheck?.latencyMs != null && (
-              <span className="tabular-nums text-xs text-muted-foreground">
-                {site.lastCheck.latencyMs}ms
-              </span>
-            )}
           </Button>
         );
       },
-      filterFn: healthFilterFn,
+      filterFn: arrayFilterFn,
       enableSorting: false,
-      meta: { label: "健康", className: columnWidth.compact },
+      meta: { label: "健康状态", className: columnWidth.compact },
     },
-    listingStatusColumn<ResourceSite>(),
-    // 网址列移除后由「来源」列吸收剩余宽度，保证名称列维持 columnWidth.name（w-48）限长
-    {
-      ...source,
-      meta: { ...source.meta, className: columnWidth.address },
-    },
-    timestampsColumn<ResourceSite>(),
+    latencyColumn<ResourceSite>((site) => site.lastCheck?.latencyMs),
     {
       id: "actions",
       header: () => null,
@@ -413,16 +409,6 @@ function ResourceSitesPage() {
           <DataTableRowActions
             label={`操作 ${site.name}`}
             actions={[
-              listingStatusRowAction(
-                site.listingStatus,
-                (status) => void handleListingStatus([site.id], status),
-              ),
-              {
-                label: "检测",
-                icon: Activity,
-                disabled: checkingId === site.id,
-                onSelect: () => void handleCheck(site),
-              },
               {
                 label: "查看",
                 icon: Eye,
@@ -433,6 +419,16 @@ function ResourceSitesPage() {
                 icon: Pencil,
                 onSelect: () => setDrawer({ siteId: site.id, mode: "edit" }),
               },
+              {
+                label: "检测",
+                icon: Activity,
+                disabled: checkingId === site.id,
+                onSelect: () => void handleCheck(site),
+              },
+              listingStatusRowAction(
+                site.listingStatus,
+                (status) => void handleListingStatus([site.id], status),
+              ),
               {
                 label: "删除",
                 icon: Trash2,
@@ -485,7 +481,12 @@ function ResourceSitesPage() {
     },
   ];
 
-  const { table } = useDataTable({ data: items, columns, getRowId: (site) => String(site.id) });
+  const { table } = useDataTable({
+    data: items,
+    columns,
+    getRowId: (site) => String(site.id),
+    initialColumnVisibility: defaultColumnVisibility,
+  });
   const { table: recordTable } = useDataTable({
     data: records,
     columns: recordColumns,
@@ -515,7 +516,7 @@ function ResourceSitesPage() {
             filters={[
               {
                 columnId: "health",
-                title: "健康",
+                title: "健康状态",
                 options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
                   label: meta.label,
                   value: key,

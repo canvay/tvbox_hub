@@ -28,6 +28,8 @@ type DataTableToolbarProps<TData> = {
   searchPlaceholder?: string;
   /** 搜索对应的列 id；不传则使用 globalFilter */
   searchKey?: string;
+  /** 搜索同时匹配的列 id（名称/地址等）；此时读写 globalFilter，配合 searchFieldsFilterFn 使用 */
+  searchFields?: string[];
   /** 受控搜索值（由页面保存，用于驱动服务端查询） */
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -41,6 +43,7 @@ export function DataTableToolbar<TData>({
   table,
   searchPlaceholder = "搜索...",
   searchKey,
+  searchFields,
   searchValue,
   onSearchChange,
   filters = [],
@@ -49,7 +52,12 @@ export function DataTableToolbar<TData>({
   const columnFilterValue = searchKey
     ? ((table.getColumn(searchKey)?.getFilterValue() as string | undefined) ?? "")
     : (table.getState().globalFilter ?? "");
-  const value = searchValue !== undefined ? searchValue : columnFilterValue;
+  const value =
+    searchValue !== undefined
+      ? searchValue
+      : searchFields
+        ? ((table.getState().globalFilter as string | undefined) ?? "")
+        : columnFilterValue;
 
   const isFiltered =
     Boolean(value) ||
@@ -60,7 +68,7 @@ export function DataTableToolbar<TData>({
   function handleSearchChange(next: string) {
     if (onSearchChange) {
       onSearchChange(next);
-    } else if (searchKey) {
+    } else if (searchKey && !searchFields) {
       table.getColumn(searchKey)?.setFilterValue(next);
     } else {
       table.setGlobalFilter(next);

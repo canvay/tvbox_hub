@@ -3,7 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, Trash2, X } from "lucide-react";
 import type { FlagPoolItem, Parse } from "@tvbox-hub/shared";
 import { PARSE_TYPE_LABELS } from "@tvbox-hub/shared";
-import { ConfirmDialog, notify, StateEmpty } from "@/components/common";
+import { ConfirmDialog, NameCell, notify, StateEmpty } from "@/components/common";
 import { DataTableView, columnWidth, useDataTable } from "@/components/data-table";
 import { ExternalLink } from "@/components/external-link";
 import { Section } from "@/components/profile-editor/section";
@@ -94,7 +94,7 @@ export function ParseMembersEditor({
       id: "name",
       accessorKey: "name",
       header: "名称",
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
@@ -111,10 +111,10 @@ export function ParseMembersEditor({
     {
       id: "url",
       accessorKey: "url",
-      header: "解析地址",
+      header: "地址",
       cell: ({ row }) => <ExternalLink href={row.original.url} className="text-muted-foreground" />,
       meta: {
-        label: "解析地址",
+        label: "地址",
         className: columnWidth.address,
         tdClassName: "truncate font-mono text-xs text-muted-foreground",
       },

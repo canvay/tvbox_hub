@@ -7,7 +7,7 @@ import type {
   LiveSubscription,
   ProfileLiveMember,
 } from "@tvbox-hub/shared";
-import { StateEmpty } from "@/components/common";
+import { NameCell, StateEmpty } from "@/components/common";
 import { DataTableView, columnWidth, useDataTable } from "@/components/data-table";
 import { Section } from "@/components/profile-editor/section";
 import { reorder } from "@/components/sortable-list";
@@ -284,8 +284,8 @@ export function LiveMembersEditor({
       id: "name",
       accessorFn: (row) => row.name,
       header: "名称",
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      meta: { label: "名称", className: "w-48", tdClassName: "truncate" },
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       id: "kind",

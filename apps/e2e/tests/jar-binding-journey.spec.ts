@@ -24,7 +24,7 @@ test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并
 
   // 无效 Java 接口：无自带 jar 且配置无顶层 spider
   const invalidSourceRow = page.getByRole("row", { name: /e2e-java-invalid/ });
-  await clickRowAction(page, invalidSourceRow, "查看详情");
+  await clickRowAction(page, invalidSourceRow, "查看");
   const detail = page.locator("main");
   await detail.getByRole("button", { name: "切换站点" }).click();
   const invalidRow = detail.getByRole("row", { name: /e2e无效Java接口/ });
@@ -37,7 +37,7 @@ test("Java 接口绑定：无效接口不可勾选，有效接口显示来源并
 
   // 有效接口：自带 jar 优先、顶层全局 jar 回退
   const validSourceRow = page.getByRole("row", { name: /e2e-java-config/ });
-  await clickRowAction(page, validSourceRow, "查看详情");
+  await clickRowAction(page, validSourceRow, "查看");
   const validDetail = page.locator("main");
   await validDetail.getByRole("button", { name: "切换站点" }).click();
   const ownRow = validDetail.getByRole("row", { name: /e2e自带jar接口/ });
