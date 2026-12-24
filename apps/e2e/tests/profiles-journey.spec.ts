@@ -67,7 +67,7 @@ test("方案旅程：新建方案、抽屉添加站点、排序、flags 搭配�
   await expect(page.getByTestId(`site-row-${siteIds["e2e方案站乙"]}`)).toContainText("e2e方案站乙");
 
   // 表格工具栏按名称搜索：只保留匹配行
-  const siteSearch = page.getByPlaceholder("按名称或地址搜索站点");
+  const siteSearch = page.getByPlaceholder("搜索站点成员（名称/地址）");
   await siteSearch.fill("站甲");
   await expect(page.getByTestId(`site-row-${siteIds["e2e方案站甲"]}`)).toBeVisible();
   await expect(page.getByTestId(`site-row-${siteIds["e2e方案站乙"]}`)).toHaveCount(0);

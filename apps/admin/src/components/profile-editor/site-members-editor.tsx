@@ -91,6 +91,7 @@ export function SiteMembersEditor({
   onSwapInterface: (oldId: number, newId: number) => void;
   onOpenOverride: (siteId: number) => void;
 }) {
+  /** 搜索词仅作用于当前组件内的站点成员表格，不共享给频道列表等其他区块（#192） */
   const [search, setSearch] = useState("");
   const [dragSiteId, setDragSiteId] = useState<number | null>(null);
   const dragSiteIdRef = useRef<number | null>(null);
@@ -526,7 +527,7 @@ export function SiteMembersEditor({
         toolbar={
           <DataTableToolbar
             table={table}
-            searchPlaceholder="按名称或地址搜索站点"
+            searchPlaceholder="搜索站点成员（名称/地址）"
             searchValue={search}
             onSearchChange={setSearch}
           />
