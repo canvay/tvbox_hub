@@ -366,10 +366,13 @@ export function registerResourceSiteRoutes(
           return c.json({ error: "默认接口 id 必须是正整数或 null" }, 400);
         }
         const [api] = await db
-          .select({ id: sites.id })
+          .select({ id: sites.id, listingStatus: sites.listingStatus })
           .from(sites)
           .where(and(eq(sites.id, defaultInterfaceId), eq(sites.siteId, id)));
         if (!api) return c.json({ error: "默认接口必须属于该站点" }, 400);
+        if (api.listingStatus !== "listed") {
+          return c.json({ error: "未上架接口不能设为默认接口" }, 400);
+        }
         patch.defaultInterfaceId = defaultInterfaceId;
       }
     }

@@ -26,7 +26,11 @@ import {
   type SiteRow,
 } from "../db/schema.js";
 import { checkHostConnectivity } from "../health/check.js";
-import { handleListingStatusBatch, parseListingStatus } from "../listing-status.js";
+import {
+  delistSitesForDeletedDefaultInterfaces,
+  handleListingStatusBatch,
+  parseListingStatus,
+} from "../listing-status.js";
 import { importParsedGroups } from "./lives.js";
 import { importExternalLiveSource } from "./external-live-sources.js";
 import { loadRuleText } from "../spider-host.js";
@@ -457,9 +461,15 @@ export function registerSiteRoutes(
     if (!Number.isInteger(id) || id <= 0) {
       return c.json({ error: "非法的站点 id" }, 400);
     }
-    const [row] = await db.delete(sites).where(eq(sites.id, id)).returning();
-    if (!row) return c.json({ error: "站点不存在" }, 404);
-    return c.json({ ok: true });
+    const [current] = await db
+      .select({ id: sites.id, siteId: sites.siteId })
+      .from(sites)
+      .where(eq(sites.id, id));
+    if (!current) return c.json({ error: "站点不存在" }, 404);
+    // 需在删除前判断有效默认接口（未显式设置时取创建最早的接口）
+    const delistedSites = await delistSitesForDeletedDefaultInterfaces(db, [current]);
+    await db.delete(sites).where(eq(sites.id, id));
+    return c.json({ ok: true, delistedSites });
   });
 
   /* ---------------- 批量操作（注册在 /:id/* 之前，避免被动态路由吞掉） ---------------- */
@@ -484,9 +494,14 @@ export function registerSiteRoutes(
     if (!ids) {
       return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
     }
-    if (ids.length === 0) return c.json({ deleted: 0, missing: 0 });
+    if (ids.length === 0) return c.json({ deleted: 0, missing: 0, delistedSites: [] });
+    const existing = await db
+      .select({ id: sites.id, siteId: sites.siteId })
+      .from(sites)
+      .where(inArray(sites.id, ids));
+    const delistedSites = await delistSitesForDeletedDefaultInterfaces(db, existing);
     const rows = await db.delete(sites).where(inArray(sites.id, ids)).returning({ id: sites.id });
-    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length, delistedSites });
   });
 
   /* ---------------- 配置导入 ---------------- */

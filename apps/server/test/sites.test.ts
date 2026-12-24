@@ -356,7 +356,7 @@ describe("站点批量操作", () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { deleted: number; missing: number };
-    expect(body).toEqual({ deleted: 1, missing: 1 });
+    expect(body).toEqual({ deleted: 1, missing: 1, delistedSites: [] });
 
     const list = (await (await reqDel("/api/sites")).json()) as { items: Site[] };
     expect(list.items.map((s) => s.id)).not.toContain(a.id);
