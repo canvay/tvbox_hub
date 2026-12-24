@@ -37,9 +37,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("account-menu-trigger")).toBeVisible();
 });
 
-test("① 外部数据源页改名「外部配置源」：仅前端文案，路由与后端实体不变，不动外部直播源", async ({
-  page,
-}) => {
+test("① 外部配置源页：仅前端文案，路由与后端实体不变，不动外部直播源", async ({ page }) => {
   const created = await page.request.post("/api/external-configs", {
     data: { name: `${PREFIX}配置源`, url: "http://localhost:3198/config.json" },
   });

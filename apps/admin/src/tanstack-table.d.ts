@@ -8,5 +8,7 @@ declare module "@tanstack/react-table" {
     className?: string;
     thClassName?: string;
     tdClassName?: string;
+    /** 自定义固定列定位（如勾选列宽度非默认 40px 时覆写名称列左偏移） */
+    stickyClassName?: string;
   }
 }

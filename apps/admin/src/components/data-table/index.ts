@@ -12,4 +12,4 @@ export {
   defaultColumnVisibility,
 } from "./use-data-table";
 export { DataTableRowActions, type RowAction } from "./row-actions";
-export { columnWidth } from "./column-width";
+export { columnWidth, stickyPosition } from "./column-width";

@@ -52,7 +52,7 @@ export function ResourceSiteDetailDialog({
       accessorKey: "name",
       header: "名称",
       cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
-      meta: { label: "名称", className: "w-40", tdClassName: "truncate" },
+      meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
     {
       accessorKey: "type",

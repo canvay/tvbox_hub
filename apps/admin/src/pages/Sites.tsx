@@ -447,8 +447,7 @@ function SitesPage() {
       meta: {
         label: "地址",
         className: columnWidth.address,
-        thClassName: "min-w-64",
-        tdClassName: "min-w-64 truncate font-mono text-xs text-muted-foreground",
+        tdClassName: "truncate font-mono text-xs text-muted-foreground",
       },
     },
     {
