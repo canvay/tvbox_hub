@@ -1685,6 +1685,13 @@ export const openapiSpec: OpenApiDocument = {
             description: "按站点名称模糊搜索",
           },
           {
+            name: "siteName",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description: "按所属站点名称模糊筛选",
+          },
+          {
             name: "type",
             in: "query",
             required: false,
