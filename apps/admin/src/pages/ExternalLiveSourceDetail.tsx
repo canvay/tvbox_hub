@@ -19,12 +19,14 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, AlertTriangle, ArrowLeft, ChevronDown, Pencil, RefreshCw } from "lucide-react";
 import {
   EXTERNAL_LIVE_CATEGORY_LABELS,
+  formatImportSkipDetail,
   type ExternalLiveSource,
+  type ImportSkippedDuplicate,
   type LiveLine,
   type LiveLineCheckResult,
   type ParsedLiveGroup,
 } from "@tvbox-hub/shared";
-import { Alert } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -182,6 +184,8 @@ function ExternalLiveSourceDetailPage({
   const [openWarnings, setOpenWarnings] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [skipSummary, setSkipSummary] = useState<ImportSkippedDuplicate[]>([]);
+  const [skipDetailsOpen, setSkipDetailsOpen] = useState(false);
 
   /** 每次解析后重置草稿、勾选、展开与检测结果 */
   const applyParsed = useCallback((body: ParsedResult) => {
@@ -431,12 +435,19 @@ function ExternalLiveSourceDetailPage({
         groupsCreated?: number;
         channelsCreated?: number;
         urlsMerged?: number;
+        duplicateSkipped?: ImportSkippedDuplicate[];
         error?: string;
       };
       if (!res.ok) return notify.error(body.error ?? "导入失败");
-      notify.success(
-        `导入完成：新建 ${body.groupsCreated} 组、${body.channelsCreated} 频道，合并 ${body.urlsMerged} 路`,
-      );
+      const skipped = body.duplicateSkipped?.length ?? 0;
+      const message = `导入完成：新建 ${body.groupsCreated} 组、${body.channelsCreated} 频道，合并 ${body.urlsMerged} 路${
+        skipped > 0 ? `；跳过 ${skipped}（已存在）` : ""
+      }`;
+      notify.dismissAll();
+      if (skipped > 0) notify.warning(message, { duration: 1500 });
+      else notify.success(message, { duration: 1500 });
+      setSkipSummary(body.duplicateSkipped ?? []);
+      setSkipDetailsOpen(false);
       setSelected(new Set());
       await load();
     } finally {
@@ -658,6 +669,32 @@ function ExternalLiveSourceDetailPage({
           </>
         }
       />
+
+      {skipSummary.length > 0 && (
+        <Alert variant="warning">
+          <AlertTriangle />
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>
+              按线路地址精确比对，跳过 {skipSummary.length} 条已存在线路，未覆盖已有频道。
+            </span>
+            <Button variant="outline" size="sm" onClick={() => setSkipDetailsOpen((v) => !v)}>
+              {skipDetailsOpen ? "收起已存在条目" : "查看已存在条目"}
+            </Button>
+            {skipDetailsOpen && (
+              <ul className="max-h-60 w-full space-y-1 overflow-auto text-xs">
+                {skipSummary.map((d, i) => (
+                  <li
+                    key={`${d.field}-${d.value}-${d.existingId}-${i}`}
+                    className="break-all font-mono"
+                  >
+                    {formatImportSkipDetail(d)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* 基本信息：一行流式展示，与「外部数据源详情」一致 */}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

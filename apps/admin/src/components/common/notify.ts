@@ -5,8 +5,10 @@ import { toast } from "sonner";
  * 页面不再各自决定 toast 的位置与样式（由全局 Toaster 统一）。
  */
 export const notify = {
-  success: (message: string) => toast.success(message),
-  error: (message: string) => toast.error(message),
-  warning: (message: string) => toast.warning(message),
-  info: (message: string) => toast.info(message),
+  success: (message: string, options?: { duration?: number }) => toast.success(message, options),
+  error: (message: string, options?: { duration?: number }) => toast.error(message, options),
+  warning: (message: string, options?: { duration?: number }) => toast.warning(message, options),
+  info: (message: string, options?: { duration?: number }) => toast.info(message, options),
+  /** 导入完成后清空堆积的 toast，避免遮挡页头操作按钮 */
+  dismissAll: () => toast.dismiss(),
 };

@@ -5,9 +5,11 @@ import {
   SITE_TYPES,
   SPIDER_TYPES,
   extractHost,
+  formatImportSkipDetail,
   inferSpiderType,
   normalizeLiveLines,
   parseJarAddress,
+  type ImportSkippedDuplicate,
   type ListingStatus,
   type ParsedSiteEntry,
   type Site,
@@ -25,7 +27,7 @@ import {
 } from "../db/schema.js";
 import { checkHostConnectivity } from "../health/check.js";
 import { importParsedGroups } from "./lives.js";
-import { upsertExternalLiveSource } from "./external-live-sources.js";
+import { importExternalLiveSource } from "./external-live-sources.js";
 import { loadRuleText } from "../spider-host.js";
 import {
   MANUAL_SOURCE,
@@ -512,10 +514,13 @@ export function registerSiteRoutes(
     }
 
     const skipped: string[] = [];
+    const duplicateSkipped: ImportSkippedDuplicate[] = [];
 
     /* ---------------- 站点接口 ---------------- */
-    const existingUrls = await db.select({ url: sites.url }).from(sites);
-    const existingByUrl = new Set(existingUrls.map((r) => r.url));
+    const existingUrls = await db
+      .select({ id: sites.id, name: sites.name, url: sites.url })
+      .from(sites);
+    const existingByUrl = new Map(existingUrls.map((r) => [r.url, r]));
     const toImport: ParsedSiteEntry[] = [];
     const seenBatch = new Set<string>(); // 批内去重：同一 api 只处理一次
     // Java 接口的绑定信息由预览带出；服务端重新推断 spiderType，只复核绑定 url 合法性
@@ -555,9 +560,19 @@ export function registerSiteRoutes(
         skipped.push(`${name}：Java 接口未绑定 Jar 包，已跳过`);
         continue;
       }
-      // 接口以地址为身份：地址一致直接跳过，不覆盖手动整理成果
-      if (existingByUrl.has(api)) {
-        skipped.push(`${name}：接口地址已存在`);
+      // 接口以接口地址为身份：精确字符串一致直接跳过，不覆盖手动整理成果
+      const existing = existingByUrl.get(api);
+      if (existing) {
+        const detail: ImportSkippedDuplicate = {
+          field: "接口地址",
+          value: api,
+          existingKind: "站点接口",
+          existingName: existing.name,
+          existingId: existing.id,
+          name,
+        };
+        duplicateSkipped.push(detail);
+        skipped.push(formatImportSkipDetail(detail));
         continue;
       }
       toImport.push({
@@ -704,10 +719,14 @@ export function registerSiteRoutes(
           },
         ];
       });
-      if (groups.length) await importParsedGroups(db, groups, source);
+      if (groups.length) {
+        const stats = await importParsedGroups(db, groups, source);
+        duplicateSkipped.push(...stats.duplicateSkipped);
+        skipped.push(...stats.skipped);
+      }
     }
 
-    // 外部订阅格式：url 唯一，重复导入即更新，不再直接建组/频道
+    // 外部订阅格式：以站点地址（url）为身份，精确命中即跳过、不覆盖，不再直接建组/频道
     for (const raw of rawLives as Array<Record<string, unknown>>) {
       const name = typeof raw.name === "string" ? raw.name.trim() : "";
       const url = typeof raw.url === "string" ? raw.url.trim() : "";
@@ -715,7 +734,7 @@ export function registerSiteRoutes(
         skipped.push(`${name || "未知直播条目"}：直播数据不完整`);
         continue;
       }
-      await upsertExternalLiveSource(
+      const result = await importExternalLiveSource(
         db,
         {
           name,
@@ -726,6 +745,19 @@ export function registerSiteRoutes(
         },
         source,
       );
+      if (result.duplicate) {
+        const detail: ImportSkippedDuplicate = {
+          field: "站点地址",
+          value: url,
+          existingKind: "外部直播源",
+          existingName: result.duplicate.existingName,
+          existingId: result.duplicate.existingId,
+          name,
+        };
+        duplicateSkipped.push(detail);
+        skipped.push(formatImportSkipDetail(detail));
+        continue;
+      }
       livesImported++;
     }
 
@@ -809,6 +841,7 @@ export function registerSiteRoutes(
       spidersImported,
       spidersUpdated,
       skipped,
+      duplicateSkipped,
       checkResults,
     });
   });

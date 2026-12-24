@@ -431,6 +431,29 @@ export interface ParseConfigResult {
   warnings: string[];
 }
 
+/** #185 重复导入的身份字段：仅地址类三项，精确字符串比对 */
+export type DuplicateIdentityField = "接口地址" | "站点地址" | "线路地址";
+
+/** #185 命中已有身份而跳过的一条明细：给出命中字段值及已有条目定位信息 */
+export interface ImportSkippedDuplicate {
+  field: DuplicateIdentityField;
+  /** 命中的精确字段值（原样展示，不做归一化） */
+  value: string;
+  existingKind: "站点接口" | "外部直播源" | "频道";
+  /** 已有条目的名称，便于在列表中定位 */
+  existingName: string;
+  /** 已有条目的 id，便于精确定位 */
+  existingId: number;
+  /** 本次导入条目名称（有则带上，便于对照） */
+  name?: string;
+}
+
+/** 跳过明细的可读单行：给出命中字段值及已有条目定位（名称 + id） */
+export function formatImportSkipDetail(d: ImportSkippedDuplicate): string {
+  const prefix = d.name ? `${d.name}：` : "";
+  return `${prefix}${d.field}已存在（${d.value}）→ ${d.existingKind}「${d.existingName}」(#${d.existingId})`;
+}
+
 /* ------------------------------------------------------------------ */
 /* 外部配置源（票 19：保存的 TVBox 配置地址收藏夹）                       */
 /* ------------------------------------------------------------------ */

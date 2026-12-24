@@ -4,6 +4,7 @@ import type { ExternalCheckStatus, ExternalConfigCheckResult } from "@tvbox-hub/
 import type { AppDatabase } from "../db/index.js";
 import { externalConfigs, type ExternalConfigRow } from "../db/schema.js";
 import { fetchConfigText } from "../config-fetch.js";
+import { annotateParsedWithExisting } from "../import-dedup.js";
 import { parseTvboxConfig } from "@tvbox-hub/shared";
 
 const NAME_MAX = 50;
@@ -319,7 +320,7 @@ export function registerExternalConfigRoutes(
       return c.json({ error: `解析失败：${String((err as Error).message ?? err)}` }, 422);
     }
     return c.json({
-      ...parsed,
+      ...(await annotateParsedWithExisting(db, parsed)),
       via: record.lastFetchVia,
       fetchedAt: record.lastFetchedAt ? record.lastFetchedAt.toISOString() : null,
     });
