@@ -39,4 +39,4 @@ export {
   useLatestCallback,
   type ListingStatusFilter,
 } from "./listing-status";
-export { NameCell, TruncatedText } from "./name-cell";
+export { NameCell, TruncatedText, TwoLineNameCell } from "./name-cell";
