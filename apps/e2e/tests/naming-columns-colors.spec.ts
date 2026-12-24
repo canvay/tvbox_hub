@@ -57,8 +57,8 @@ test("① 外部配置源页：仅前端文案，路由与后端实体不变，�
     if ((await externalGroup.getAttribute("data-state")) === "closed") {
       await externalGroup.click();
     }
-    await expect(page.getByRole("link", { name: "外部配置源", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "配置源", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "配置源", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "外部配置源", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "直播源", exact: true })).toBeVisible();
 
     // 概览文案
@@ -68,7 +68,7 @@ test("① 外部配置源页：仅前端文案，路由与后端实体不变，�
     await expect(overview.getByText(/外部数据源/)).toHaveCount(0);
 
     // 列表页标题、空态、Toast 与弹窗
-    await clickNavLink(page, "外部配置源");
+    await clickNavLink(page, "配置源");
     await expect(page).toHaveURL(/#\/external$/);
     await expect(page.getByRole("heading", { name: "外部配置源", exact: true })).toBeVisible();
     await expect(page.getByText(/外部数据源/)).toHaveCount(0);

@@ -17,7 +17,7 @@ async function closeFacet(page: Page, title: string) {
 
 test("外部配置源弹窗空提交：字段内联错误并关联无障碍属性", async ({ page }) => {
   await page.goto("/");
-  await clickNavLink(page, "外部配置源");
+  await clickNavLink(page, "配置源");
   await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "确定" }).click();
@@ -59,8 +59,8 @@ test("配置管理旅程：外部配置源检测、解析导入、地址重复�
   await siteModal.getByRole("button", { name: "确定" }).click();
   await expect(page.getByRole("row", { name: /旧名甲/ })).toBeVisible();
 
-  /* 侧栏「资源池 → 外部源 → 外部配置源」直达外部配置源页 */
-  await clickNavLink(page, "外部配置源");
+  /* 侧栏「资源池 → 外部源 → 配置源」直达外部配置源页 */
+  await clickNavLink(page, "配置源");
 
   // 新增外部配置源
   await page.getByRole("button", { name: "添加" }).click();
