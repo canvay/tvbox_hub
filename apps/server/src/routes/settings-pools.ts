@@ -4,6 +4,7 @@ import {
   parseJarAddress,
   type HealthStatus,
   type JarInterfacesResponse,
+  type ListingStatus,
   type SettingsPoolsResponse,
   type SpiderJarCheckResult,
   type SpiderType,
@@ -333,6 +334,7 @@ export function registerSettingsPoolRoutes(
         siteId: sites.siteId,
         siteName: resourceSites.name,
         spiderType: sites.spiderType,
+        listingStatus: sites.listingStatus,
       })
       .from(sites)
       .leftJoin(resourceSites, eq(sites.siteId, resourceSites.id))
@@ -346,6 +348,7 @@ export function registerSettingsPoolRoutes(
         siteId: r.siteId,
         siteName: r.siteName,
         spiderType: (r.spiderType as SpiderType | null) ?? null,
+        listingStatus: r.listingStatus as ListingStatus,
       })),
     };
     return c.json(body);

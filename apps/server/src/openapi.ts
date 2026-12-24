@@ -3860,6 +3860,7 @@ export const openapiSpec: OpenApiDocument = {
                           siteId: { type: ["integer", "null"] },
                           siteName: { type: ["string", "null"] },
                           spiderType: { type: ["string", "null"] },
+                          listingStatus: { type: "string", enum: ["listed", "unlisted"] },
                         },
                       },
                     },

@@ -23,6 +23,11 @@ test("组合方案：选 Jar 包后勾选包内 Java 接口入成员并输出", 
   };
   const inProfile = await mkJava("e2e组合接口甲");
   const notInProfile = await mkJava("e2e组合接口乙");
+  // #188：方案制作仅上架接口可选
+  const listRes = await page.request.post("/api/sites/batch/listing-status", {
+    data: { ids: [inProfile.id, notInProfile.id], listingStatus: "listed" },
+  });
+  expect(listRes.status()).toBe(200);
 
   await clickNavLink(page, "配置接口");
   await page.getByRole("button", { name: "新建方案" }).click();

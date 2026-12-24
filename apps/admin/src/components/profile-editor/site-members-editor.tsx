@@ -59,6 +59,7 @@ interface SiteEditRow {
   siteName?: string;
   resourceSiteId: number | null;
   url: string;
+  listingStatus: Site["listingStatus"];
   jarLabel?: string;
   searchable: string;
   quickSearch: string;
@@ -127,6 +128,7 @@ export function SiteMembersEditor({
           siteName: s?.siteName ?? undefined,
           resourceSiteId: s?.siteId ?? null,
           url: s?.url ?? "",
+          listingStatus: s?.listingStatus ?? "unlisted",
           jarLabel:
             s?.spiderType === "java"
               ? `${JAR_LINK_SYMBOL} 爬虫包: ${
@@ -153,17 +155,24 @@ export function SiteMembersEditor({
     );
   }, [rows, search]);
 
+  /** 切换接口弹窗：候选仅上架接口；当前已下架接口保留显示并标记为不可选 */
   const swapCandidates = useMemo(() => {
     if (swapTarget?.resourceSiteId == null) return [];
-    return sites.filter((s) => s.siteId === swapTarget.resourceSiteId).sort((a, b) => a.id - b.id);
+    return sites
+      .filter((s) => s.siteId === swapTarget.resourceSiteId)
+      .filter((s) => s.listingStatus === "listed" || s.id === swapTarget.id)
+      .sort((a, b) => a.id - b.id);
   }, [sites, swapTarget]);
+  const swapListedCount = useMemo(
+    () => swapCandidates.filter((s) => s.listingStatus === "listed").length,
+    [swapCandidates],
+  );
 
   /**
-   * 每个站点库站点对应的默认接口：服务端已兜底最早接口；
-   * 若默认接口已下架，取该站点下其他已上架接口中 id 最小（创建最早）的一个（#187）。
-   * 没有已上架接口时保持既有兜底，不禁用站点添加（输入门禁由 #188 收敛）。
+   * 站点库可选接口：只有「站点上架 且 至少一个已上架接口」才可添加（#188）。
+   * 默认接口已下架时，取该站点下其他已上架接口中 id 最小（创建最早）的一个（#187）。
    */
-  const defaultInterfaceByResourceSite = useMemo(() => {
+  const libraryChoiceByResourceSite = useMemo(() => {
     const entriesByResourceSite = new Map<number, Site[]>();
     for (const s of sites) {
       if (s.siteId == null) continue;
@@ -171,16 +180,22 @@ export function SiteMembersEditor({
       list.push(s);
       entriesByResourceSite.set(s.siteId, list);
     }
-    const map = new Map<number, number>();
+    const map = new Map<number, { interfaceId?: number; reason?: "站点未上架" | "无已上架接口" }>();
     for (const resource of resourceSites) {
+      if (resource.listingStatus !== "listed") {
+        map.set(resource.id, { reason: "站点未上架" });
+        continue;
+      }
       const entries = (entriesByResourceSite.get(resource.id) ?? []).sort((a, b) => a.id - b.id);
       const defaultEntry = entries.find((entry) => entry.id === resource.defaultInterfaceId);
-      const firstListed = entries.find((entry) => entry.listingStatus === "listed");
       const chosen =
         defaultEntry?.listingStatus === "listed"
           ? defaultEntry.id
-          : (firstListed?.id ?? defaultEntry?.id ?? entries[0]?.id);
-      if (chosen !== undefined) map.set(resource.id, chosen);
+          : entries.find((entry) => entry.listingStatus === "listed")?.id;
+      map.set(
+        resource.id,
+        chosen !== undefined ? { interfaceId: chosen } : { reason: "无已上架接口" },
+      );
     }
     return map;
   }, [sites, resourceSites]);
@@ -215,7 +230,8 @@ export function SiteMembersEditor({
   function openSwap(row: SiteEditRow) {
     if (row.resourceSiteId == null) return;
     setSwapTarget(row);
-    setSwapChoice(row.id);
+    // 当前接口已下架时不可继续作为候选项，需要显式选择其他已上架接口
+    setSwapChoice(row.listingStatus === "listed" ? row.id : null);
   }
 
   /** 指针拖动：克隆整行做绝对定位浮层跟随鼠标，松开时按 elementFromPoint 找目标行重排 */
@@ -269,7 +285,14 @@ export function SiteMembersEditor({
   }
 
   function confirmSwap() {
-    if (!swapTarget || swapChoice === null || swapChoice === swapTarget.id) return;
+    if (
+      !swapTarget ||
+      swapChoice === null ||
+      swapChoice === swapTarget.id ||
+      siteById.get(swapChoice)?.listingStatus !== "listed"
+    ) {
+      return;
+    }
     onSwapInterface(swapTarget.id, swapChoice);
     setSwapTarget(null);
     setSwapChoice(null);
@@ -286,10 +309,10 @@ export function SiteMembersEditor({
   function confirmDrawerAdd() {
     const idsToAdd: number[] = [];
     for (const resourceSiteId of pendingLibrary) {
-      const interfaceId = defaultInterfaceByResourceSite.get(resourceSiteId);
+      const interfaceId = libraryChoiceByResourceSite.get(resourceSiteId)?.interfaceId;
       if (interfaceId !== undefined) idsToAdd.push(interfaceId);
     }
-    idsToAdd.push(...pendingUnmanaged);
+    idsToAdd.push(...pendingUnmanaged.filter((id) => siteById.get(id)?.listingStatus === "listed"));
     if (idsToAdd.length === 0) return;
     const next = new Set(siteIds);
     for (const id of idsToAdd) next.add(id);
@@ -548,8 +571,14 @@ export function SiteMembersEditor({
               aria-label="可选接口"
               className="flex max-h-80 flex-col gap-1 overflow-auto rounded-base border border-border p-1.5"
             >
+              {swapListedCount === 0 && (
+                <li>
+                  <StateEmpty compact description="该站点没有已上架的接口" />
+                </li>
+              )}
               {swapCandidates.map((site) => {
-                const checked = swapChoice === site.id;
+                const listed = site.listingStatus === "listed";
+                const checked = listed && swapChoice === site.id;
                 return (
                   <li key={site.id}>
                     <button
@@ -558,9 +587,13 @@ export function SiteMembersEditor({
                       aria-checked={checked}
                       aria-label={`选择接口 ${site.name}`}
                       data-testid={`swap-option-${site.id}`}
-                      onClick={() => setSwapChoice(site.id)}
+                      disabled={!listed}
+                      onClick={() => {
+                        if (listed) setSwapChoice(site.id);
+                      }}
                       className={cn(
-                        "flex w-full items-start gap-2 rounded-base px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                        "flex w-full items-start gap-2 rounded-base px-2 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                        listed ? "hover:bg-muted" : "cursor-not-allowed opacity-60",
                         checked && "bg-muted",
                       )}
                     >
@@ -573,13 +606,18 @@ export function SiteMembersEditor({
                         {checked && <span className="size-2 rounded-full bg-primary" />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2 text-sm font-medium">
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                           {site.name}
-                          {swapTarget?.id === site.id && (
-                            <Badge variant="outline" className="text-xs">
-                              当前接口
-                            </Badge>
-                          )}
+                          {swapTarget?.id === site.id &&
+                            (listed ? (
+                              <Badge variant="outline" className="text-xs">
+                                当前接口
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-xs">
+                                当前接口 · 已下架
+                              </Badge>
+                            ))}
                         </span>
                         <span className="block truncate font-mono text-xs text-subtle">
                           {site.url}
@@ -653,9 +691,10 @@ export function SiteMembersEditor({
                   ) : (
                     filteredLibrary.map((resource) => {
                       const added = addedResourceSiteIds.has(resource.id);
-                      const interfaceId = defaultInterfaceByResourceSite.get(resource.id);
-                      const hasInterface = interfaceId !== undefined;
-                      const disabled = added || !hasInterface;
+                      const choice = libraryChoiceByResourceSite.get(resource.id);
+                      const reason = choice?.reason;
+                      const hasInterface = choice?.interfaceId !== undefined;
+                      const disabled = added || reason !== undefined;
                       return (
                         <li
                           key={resource.id}
@@ -685,16 +724,20 @@ export function SiteMembersEditor({
                               disabled ? "cursor-default" : "cursor-pointer",
                             )}
                           >
-                            <span className="flex items-center gap-2 text-sm font-medium">
+                            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                               {resource.name}
                               {added && (
                                 <Badge variant="outline" className="text-xs">
                                   已添加
                                 </Badge>
                               )}
-                              {!added && !hasInterface && (
-                                <Badge variant="outline" className="text-xs">
-                                  暂无接口
+                              {!added && reason && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-xs"
+                                  data-testid={`site-library-reason-${resource.id}`}
+                                >
+                                  {reason}
                                 </Badge>
                               )}
                             </span>
@@ -725,19 +768,21 @@ export function SiteMembersEditor({
                   ) : (
                     filteredUnmanaged.map((site) => {
                       const added = siteIds.has(site.id);
+                      const unlisted = site.listingStatus !== "listed";
+                      const disabled = added || unlisted;
                       return (
                         <li
                           key={site.id}
                           className={cn(
                             "flex items-center gap-2.5 rounded-base px-2 py-1.5",
-                            !added && "hover:bg-muted",
+                            !disabled && "hover:bg-muted",
                           )}
                         >
                           <Checkbox
                             id={`unmanaged-site-${site.id}`}
                             data-testid={`unmanaged-site-item-${site.id}`}
-                            checked={!added && pendingUnmanaged.includes(site.id)}
-                            disabled={added}
+                            checked={!disabled && pendingUnmanaged.includes(site.id)}
+                            disabled={disabled}
                             onCheckedChange={(checked) =>
                               setPendingUnmanaged((prev) =>
                                 checked === true
@@ -751,14 +796,23 @@ export function SiteMembersEditor({
                             htmlFor={`unmanaged-site-${site.id}`}
                             className={cn(
                               "flex min-w-0 flex-1 flex-col",
-                              added ? "cursor-default" : "cursor-pointer",
+                              disabled ? "cursor-default" : "cursor-pointer",
                             )}
                           >
-                            <span className="flex items-center gap-2 text-sm font-medium">
+                            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                               {site.name}
                               {added && (
                                 <Badge variant="outline" className="text-xs">
                                   已添加
+                                </Badge>
+                              )}
+                              {!added && unlisted && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-xs"
+                                  data-testid={`unmanaged-reason-${site.id}`}
+                                >
+                                  未上架
                                 </Badge>
                               )}
                             </span>

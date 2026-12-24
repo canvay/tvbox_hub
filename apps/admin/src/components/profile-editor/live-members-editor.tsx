@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
-import type { LiveLine, LiveSubscription, ProfileLiveMember } from "@tvbox-hub/shared";
+import type {
+  ListingStatus,
+  LiveLine,
+  LiveSubscription,
+  ProfileLiveMember,
+} from "@tvbox-hub/shared";
 import { StateEmpty } from "@/components/common";
 import { DataTableView, columnWidth, useDataTable } from "@/components/data-table";
 import { Section } from "@/components/profile-editor/section";
@@ -25,7 +30,13 @@ import { cn } from "@/lib/utils";
 export interface LiveGroupLite {
   id: number;
   name: string;
-  channels: Array<{ id: number; name: string; urls: LiveLine[] }>;
+  listingStatus: ListingStatus;
+  channels: Array<{
+    id: number;
+    name: string;
+    urls: LiveLine[];
+    listingStatus: ListingStatus;
+  }>;
 }
 
 export interface ExternalLiveSourceLite {
@@ -55,6 +66,7 @@ interface LiveDrawerOption {
   value: number;
   label: string;
   sub: string;
+  reason?: "频道组未上架" | "无已上架频道";
 }
 
 /** 方案「直播频道」编辑表格：拖拽排序、逐行移除，合并为一个添加抽屉 */
@@ -131,11 +143,21 @@ export function LiveMembersEditor({
 
   const optionsByKind: Record<LiveKind, LiveDrawerOption[]> = useMemo(
     () => ({
-      group: liveGroups.map((group) => ({
-        value: group.id,
-        label: group.name,
-        sub: `${group.channels.length} 个频道`,
-      })),
+      group: liveGroups.map((group) => {
+        const hasListedChannel = group.channels.some((c) => c.listingStatus === "listed");
+        const reason =
+          group.listingStatus !== "listed"
+            ? "频道组未上架"
+            : !hasListedChannel
+              ? "无已上架频道"
+              : undefined;
+        return {
+          value: group.id,
+          label: group.name,
+          sub: `${group.channels.length} 个频道`,
+          reason,
+        };
+      }),
       external: externalLiveSources.map((source) => ({
         value: source.id,
         label: source.name,
@@ -166,6 +188,7 @@ export function LiveMembersEditor({
   }
 
   function setPendingChecked(kind: LiveKind, id: number, checked: boolean) {
+    if (checked && optionsByKind[kind].find((o) => o.value === id)?.reason) return;
     setPending((prev) => {
       const exists = prev.some((member) => member.kind === kind && member.id === id);
       if (checked && !exists) {
@@ -356,20 +379,21 @@ export function LiveMembersEditor({
         <ul className="flex flex-col gap-0.5">
           {list.map((option) => {
             const added = isMember(kind, option.value);
-            const checked = !added && isPending(kind, option.value);
+            const disabled = added || option.reason !== undefined;
+            const checked = !disabled && isPending(kind, option.value);
             return (
               <li
                 key={option.value}
                 className={cn(
                   "flex items-center gap-2.5 rounded-base px-2 py-1.5",
-                  !added && "hover:bg-muted",
+                  !disabled && "hover:bg-muted",
                 )}
               >
                 <Checkbox
                   id={`live-drawer-${kind}-${option.value}`}
                   data-testid={`live-option-${kind}-${option.value}`}
                   checked={checked}
-                  disabled={added}
+                  disabled={disabled}
                   onCheckedChange={(value) => setPendingChecked(kind, option.value, value === true)}
                   aria-label={`选择 ${option.label}`}
                 />
@@ -377,14 +401,23 @@ export function LiveMembersEditor({
                   htmlFor={`live-drawer-${kind}-${option.value}`}
                   className={cn(
                     "flex min-w-0 flex-1 flex-col",
-                    added ? "cursor-default" : "cursor-pointer",
+                    disabled ? "cursor-default" : "cursor-pointer",
                   )}
                 >
-                  <span className="flex items-center gap-2 text-sm font-medium">
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     {option.label}
                     {added && (
                       <Badge variant="outline" className="text-xs">
                         已添加
+                      </Badge>
+                    )}
+                    {!added && option.reason && (
+                      <Badge
+                        variant="outline"
+                        className="text-xs"
+                        data-testid={`live-option-reason-${kind}-${option.value}`}
+                      >
+                        {option.reason}
                       </Badge>
                     )}
                   </span>
