@@ -696,7 +696,7 @@ function ExternalLiveSourceDetailPage({
         </Alert>
       )}
 
-      {/* 基本信息：一行流式展示，与「外部数据源详情」一致 */}
+      {/* 基本信息：一行流式展示，与「外部配置源详情」一致 */}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>订阅地址：</span>
         {source ? <ExternalLink href={source.url} /> : "—"}

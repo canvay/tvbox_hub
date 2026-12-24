@@ -387,7 +387,7 @@ function PoolPagePage({ kind }: { kind: PoolKind }) {
     data: jarRows,
     columns: jarColumns,
     getRowId: (item) => String(item.id),
-    initialColumnVisibility: defaultColumnVisibility,
+    initialColumnVisibility: { ...defaultColumnVisibility, md5: false },
     globalFilterFn: searchFieldsFilterFn<SpiderJarPoolItem>(["name", "url"]),
   });
 

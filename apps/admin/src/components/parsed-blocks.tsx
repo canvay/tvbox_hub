@@ -130,7 +130,7 @@ export interface ParsedImportResult {
 
 /**
  * 把勾选项提交到导入端点；解析页与详情页共用，错误以异常抛出由调用方提示。
- * source 是来源外部数据源：导入新建的条目都把来源记为它。
+ * source 是来源外部配置源：导入新建的条目都把来源记为它。
  */
 export async function submitParsedImport(
   selection: ParsedSelection,

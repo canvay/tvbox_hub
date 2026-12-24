@@ -15,9 +15,9 @@ async function closeFacet(page: Page, title: string) {
   if ((await trigger.getAttribute("data-state")) === "open") await trigger.click();
 }
 
-test("外部数据源弹窗空提交：字段内联错误并关联无障碍属性", async ({ page }) => {
+test("外部配置源弹窗空提交：字段内联错误并关联无障碍属性", async ({ page }) => {
   await page.goto("/");
-  await clickNavLink(page, "配置源");
+  await clickNavLink(page, "外部配置源");
   await page.getByRole("button", { name: "添加" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "确定" }).click();
@@ -38,10 +38,10 @@ test("外部数据源弹窗空提交：字段内联错误并关联无障碍属�
 
 /**
  * 配置管理旅程（票 20）：
- * 接口页无导入入口 → 建站点接口并写备注 → 外部数据源新增/检测 → 详情页解析导入
+ * 接口页无导入入口 → 建站点接口并写备注 → 外部配置源新增/检测 → 详情页解析导入
  * （含地址一致跳过、批量检测）→ 断言跳过不改备注
  */
-test("配置管理旅程：外部数据源检测、解析导入、地址重复跳过", async ({ page }) => {
+test("配置管理旅程：外部配置源检测、解析导入、地址重复跳过", async ({ page }) => {
   await page.goto("/");
 
   /* 站点管理：导入入口已移除 */
@@ -59,18 +59,18 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await siteModal.getByRole("button", { name: "确定" }).click();
   await expect(page.getByRole("row", { name: /旧名甲/ })).toBeVisible();
 
-  /* 侧栏「资源池 → 外部源 → 配置源」直达外部数据源页 */
-  await clickNavLink(page, "配置源");
+  /* 侧栏「资源池 → 外部源 → 外部配置源」直达外部配置源页 */
+  await clickNavLink(page, "外部配置源");
 
-  // 新增外部数据源
+  // 新增外部配置源
   await page.getByRole("button", { name: "添加" }).click();
   const srcModal = page.getByRole("dialog");
-  await srcModal.getByPlaceholder("如：儿童模式源").fill("e2e外部数据源");
+  await srcModal.getByPlaceholder("如：儿童模式源").fill("e2e外部配置源");
   await srcModal
     .getByPlaceholder("https://example.com/config.json")
     .fill("http://localhost:3198/config.json");
   await srcModal.getByRole("button", { name: "确定" }).click();
-  const sourceRow = page.getByRole("row", { name: /e2e外部数据源/ });
+  const sourceRow = page.getByRole("row", { name: /e2e外部配置源/ });
   await expect(sourceRow).toBeVisible();
 
   // 地址级检测：成功写回站点数与响应耗时（站点数独立成列）
@@ -220,9 +220,9 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   /* 断言外部订阅落成外部直播源，解析器与 spider jar 已落库 */
   await clickNavLink(page, "直播源");
   await expect(page.getByRole("row", { name: /e2e配置直播组/ })).toBeVisible();
-  // #184：全量导入落成的外部直播源，来源记为导入它的外部数据源
+  // #184：全量导入落成的外部直播源，来源记为导入它的外部配置源
   await expect(
-    page.getByRole("row", { name: /e2e配置直播组/ }).getByText("导入 · e2e外部数据源"),
+    page.getByRole("row", { name: /e2e配置直播组/ }).getByText("导入 · e2e外部配置源"),
   ).toBeVisible();
   await page.getByRole("link", { name: "解析" }).click();
   await expect(page.getByText("e2e导入解析器").first()).toBeVisible();
@@ -241,10 +241,10 @@ test("配置管理旅程：外部数据源检测、解析导入、地址重复�
   await expect(page.getByRole("row", { name: /e2e导入站甲/ })).toHaveCount(0);
   const rowB = page.getByRole("row", { name: /e2e导入站乙/ });
   await expect(rowB).toBeVisible();
-  // #184：手动建的接口来源是「手动添加」，导入建的接口来源是「导入 · 外部数据源名」；
+  // #184：手动建的接口来源是「手动添加」，导入建的接口来源是「导入 · 外部配置源名」；
   // 地址命中被跳过的条目保持原来源
   await expect(rowOldA.getByText("手动添加", { exact: true })).toBeVisible();
-  await expect(rowB.getByText("导入 · e2e外部数据源", { exact: true })).toBeVisible();
+  await expect(rowB.getByText("导入 · e2e外部配置源", { exact: true })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "来源" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "更新时间" })).toBeVisible();
 });

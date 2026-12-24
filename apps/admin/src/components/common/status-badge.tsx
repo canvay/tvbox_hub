@@ -56,7 +56,7 @@ export function ListingStatusBadge({
   );
 }
 
-/** 外部数据源地址可达性标签（未测 / 可达 / 失败）。 */
+/** 外部配置源地址可达性标签（未测 / 可达 / 失败）。 */
 export function ExternalCheckBadge({
   status,
   className,

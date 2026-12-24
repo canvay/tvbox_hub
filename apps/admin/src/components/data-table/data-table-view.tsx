@@ -64,7 +64,8 @@ export function DataTableView<TData>({
       className={cn("flex flex-1 flex-col gap-4 max-sm:has-[div[role='toolbar']]:mb-16", className)}
     >
       {toolbar}
-      <div className={cn("overflow-hidden", bordered && "rounded-md border")}>
+      {/* 横向溢出时允许滚动而不截断右侧列（如影视接口开启「所属站点」后） */}
+      <div className={cn("overflow-x-auto overflow-y-hidden", bordered && "rounded-md border")}>
         <UiTable className={cn("table-auto", tableClassName)}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (

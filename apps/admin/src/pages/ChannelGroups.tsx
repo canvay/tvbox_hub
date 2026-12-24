@@ -558,7 +558,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
     {
       id: "channels",
       accessorFn: (g) => g.channels.map((ch) => ch.name).join("、"),
-      header: "频道名",
+      header: "频道",
       cell: ({ row }) => {
         const names = row.original.channels.map((ch) => ch.name);
         if (names.length === 0) {
@@ -579,7 +579,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
         );
       },
       enableSorting: false,
-      meta: { label: "频道名", className: "w-96", tdClassName: "truncate" },
+      meta: { label: "频道", className: "w-96", tdClassName: "truncate" },
     },
     {
       accessorKey: "password",
