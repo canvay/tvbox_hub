@@ -295,15 +295,11 @@ export function ResourceSiteDrawer({
     setDeleting(true);
     try {
       const res = await fetch(`/api/sites/${target.id}`, { method: "DELETE" });
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        delistedSites?: Array<{ id: number; name: string }>;
-      };
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         notify.error(body.error ?? "删除接口失败");
         return;
       }
-      const delisted = body.delistedSites?.find((entry) => entry.id === detail.site.id);
       setDetail((prev) =>
         prev
           ? {
@@ -313,14 +309,13 @@ export function ResourceSiteDrawer({
                 defaultInterfaceId:
                   prev.site.defaultInterfaceId === target.id ? null : prev.site.defaultInterfaceId,
                 interfaceCount: Math.max(0, prev.site.interfaceCount - 1),
-                ...(delisted ? { listingStatus: "unlisted" as const } : {}),
               },
               interfaces: prev.interfaces.filter((entry) => entry.id !== target.id),
             }
           : prev,
       );
       setDeleteInterface(null);
-      notify.success(delisted ? `接口已删除；站点「${delisted.name}」已自动下架` : "接口已删除");
+      notify.success("接口已删除");
       await onChanged();
     } finally {
       setDeleting(false);
@@ -756,7 +751,7 @@ export function ResourceSiteDrawer({
             」将从所有方案成员中移除；所属站点的检测记录不受影响。
             {deleteInterface && deleteInterface.id === effectiveDefaultId && detail && (
               <span className="mt-2 block font-medium text-destructive">
-                该接口是站点「{detail.site.name}」的默认接口，删除后站点将自动下架
+                该接口已绑定为站点「{detail.site.name}」的默认接口
               </span>
             )}
           </>

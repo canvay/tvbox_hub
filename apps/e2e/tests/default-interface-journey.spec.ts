@@ -3,10 +3,11 @@ import { clickNavLink } from "./nav";
 import { clickRowAction } from "./row-actions";
 
 /**
- * #187 站点默认接口与上下架联动规则：
+ * #187 站点默认接口与上下架联动规则（2026-12-24 更新口径）：
  * 1. 未上架接口不能设为站点的默认接口（后端校验 + 前端禁用与原因）；
- * 2. 默认接口被删除则站点自动下架（单删 / 批删，解除关联不触发）；
- * 3. 默认接口下架时站点仍上架、不禁用站点添加，添加时取其他已上架接口中 id 最小的第一个。
+ * 2. 删除默认接口（单条 / 批量）不自动下架站点，删除确认弹窗提示「该接口已绑定为站点「X」的默认接口」；
+ * 3. 下架默认接口（单条 / 批量）不自动下架站点、不静默，下架确认弹窗提示已绑定站点默认；
+ *    站点保持上架、不禁用站点添加，添加时取其他已上架接口中 id 最小的第一个。
  */
 
 interface CreatedSite {
@@ -103,19 +104,47 @@ test("#187 场景一：未上架接口不能设为站点的默认接口（后端
   }
 });
 
-test("#187 场景二：默认接口被删除后站点自动下架（单删警示 + 批删联动）", async ({ page }) => {
+test("#187 场景二：删除默认接口不自动下架且确认弹窗提示已绑定站点默认", async ({ page }) => {
   const host = "e2e-default-del.example.com";
   const siteName = "e2e删除联动站";
   const site = await createResourceSite(page, host, siteName);
   const first = await createInterface(page, host, "e2e删除联动默认接口", site.id);
   const second = await createInterface(page, host, "e2e删除联动备用接口", site.id);
   const interfaceIds = [first.id, second.id];
+  const batchHost = "e2e-default-batch-del.example.com";
+  const batchSiteName = "e2e批删联动站";
+  const batchSite = await createResourceSite(page, batchHost, batchSiteName);
+  const batchDefault = await createInterface(page, batchHost, "e2e批删默认接口", batchSite.id);
+  const apiBatchHost = "e2e-default-api-batch-del.example.com";
+  const apiBatchSiteName = "e2e接口批删联动站";
+  const apiBatchSite = await createResourceSite(page, apiBatchHost, apiBatchSiteName);
+  const apiBatchDefault = await createInterface(
+    page,
+    apiBatchHost,
+    "e2e接口批删默认接口",
+    apiBatchSite.id,
+  );
 
   try {
     await setListingStatus(page, "/api/sites/batch/listing-status", interfaceIds, "listed");
-    await setListingStatus(page, "/api/resource-sites/batch/listing-status", [site.id], "listed");
+    await setListingStatus(page, "/api/sites/batch/listing-status", [batchDefault.id], "listed");
+    await setListingStatus(page, "/api/sites/batch/listing-status", [apiBatchDefault.id], "listed");
+    for (const resource of [site, batchSite, apiBatchSite]) {
+      await setListingStatus(
+        page,
+        "/api/resource-sites/batch/listing-status",
+        [resource.id],
+        "listed",
+      );
+    }
     await page.request.put(`/api/resource-sites/${site.id}`, {
       data: { defaultInterfaceId: first.id },
+    });
+    await page.request.put(`/api/resource-sites/${batchSite.id}`, {
+      data: { defaultInterfaceId: batchDefault.id },
+    });
+    await page.request.put(`/api/resource-sites/${apiBatchSite.id}`, {
+      data: { defaultInterfaceId: apiBatchDefault.id },
     });
 
     await page.goto("/");
@@ -126,58 +155,68 @@ test("#187 场景二：默认接口被删除后站点自动下架（单删警示
     const drawer = page.getByTestId("resource-site-drawer");
     await expect(drawer).toBeVisible();
 
+    // 单条删除：确认弹窗提示已绑定站点默认，不出现「站点将自动下架」
     const defaultItem = drawer.locator("li", { hasText: "e2e删除联动默认接口" });
     await expect(defaultItem.getByText("默认", { exact: true })).toBeVisible();
     await defaultItem.getByRole("button", { name: "删除接口 e2e删除联动默认接口" }).click();
     const confirm = page.getByRole("alertdialog");
-    await expect(confirm).toContainText(
-      `该接口是站点「${siteName}」的默认接口，删除后站点将自动下架`,
-    );
+    await expect(confirm).toContainText(`该接口已绑定为站点「${siteName}」的默认接口`);
+    await expect(confirm).not.toContainText("站点将自动下架");
     await confirm.getByRole("button", { name: "确定删除" }).click();
-    await expect(page.getByText(`站点「${siteName}」已自动下架`)).toBeVisible();
-    await expect(drawer.getByText("下架", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("接口已删除", { exact: true })).toBeVisible();
+    await expect(page.getByText("站点将自动下架")).toHaveCount(0);
+    await expect(page.getByText("站点已自动下架")).toHaveCount(0);
+    await expect(drawer.getByText("上架", { exact: true }).first()).toBeVisible();
 
     const after = (await (await page.request.get(`/api/resource-sites/${site.id}`)).json()) as {
       site: { listingStatus: string; defaultInterfaceId: number };
     };
-    expect(after.site.listingStatus).toBe("unlisted");
+    expect(after.site.listingStatus).toBe("listed");
     expect(after.site.defaultInterfaceId).toBe(second.id);
 
-    // 批量删除默认接口同样触发自动下架
-    const batchHost = "e2e-default-batch-del.example.com";
-    const batchSiteName = "e2e批删联动站";
-    const batchSite = await createResourceSite(page, batchHost, batchSiteName);
-    const batchDefault = await createInterface(page, batchHost, "e2e批删默认接口", batchSite.id);
-    try {
-      await setListingStatus(page, "/api/sites/batch/listing-status", [batchDefault.id], "listed");
-      await setListingStatus(
-        page,
-        "/api/resource-sites/batch/listing-status",
-        [batchSite.id],
-        "listed",
-      );
-      await page.request.put(`/api/resource-sites/${batchSite.id}`, {
-        data: { defaultInterfaceId: batchDefault.id },
-      });
-      const batchDel = await page.request.post("/api/sites/batch/delete", {
-        data: { ids: [batchDefault.id] },
-      });
-      expect(batchDel.status()).toBe(200);
-      expect((await batchDel.json()) as unknown).toEqual({
-        deleted: 1,
-        missing: 0,
-        delistedSites: [{ id: batchSite.id, name: batchSiteName }],
-      });
-      const batchAfter = (await (
-        await page.request.get(`/api/resource-sites/${batchSite.id}`)
-      ).json()) as { site: { listingStatus: string } };
-      expect(batchAfter.site.listingStatus).toBe("unlisted");
-    } finally {
-      await page.request.delete(`/api/resource-sites/${batchSite.id}`).catch(() => {});
-    }
+    await drawer.getByRole("button", { name: "取消" }).click();
+    await expect(drawer).toBeHidden();
+
+    // 批量删除：确认弹窗提示已绑定站点默认，成功 toast 中性，站点保持上架
+    await clickNavLink(page, "影视接口");
+    const batchRow = page.getByRole("row", { name: /e2e批删默认接口/ });
+    await expect(batchRow).toBeVisible();
+    await batchRow.getByRole("checkbox").check();
+    await page
+      .getByRole("toolbar", { name: /批量操作/ })
+      .getByRole("button", { name: "批量删除" })
+      .click();
+    const batchConfirm = page.getByRole("alertdialog");
+    await expect(batchConfirm).toContainText(`该接口已绑定为站点「${batchSiteName}」的默认接口`);
+    await expect(batchConfirm).not.toContainText("站点将自动下架");
+    await batchConfirm.getByRole("button", { name: "确定" }).click();
+    await expect(page.getByText(/已删除 1 个接口/)).toBeVisible();
+    const batchAfter = (await (
+      await page.request.get(`/api/resource-sites/${batchSite.id}`)
+    ).json()) as { site: { listingStatus: string } };
+    expect(batchAfter.site.listingStatus).toBe("listed");
+
+    // 批量删除响应携带受影响站点 defaultBoundSites，且不改变站点上架状态
+    const batchDel = await page.request.post("/api/sites/batch/delete", {
+      data: { ids: [apiBatchDefault.id] },
+    });
+    expect(batchDel.status()).toBe(200);
+    expect((await batchDel.json()) as unknown).toEqual({
+      deleted: 1,
+      missing: 0,
+      defaultBoundSites: [{ id: apiBatchSite.id, name: apiBatchSiteName }],
+    });
+    const apiBatchAfter = (await (
+      await page.request.get(`/api/resource-sites/${apiBatchSite.id}`)
+    ).json()) as { site: { listingStatus: string } };
+    expect(apiBatchAfter.site.listingStatus).toBe("listed");
   } finally {
-    for (const id of interfaceIds) await page.request.delete(`/api/sites/${id}`).catch(() => {});
-    await page.request.delete(`/api/resource-sites/${site.id}`).catch(() => {});
+    for (const id of [...interfaceIds, batchDefault.id, apiBatchDefault.id]) {
+      await page.request.delete(`/api/sites/${id}`).catch(() => {});
+    }
+    for (const resource of [site, batchSite, apiBatchSite]) {
+      await page.request.delete(`/api/resource-sites/${resource.id}`).catch(() => {});
+    }
   }
 });
 
@@ -192,15 +231,54 @@ test("#187 场景三：默认接口下架后站点仍上架、添加站点不禁
   const defaultApi = await createInterface(page, host, "e2e回退默认接口丙", site.id);
   const interfaceIds = [first.id, second.id, defaultApi.id];
   const slug = "e2e-default-fallback-profile";
+  const batchHost = "e2e-default-batch-delist.example.com";
+  const batchSiteName = "e2e批删下架联动站";
+  const batchSite = await createResourceSite(page, batchHost, batchSiteName);
+  const batchDefault = await createInterface(page, batchHost, "e2e批量下架默认接口", batchSite.id);
 
   try {
     await setListingStatus(page, "/api/sites/batch/listing-status", interfaceIds, "listed");
+    await setListingStatus(page, "/api/sites/batch/listing-status", [batchDefault.id], "listed");
     await setListingStatus(page, "/api/resource-sites/batch/listing-status", [site.id], "listed");
+    await setListingStatus(
+      page,
+      "/api/resource-sites/batch/listing-status",
+      [batchSite.id],
+      "listed",
+    );
     await page.request.put(`/api/resource-sites/${site.id}`, {
       data: { defaultInterfaceId: defaultApi.id },
     });
-    // 下架默认接口：站点仍保持上架
-    await setListingStatus(page, "/api/sites/batch/listing-status", [defaultApi.id], "unlisted");
+    await page.request.put(`/api/resource-sites/${batchSite.id}`, {
+      data: { defaultInterfaceId: batchDefault.id },
+    });
+
+    await page.goto("/");
+    await clickNavLink(page, "影视接口");
+
+    // 单条下架默认接口：确认弹窗提示已绑定站点默认，不得静默下架、不得写「站点将自动下架」
+    const defaultRow = page.getByRole("row", { name: /e2e回退默认接口丙/ });
+    await expect(defaultRow).toBeVisible();
+    await clickRowAction(page, defaultRow, "下架");
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText(`该接口已绑定为站点「${siteName}」的默认接口`);
+    await expect(confirm).not.toContainText("站点将自动下架");
+    await confirm.getByRole("button", { name: "确定" }).click();
+    await expect(page.getByText(/已下架 1 个接口/)).toBeVisible();
+
+    // 批量下架默认接口：同样提示已绑定站点默认
+    const batchRow = page.getByRole("row", { name: /e2e批量下架默认接口/ });
+    await expect(batchRow).toBeVisible();
+    await batchRow.getByRole("checkbox").check();
+    await page
+      .getByRole("toolbar", { name: /批量操作/ })
+      .getByRole("button", { name: "批量下架" })
+      .click();
+    const batchConfirm = page.getByRole("alertdialog");
+    await expect(batchConfirm).toContainText(`该接口已绑定为站点「${batchSiteName}」的默认接口`);
+    await expect(batchConfirm).not.toContainText("站点将自动下架");
+    await batchConfirm.getByRole("button", { name: "确定" }).click();
+    await expect(page.getByText(/已下架 1 个接口/).last()).toBeVisible();
 
     const afterDelist = (await (
       await page.request.get(`/api/resource-sites/${site.id}`)
@@ -208,11 +286,16 @@ test("#187 场景三：默认接口下架后站点仍上架、添加站点不禁
       site: { listingStatus: string };
     };
     expect(afterDelist.site.listingStatus).toBe("listed");
+    const batchAfter = (await (
+      await page.request.get(`/api/resource-sites/${batchSite.id}`)
+    ).json()) as {
+      site: { listingStatus: string };
+    };
+    expect(batchAfter.site.listingStatus).toBe("listed");
 
-    await page.goto("/");
     await clickNavLink(page, "影视站点");
     const siteRow = page.getByRole("row", { name: new RegExp(siteName) });
-    await expect(siteRow.getByText("上架", { exact: true })).toBeVisible();
+    await expect(siteRow.getByText("上架", { exact: true }).first()).toBeVisible();
 
     await clickNavLink(page, "配置接口");
     await page.getByRole("button", { name: "新建方案" }).click();
@@ -249,7 +332,11 @@ test("#187 场景三：默认接口下架后站点仍上架、添加站点不禁
     expect(cfg.sites[0]!.api).toContain(encodeURIComponent("e2e回退接口甲"));
   } finally {
     await page.request.delete(`/api/profiles/${slug}`).catch(() => {});
-    for (const id of interfaceIds) await page.request.delete(`/api/sites/${id}`).catch(() => {});
-    await page.request.delete(`/api/resource-sites/${site.id}`).catch(() => {});
+    for (const id of [...interfaceIds, batchDefault.id]) {
+      await page.request.delete(`/api/sites/${id}`).catch(() => {});
+    }
+    for (const resource of [site, batchSite]) {
+      await page.request.delete(`/api/resource-sites/${resource.id}`).catch(() => {});
+    }
   }
 });

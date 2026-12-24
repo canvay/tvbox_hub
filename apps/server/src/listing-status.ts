@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { asc, eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { LISTING_STATUSES, type ListingStatus } from "@tvbox-hub/shared";
 import type { AppDatabase } from "./db/index.js";
 import { liveChannels, liveGroups, resourceSites, sites } from "./db/schema.js";
@@ -53,52 +53,6 @@ export async function setListingStatusBatch(
     skipped: rows.length - toUpdate.length,
     missing: ids.length - rows.length,
   };
-}
-
-/**
- * 默认接口被真正删除时，将所属站点自动下架（#187）。
- * 有效默认接口为显式 defaultInterfaceId，未设置时取创建最早（id 最小）的接口；
- * 仅删除有效默认接口触发，解除接口关联不触发。返回本次实际下架的站点。
- */
-export async function delistSitesForDeletedDefaultInterfaces(
-  db: AppDatabase["db"],
-  deletedInterfaces: Array<{ id: number; siteId: number | null }>,
-): Promise<Array<{ id: number; name: string }>> {
-  const deletedIdsBySite = new Map<number, Set<number>>();
-  for (const { id, siteId } of deletedInterfaces) {
-    if (siteId === null) continue;
-    const set = deletedIdsBySite.get(siteId) ?? new Set<number>();
-    set.add(id);
-    deletedIdsBySite.set(siteId, set);
-  }
-  if (deletedIdsBySite.size === 0) return [];
-
-  const resourceRows = await db
-    .select()
-    .from(resourceSites)
-    .where(inArray(resourceSites.id, [...deletedIdsBySite.keys()]));
-  const delisted: Array<{ id: number; name: string }> = [];
-  for (const resource of resourceRows) {
-    if (resource.listingStatus !== "listed") continue;
-    let defaultId = resource.defaultInterfaceId;
-    if (defaultId === null) {
-      const [earliest] = await db
-        .select({ id: sites.id })
-        .from(sites)
-        .where(eq(sites.siteId, resource.id))
-        .orderBy(asc(sites.id))
-        .limit(1);
-      defaultId = earliest?.id ?? null;
-    }
-    if (defaultId !== null && deletedIdsBySite.get(resource.id)!.has(defaultId)) {
-      await db
-        .update(resourceSites)
-        .set({ listingStatus: "unlisted", updatedAt: new Date() })
-        .where(eq(resourceSites.id, resource.id));
-      delisted.push({ id: resource.id, name: resource.name });
-    }
-  }
-  return delisted;
 }
 
 /** 批量上架 / 下架路由的通用处理 */
