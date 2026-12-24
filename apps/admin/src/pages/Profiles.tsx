@@ -61,7 +61,10 @@ import {
   type LiveGroupLite,
 } from "@/components/profile-editor/live-members-editor";
 import { ParseMembersEditor } from "@/components/profile-editor/parse-members-editor";
-import { SiteMembersEditor } from "@/components/profile-editor/site-members-editor";
+import {
+  SiteMembersEditor,
+  type SiteSwitchFlag,
+} from "@/components/profile-editor/site-members-editor";
 import { WallpaperEditor } from "@/components/profile-editor/wallpaper-editor";
 import { WallpaperTile } from "@/components/wallpaper-tile";
 import { WallpaperPreviewDialog } from "@/components/wallpaper-preview-dialog";
@@ -110,11 +113,9 @@ const EMPTY_OVERRIDE: SiteOverrideDraft = {
 
 const INHERIT = "__inherit__";
 
+/** 表格中的全局搜索 / 快捷搜索 / 菜单隐藏已改为勾选直编，弹窗仅保留分类筛选开关（#193） */
 const SWITCH_OVERRIDE_LABELS = {
-  searchable: "参与全局搜索",
-  quickSearch: "支持快速搜索",
   filterable: "支持分类筛选",
-  hide: "多站点列表中隐藏",
 } as const;
 
 const PLAYER_TYPE_OPTIONS = [
@@ -189,6 +190,21 @@ const EMPTY_MEMBERS = {
 
 function cloneOverrides(source: SiteOverrides): SiteOverrides {
   return Object.fromEntries(Object.entries(source).map(([id, o]) => [id, { ...o }]));
+}
+
+/** 草稿是否包含任何显式覆盖；全空表示继承默认值，不写入覆盖 */
+function hasOverrideValues(draft: SiteOverrideDraft): boolean {
+  return (
+    draft.searchable !== "" ||
+    draft.quickSearch !== "" ||
+    draft.filterable !== "" ||
+    draft.hide !== "" ||
+    draft.categories.length > 0 ||
+    draft.style.trim() !== "" ||
+    draft.playerType !== "" ||
+    draft.playerUrl.trim() !== "" ||
+    draft.clickSelector.trim() !== ""
+  );
 }
 
 /* ---------------- 通用小组件 ---------------- */
@@ -772,23 +788,27 @@ function ProfilesPage() {
           ? ""
           : serializeStyle({ type: styleDraft.type, ratio: styleDraft.ratio }),
     };
-    const hasAny =
-      committed.searchable !== "" ||
-      committed.quickSearch !== "" ||
-      committed.filterable !== "" ||
-      committed.hide !== "" ||
-      committed.categories.length > 0 ||
-      committed.style.trim() !== "" ||
-      committed.playerType !== "" ||
-      committed.playerUrl.trim() !== "" ||
-      committed.clickSelector.trim() !== "";
     setSiteOverrides((prev) => {
       const next = { ...prev };
-      if (hasAny) next[overrideTarget] = committed;
+      if (hasOverrideValues(committed)) next[overrideTarget] = committed;
       else delete next[overrideTarget];
       return next;
     });
     setOverrideTarget(null);
+  }
+
+  /** 表格勾选直编：编辑后写入显式是 / 否，未编辑过的字段与站点保持空（不写覆盖） */
+  function handleSiteOverrideFlagChange(siteId: number, flag: SiteSwitchFlag, value: "0" | "1") {
+    setSiteOverrides((prev) => {
+      const committed: SiteOverrideDraft = {
+        ...(prev[siteId] ?? EMPTY_OVERRIDE),
+        [flag]: value,
+      };
+      const next = { ...prev };
+      if (hasOverrideValues(committed)) next[siteId] = committed;
+      else delete next[siteId];
+      return next;
+    });
   }
 
   /* ---------------- 只读视图与当前配置 ---------------- */
@@ -1317,6 +1337,7 @@ function ProfilesPage() {
                         onSiteIdsChange={handleSiteIdsChange}
                         onSwapInterface={handleSwapSiteInterface}
                         onOpenOverride={openOverride}
+                        onSiteOverrideFlagChange={handleSiteOverrideFlagChange}
                       />
                     </TabsContent>
 
@@ -1377,7 +1398,10 @@ function ProfilesPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4">
-            <OverrideGroup title="展示与搜索开关" hint="控制站点在客户端的搜索与列表呈现">
+            <OverrideGroup
+              title="分类筛选开关"
+              hint="全局搜索、快捷搜索与菜单隐藏请在站点成员表格中直接勾选"
+            >
               <div className="grid grid-cols-2 gap-3">
                 {(
                   Object.keys(SWITCH_OVERRIDE_LABELS) as Array<keyof typeof SWITCH_OVERRIDE_LABELS>
@@ -1543,7 +1567,9 @@ function ProfilesPage() {
                 />
               </Field>
             </OverrideGroup>
-            <p className="text-xs text-subtle">全部选择「继承默认」或留空即取消该站点的覆盖。</p>
+            <p className="text-xs text-subtle">
+              分类筛选、风格与播放项选择「继承默认」或留空即不覆盖；搜索与隐藏列请在表格中直接勾选。
+            </p>
             <DialogFooter>
               <Button variant="secondary" onClick={() => setOverrideTarget(null)}>
                 取消

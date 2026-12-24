@@ -299,12 +299,12 @@ test("方案编辑站点区：站点库 / 未管理站点添加、接口切换�
     await expect(rowA).toContainText("e2e站点库站");
     await expect(page.getByTestId(`site-row-${unmanaged.id}`)).toContainText("e2e未管理接口");
 
-    // 先设置覆盖，再切换接口：覆盖设置迁移到新接口
-    await clickRowAction(page, rowA, "站点设置");
-    const override = page.getByRole("dialog");
-    await override.getByLabel("参与全局搜索").click();
-    await page.getByRole("option", { name: "否", exact: true }).click();
-    await override.getByRole("button", { name: /确\s*定/ }).click();
+    // #193：先通过表格二态勾选框设置覆盖，再切换接口：覆盖设置迁移到新接口
+    await rowA.getByRole("checkbox", { name: "全局搜索 e2e库接口甲" }).click();
+    await expect(rowA.getByRole("checkbox", { name: "全局搜索 e2e库接口甲" })).toHaveAttribute(
+      "data-state",
+      "unchecked",
+    );
 
     await page.getByLabel("切换接口 e2e库接口甲").click();
     const swapDialog = page.getByRole("dialog", { name: /切换接口：e2e站点库站/ });
@@ -313,10 +313,10 @@ test("方案编辑站点区：站点库 / 未管理站点添加、接口切换�
     const rowB = page.getByTestId(`site-row-${ifaceB.id}`);
     await expect(rowB).toContainText("e2e库接口乙");
     await expect(page.getByTestId(`site-row-${ifaceA.id}`)).toHaveCount(0);
-    await clickRowAction(page, rowB, "站点设置");
-    const migratedOverride = page.getByRole("dialog");
-    await expect(migratedOverride.getByLabel("参与全局搜索")).toContainText("否");
-    await migratedOverride.getByRole("button", { name: "取消" }).click();
+    await expect(rowB.getByRole("checkbox", { name: "全局搜索 e2e库接口乙" })).toHaveAttribute(
+      "data-state",
+      "unchecked",
+    );
 
     // 表格勾选 + 浮动批量条移除
     await page.getByRole("checkbox", { name: "选择 e2e未管理接口" }).check();

@@ -6,6 +6,16 @@ async function openApp(page: Page) {
   await page.goto("/");
 }
 
+/** 关闭右上角 toast，避免浮层遮住右上角操作按钮 */
+async function dismissToasts(page: Page) {
+  await page.evaluate(() => {
+    document
+      .querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button[data-close-button]")
+      .forEach((button) => button.click());
+  });
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+}
+
 const NAME = "e2e属性站";
 
 test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → 配置输出", async ({ page }) => {
@@ -61,12 +71,18 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   await expect(page.getByText(/编辑方案：/)).toBeVisible();
   await page.getByPlaceholder("搜索站点成员（名称/地址）").fill(NAME);
   const siteRow = page.locator(`[data-testid='site-row-${saved.id}']`);
+  // #193：搜索相关列与菜单隐藏列在表格中直接勾选
+  const searchable = siteRow.getByRole("checkbox", { name: `全局搜索 ${NAME}` });
+  await expect(searchable).toHaveAttribute("data-state", "checked");
+  await searchable.click();
+  await expect(searchable).toHaveAttribute("data-state", "unchecked");
+  const hide = siteRow.getByRole("checkbox", { name: `菜单隐藏 ${NAME}` });
+  await expect(hide).toHaveAttribute("data-state", "unchecked");
+  await hide.click();
+  await expect(hide).toHaveAttribute("data-state", "checked");
+
   await clickRowAction(page, siteRow, "站点设置");
   const override = page.getByRole("dialog");
-  await override.getByLabel("参与全局搜索").click();
-  await page.getByRole("option", { name: "否", exact: true }).click();
-  await override.getByLabel("多站点列表中隐藏").click();
-  await page.getByRole("option", { name: "是", exact: true }).click();
   await override.getByLabel("分类白名单 / 重排序").fill("电影");
   await override.getByRole("button", { name: "添加" }).click();
   await override.getByLabel("展示风格（style）").click();
@@ -97,6 +113,7 @@ test("站点属性旅程：站点级属性 + 方案级展示/播放覆盖 → �
   });
 
   // 展示风格切到 list 时仍可设置 ratio，并写入输出
+  await dismissToasts(page);
   await page.getByTestId("edit-profile").click();
   await page.getByPlaceholder("搜索站点成员（名称/地址）").fill(NAME);
   await clickRowAction(page, siteRow, "站点设置");
