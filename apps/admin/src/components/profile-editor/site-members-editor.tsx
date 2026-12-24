@@ -158,22 +158,28 @@ export function SiteMembersEditor({
     return sites.filter((s) => s.siteId === swapTarget.resourceSiteId).sort((a, b) => a.id - b.id);
   }, [sites, swapTarget]);
 
-  /** 每个站点库站点对应的默认接口（服务端已兜底最早接口，这里再按本地数据校验一次） */
+  /**
+   * 每个站点库站点对应的默认接口：服务端已兜底最早接口；
+   * 若默认接口已下架，取该站点下其他已上架接口中 id 最小（创建最早）的一个（#187）。
+   * 没有已上架接口时保持既有兜底，不禁用站点添加（输入门禁由 #188 收敛）。
+   */
   const defaultInterfaceByResourceSite = useMemo(() => {
-    const idsByResourceSite = new Map<number, number[]>();
+    const entriesByResourceSite = new Map<number, Site[]>();
     for (const s of sites) {
       if (s.siteId == null) continue;
-      const list = idsByResourceSite.get(s.siteId) ?? [];
-      list.push(s.id);
-      idsByResourceSite.set(s.siteId, list);
+      const list = entriesByResourceSite.get(s.siteId) ?? [];
+      list.push(s);
+      entriesByResourceSite.set(s.siteId, list);
     }
     const map = new Map<number, number>();
     for (const resource of resourceSites) {
-      const ids = (idsByResourceSite.get(resource.id) ?? []).sort((a, b) => a - b);
+      const entries = (entriesByResourceSite.get(resource.id) ?? []).sort((a, b) => a.id - b.id);
+      const defaultEntry = entries.find((entry) => entry.id === resource.defaultInterfaceId);
+      const firstListed = entries.find((entry) => entry.listingStatus === "listed");
       const chosen =
-        resource.defaultInterfaceId != null && ids.includes(resource.defaultInterfaceId)
-          ? resource.defaultInterfaceId
-          : ids[0];
+        defaultEntry?.listingStatus === "listed"
+          ? defaultEntry.id
+          : (firstListed?.id ?? defaultEntry?.id ?? entries[0]?.id);
       if (chosen !== undefined) map.set(resource.id, chosen);
     }
     return map;

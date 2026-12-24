@@ -110,6 +110,12 @@ const SPIDER_OPTIONS = SPIDER_TYPES.map((t) => ({
 
 const URL_PATTERN = /^https?:\/\/.+/i;
 
+/** 已绑定站点默认的提示文案：最多列出 3 个站点，其余汇总为「等 N 个」 */
+function formatDefaultBoundSites(sites: Array<{ id: number; name: string }>): string {
+  const prompts = sites.slice(0, 3).map((site) => `该接口已绑定为站点「${site.name}」的默认接口`);
+  return sites.length > 3 ? `${prompts.join("；")}；等 ${sites.length} 个` : prompts.join("；");
+}
+
 interface SiteFormState {
   name: string;
   type: string;
@@ -171,6 +177,10 @@ function SitesPage() {
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
+  const [delistConfirm, setDelistConfirm] = useState<{
+    ids: number[];
+    boundSites: Array<{ id: number; name: string }>;
+  } | null>(null);
   const [detailSiteId, setDetailSiteId] = useState<number | null>(null);
 
   /** Jar 包只对 Java 站点接口（type=3 且 spiderType=java）有意义 */
@@ -344,7 +354,8 @@ function SitesPage() {
   async function handleDelete(site: Site) {
     const res = await fetch(`/api/sites/${site.id}`, { method: "DELETE" });
     if (!res.ok) {
-      notify.error("删除失败");
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      notify.error(body.error ?? "删除失败");
       return;
     }
     notify.success("站点接口已删除");
@@ -510,6 +521,13 @@ function SitesPage() {
   });
 
   const pageCount = table.getPageCount();
+  const batchDeleteIds = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+  const boundByDelete = deleteTarget
+    ? siteOptions.filter((site) => site.defaultInterfaceId === deleteTarget.id)
+    : [];
+  const boundByBatchDelete = siteOptions.filter(
+    (site) => site.defaultInterfaceId !== null && batchDeleteIds.includes(site.defaultInterfaceId),
+  );
 
   // 筛选条件变化时回到第一页并清空勾选
   useEffect(() => {
@@ -531,7 +549,7 @@ function SitesPage() {
     await load();
   });
 
-  async function handleListingStatus(ids: number[], status: ListingStatus) {
+  async function executeListingStatus(ids: number[], status: ListingStatus) {
     const endpoint = "/api/sites/batch/listing-status";
     await applyListingStatus({
       endpoint,
@@ -549,6 +567,20 @@ function SitesPage() {
         });
       },
     });
+  }
+
+  async function handleListingStatus(ids: number[], status: ListingStatus) {
+    // 下架默认接口时不得静默：先在确认弹窗提示已绑定站点默认，站点上架状态不受影响
+    if (status === "unlisted") {
+      const boundSites = siteOptions.filter(
+        (site) => site.defaultInterfaceId !== null && ids.includes(site.defaultInterfaceId),
+      );
+      if (boundSites.length > 0) {
+        setDelistConfirm({ ids, boundSites });
+        return;
+      }
+    }
+    await executeListingStatus(ids, status);
   }
 
   async function handleBatchDelete() {
@@ -919,7 +951,16 @@ function SitesPage() {
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         title="确认删除该站点接口？"
-        description="删除后将从所有方案成员中移除；所属站点的检测记录不受影响。"
+        description={
+          <>
+            删除后将从所有方案成员中移除；所属站点的检测记录不受影响。
+            {boundByDelete.length > 0 && (
+              <span className="mt-2 block font-medium text-destructive">
+                {formatDefaultBoundSites(boundByDelete)}
+              </span>
+            )}
+          </>
+        }
         onConfirm={() => void handleDelete(deleteTarget!)}
       />
 
@@ -929,12 +970,39 @@ function SitesPage() {
         title="确认批量删除？"
         description={
           <>
-            将删除已选的 {table.getFilteredSelectedRowModel().rows.length}{" "}
-            个站点接口，并从所有方案中移除。
+            将删除已选的 {batchDeleteIds.length} 个站点接口，并从所有方案中移除。
+            {boundByBatchDelete.length > 0 && (
+              <span className="mt-2 block font-medium text-destructive">
+                {formatDefaultBoundSites(boundByBatchDelete)}
+              </span>
+            )}
           </>
         }
         busy={batchBusy}
         onConfirm={() => void handleBatchDelete()}
+      />
+
+      <ConfirmDialog
+        open={delistConfirm !== null}
+        onOpenChange={(open) => !open && setDelistConfirm(null)}
+        title={
+          delistConfirm && delistConfirm.ids.length > 1 ? "确认批量下架？" : "确认下架该接口？"
+        }
+        description={
+          <>
+            下架后该接口不能再被添加到方案；已在方案中的成员仍会输出，如需移除请在方案中删除。
+            {delistConfirm && (
+              <span className="mt-2 block font-medium text-destructive">
+                {formatDefaultBoundSites(delistConfirm.boundSites)}
+              </span>
+            )}
+          </>
+        }
+        onConfirm={() => {
+          const ids = delistConfirm?.ids;
+          setDelistConfirm(null);
+          if (ids) void executeListingStatus(ids, "unlisted");
+        }}
       />
 
       <ResourceSiteDetailDialog siteId={detailSiteId} onClose={() => setDetailSiteId(null)} />

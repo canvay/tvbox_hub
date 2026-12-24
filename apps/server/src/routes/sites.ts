@@ -281,6 +281,46 @@ export function registerSiteRoutes(
     return new Map(rows.map((r) => [r.id, r.name]));
   }
 
+  /**
+   * 查找有效默认接口在给定接口集合中的站点，供前端确认弹窗提示「已绑定站点默认」（#187）。
+   * 有效默认接口为显式 defaultInterfaceId，未设置时取创建最早（id 最小）的接口；
+   * 只读查询，不改动站点上架状态。
+   */
+  async function findDefaultBoundSites(
+    interfaces: Array<{ id: number; siteId: number | null }>,
+  ): Promise<Array<{ id: number; name: string }>> {
+    const idsBySite = new Map<number, Set<number>>();
+    for (const { id, siteId } of interfaces) {
+      if (siteId === null) continue;
+      const set = idsBySite.get(siteId) ?? new Set<number>();
+      set.add(id);
+      idsBySite.set(siteId, set);
+    }
+    if (idsBySite.size === 0) return [];
+
+    const rows = await db
+      .select()
+      .from(resourceSites)
+      .where(inArray(resourceSites.id, [...idsBySite.keys()]));
+    const bound: Array<{ id: number; name: string }> = [];
+    for (const row of rows) {
+      let defaultId = row.defaultInterfaceId;
+      if (defaultId === null) {
+        const [earliest] = await db
+          .select({ id: sites.id })
+          .from(sites)
+          .where(eq(sites.siteId, row.id))
+          .orderBy(asc(sites.id))
+          .limit(1);
+        defaultId = earliest?.id ?? null;
+      }
+      if (defaultId !== null && idsBySite.get(row.id)!.has(defaultId)) {
+        bound.push({ id: row.id, name: row.name });
+      }
+    }
+    return bound;
+  }
+
   // 列表：筛选（search/type/spiderType）+ 排序（sort/order）
   // type / spiderType 支持多选：重复参数或逗号分隔；spiderType 作为 type=3 的细分条件
   router.get("/", async (c) => {
@@ -457,9 +497,15 @@ export function registerSiteRoutes(
     if (!Number.isInteger(id) || id <= 0) {
       return c.json({ error: "非法的站点 id" }, 400);
     }
-    const [row] = await db.delete(sites).where(eq(sites.id, id)).returning();
-    if (!row) return c.json({ error: "站点不存在" }, 404);
-    return c.json({ ok: true });
+    const [current] = await db
+      .select({ id: sites.id, siteId: sites.siteId })
+      .from(sites)
+      .where(eq(sites.id, id));
+    if (!current) return c.json({ error: "站点不存在" }, 404);
+    // 需在删除前判断有效默认接口（未显式设置时取创建最早的接口）
+    const defaultBoundSites = await findDefaultBoundSites([current]);
+    await db.delete(sites).where(eq(sites.id, id));
+    return c.json({ ok: true, defaultBoundSites });
   });
 
   /* ---------------- 批量操作（注册在 /:id/* 之前，避免被动态路由吞掉） ---------------- */
@@ -484,9 +530,14 @@ export function registerSiteRoutes(
     if (!ids) {
       return c.json({ error: `ids 必须是正整数数组，单次最多 ${BATCH_MAX} 条` }, 400);
     }
-    if (ids.length === 0) return c.json({ deleted: 0, missing: 0 });
+    if (ids.length === 0) return c.json({ deleted: 0, missing: 0, defaultBoundSites: [] });
+    const existing = await db
+      .select({ id: sites.id, siteId: sites.siteId })
+      .from(sites)
+      .where(inArray(sites.id, ids));
+    const defaultBoundSites = await findDefaultBoundSites(existing);
     const rows = await db.delete(sites).where(inArray(sites.id, ids)).returning({ id: sites.id });
-    return c.json({ deleted: rows.length, missing: ids.length - rows.length });
+    return c.json({ deleted: rows.length, missing: ids.length - rows.length, defaultBoundSites });
   });
 
   /* ---------------- 配置导入 ---------------- */

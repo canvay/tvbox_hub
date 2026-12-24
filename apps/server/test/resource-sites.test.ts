@@ -172,7 +172,7 @@ describe("接口与真实站点的关联", () => {
     expect(interfaces.items.find((s) => s.id === api.id)?.siteId).toBeNull();
   });
 
-  it("默认接口：未设置取最早接口，删除默认接口后自动回退", async () => {
+  it("默认接口：未设置取最早接口，删除默认接口后自动回退但站点保持原上架状态", async () => {
     const site = await createSite("default.example.com", "默认接口站");
     const first = await createInterface({
       name: "接口甲",
@@ -183,6 +183,14 @@ describe("接口与真实站点的关联", () => {
       name: "接口乙",
       type: 1,
       url: "https://default.example.com/b.php",
+    });
+    await req("/api/sites/batch/listing-status", {
+      method: "POST",
+      body: JSON.stringify({ ids: [first.id, second.id], listingStatus: "listed" }),
+    });
+    await req(`/api/resource-sites/${site.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ listingStatus: "listed" }),
     });
     const initial = (await (await req("/api/resource-sites")).json()) as {
       items: ResourceSite[];
@@ -198,10 +206,236 @@ describe("接口与真实站点的关联", () => {
 
     const del = await req(`/api/sites/${second.id}`, { method: "DELETE" });
     expect(del.status).toBe(200);
+    expect((await del.json()) as unknown).toEqual({
+      ok: true,
+      defaultBoundSites: [{ id: site.id, name: "默认接口站" }],
+    });
     const after = (await (await req("/api/resource-sites")).json()) as {
       items: ResourceSite[];
     };
-    expect(after.items.find((s) => s.id === site.id)!.defaultInterfaceId).toBe(first.id);
+    const updated = after.items.find((s) => s.id === site.id)!;
+    expect(updated.defaultInterfaceId).toBe(first.id);
+    expect(updated.listingStatus).toBe("listed");
+  });
+
+  it("#187 场景一：只有已上架接口才能设为站点默认接口", async () => {
+    const site = await createSite("default-listed.example.com", "默认上架校验站");
+    const unlisted = await createInterface({
+      name: "未上架默认候选",
+      type: 1,
+      url: "https://default-listed.example.com/unlisted.php",
+    });
+    const listed = await createInterface({
+      name: "已上架默认候选",
+      type: 1,
+      url: "https://default-listed.example.com/listed.php",
+    });
+    const batch = await req("/api/sites/batch/listing-status", {
+      method: "POST",
+      body: JSON.stringify({ ids: [listed.id], listingStatus: "listed" }),
+    });
+    expect(batch.status).toBe(200);
+
+    const rejected = await req(`/api/resource-sites/${site.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ defaultInterfaceId: unlisted.id }),
+    });
+    expect(rejected.status).toBe(400);
+    expect(((await rejected.json()) as { error: string }).error).toContain("未上架");
+
+    const accepted = await req(`/api/resource-sites/${site.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ defaultInterfaceId: listed.id }),
+    });
+    expect(accepted.status).toBe(200);
+    expect(((await accepted.json()) as ResourceSite).defaultInterfaceId).toBe(listed.id);
+  });
+
+  it("#187 场景二：删除默认接口不自动下架站点，响应返回已绑定站点默认的受影响站点", async () => {
+    const site = await createSite("cascade.example.com", "删除联动站");
+    expect(
+      (
+        await req(`/api/resource-sites/${site.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ listingStatus: "listed" }),
+        })
+      ).status,
+    ).toBe(200);
+    const first = await createInterface({
+      name: "联动接口甲",
+      type: 1,
+      url: "https://cascade.example.com/a.php",
+    });
+    const second = await createInterface({
+      name: "联动接口乙",
+      type: 1,
+      url: "https://cascade.example.com/b.php",
+    });
+    const listed = await req("/api/sites/batch/listing-status", {
+      method: "POST",
+      body: JSON.stringify({ ids: [first.id, second.id], listingStatus: "listed" }),
+    });
+    expect(listed.status).toBe(200);
+    expect(
+      (
+        await req(`/api/resource-sites/${site.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ defaultInterfaceId: second.id }),
+        })
+      ).status,
+    ).toBe(200);
+
+    // 删除非默认接口：站点保持上架，不返回受影响站点
+    const delNonDefault = await req(`/api/sites/${first.id}`, { method: "DELETE" });
+    expect(delNonDefault.status).toBe(200);
+    expect((await delNonDefault.json()) as unknown).toEqual({
+      ok: true,
+      defaultBoundSites: [],
+    });
+    const stillListed = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+      site: ResourceSite;
+    };
+    expect(stillListed.site.listingStatus).toBe("listed");
+
+    // 删除默认接口：站点保持上架，响应返回已绑定站点默认的受影响站点
+    const delDefault = await req(`/api/sites/${second.id}`, { method: "DELETE" });
+    expect(delDefault.status).toBe(200);
+    expect((await delDefault.json()) as unknown).toEqual({
+      ok: true,
+      defaultBoundSites: [{ id: site.id, name: "删除联动站" }],
+    });
+    const afterDefaultDelete = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+      site: ResourceSite;
+    };
+    expect(afterDefaultDelete.site.listingStatus).toBe("listed");
+
+    // 仅解除关联不涉及默认绑定提示，站点保持上架
+    const third = await createInterface({
+      name: "联动接口丙",
+      type: 1,
+      url: "https://cascade.example.com/c.php",
+    });
+    await req("/api/sites/batch/listing-status", {
+      method: "POST",
+      body: JSON.stringify({ ids: [third.id], listingStatus: "listed" }),
+    });
+    await req(`/api/resource-sites/${site.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ defaultInterfaceId: third.id }),
+    });
+    const unlinked = await req(`/api/sites/${third.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ siteId: null }),
+    });
+    expect(unlinked.status).toBe(200);
+    const afterUnlink = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+      site: ResourceSite;
+    };
+    expect(afterUnlink.site.listingStatus).toBe("listed");
+  });
+
+  it("#187 场景二：批量删除默认接口不改变站点上架状态，响应返回受影响站点", async () => {
+    const a = await createSite("cascade-batch-a.example.com", "批删联动甲");
+    const b = await createSite("cascade-batch-b.example.com", "批删联动乙");
+    for (const [site, tag] of [
+      [a, "a"],
+      [b, "b"],
+    ] as const) {
+      await req(`/api/resource-sites/${site.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ listingStatus: "listed" }),
+      });
+      const api = await createInterface({
+        name: `批删默认${tag}`,
+        type: 1,
+        url: `https://${site.host}/${tag}.php`,
+      });
+      await req("/api/sites/batch/listing-status", {
+        method: "POST",
+        body: JSON.stringify({ ids: [api.id], listingStatus: "listed" }),
+      });
+      await req(`/api/resource-sites/${site.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ defaultInterfaceId: api.id }),
+      });
+    }
+    const apis = ((await (await req("/api/sites")).json()) as { items: Site[] }).items.filter(
+      (item) => item.name.startsWith("批删默认"),
+    );
+    expect(apis).toHaveLength(2);
+
+    const res = await req("/api/sites/batch/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids: apis.map((item) => item.id) }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      deleted: number;
+      missing: number;
+      defaultBoundSites: Array<{ id: number; name: string }>;
+    };
+    expect(body.deleted).toBe(2);
+    expect(body.missing).toBe(0);
+    expect(body.defaultBoundSites).toEqual(
+      expect.arrayContaining([
+        { id: a.id, name: "批删联动甲" },
+        { id: b.id, name: "批删联动乙" },
+      ]),
+    );
+    for (const site of [a, b]) {
+      const after = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+        site: ResourceSite;
+      };
+      expect(after.site.listingStatus).toBe("listed");
+    }
+  });
+
+  it("#187 场景三：单条与批量下架默认接口均不自动下架站点", async () => {
+    const site = await createSite("delist-default.example.com", "默认下架联动站");
+    await req(`/api/resource-sites/${site.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ listingStatus: "listed" }),
+    });
+    const first = await createInterface({
+      name: "默认下架接口甲",
+      type: 1,
+      url: "https://delist-default.example.com/a.php",
+    });
+    const second = await createInterface({
+      name: "默认下架接口乙",
+      type: 1,
+      url: "https://delist-default.example.com/b.php",
+    });
+    await req("/api/sites/batch/listing-status", {
+      method: "POST",
+      body: JSON.stringify({ ids: [first.id, second.id], listingStatus: "listed" }),
+    });
+    await req(`/api/resource-sites/${site.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ defaultInterfaceId: second.id }),
+    });
+
+    const delist = await req(`/api/sites/${second.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ listingStatus: "unlisted" }),
+    });
+    expect(delist.status).toBe(200);
+    const after = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+      site: ResourceSite;
+    };
+    expect(after.site.listingStatus).toBe("listed");
+    expect(after.site.defaultInterfaceId).toBe(second.id);
+
+    // 批量下架默认接口同样保持站点上架
+    const batchDelist = await req("/api/sites/batch/listing-status", {
+      method: "POST",
+      body: JSON.stringify({ ids: [second.id], listingStatus: "unlisted" }),
+    });
+    expect(batchDelist.status).toBe(200);
+    const afterBatch = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+      site: ResourceSite;
+    };
+    expect(afterBatch.site.listingStatus).toBe("listed");
   });
 
   it("不存在的 siteId 返回 400", async () => {

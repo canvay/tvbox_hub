@@ -460,7 +460,12 @@ export function ResourceSiteDrawer({
             ) : (
               <>
                 <SheetHeader className="border-b border-border">
-                  <SheetTitle>{readOnly ? "查看站点" : "编辑站点"}</SheetTitle>
+                  <SheetTitle className="flex items-center gap-2">
+                    {readOnly ? "查看站点" : "编辑站点"}
+                    {!readOnly && detail && (
+                      <ListingStatusBadge status={detail.site.listingStatus} />
+                    )}
+                  </SheetTitle>
                   <SheetDescription>
                     {readOnly
                       ? "只读查看站点信息与关联接口。"
@@ -662,12 +667,27 @@ export function ResourceSiteDrawer({
                                     </Tooltip>
                                   </div>
                                   {!readOnly && (
-                                    <div className="flex shrink-0 items-center gap-1">
-                                      {!isEffectiveDefault && (
+                                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                                      {entry.listingStatus !== "listed" && (
+                                        <span className="text-xs text-muted-foreground">
+                                          未上架，不能设为默认
+                                        </span>
+                                      )}
+                                      {(!isEffectiveDefault ||
+                                        entry.listingStatus !== "listed") && (
                                         <Button
                                           variant="ghost"
                                           size="sm"
-                                          disabled={defaultSaving}
+                                          disabled={
+                                            defaultSaving ||
+                                            isEffectiveDefault ||
+                                            entry.listingStatus !== "listed"
+                                          }
+                                          title={
+                                            entry.listingStatus !== "listed"
+                                              ? "未上架，不能设为默认"
+                                              : undefined
+                                          }
                                           onClick={() => void handleSetDefault(entry.id)}
                                         >
                                           设为默认
@@ -729,6 +749,11 @@ export function ResourceSiteDrawer({
           <>
             删除后「{deleteInterface?.name ?? ""}
             」将从所有方案成员中移除；所属站点的检测记录不受影响。
+            {deleteInterface && deleteInterface.id === effectiveDefaultId && detail && (
+              <span className="mt-2 block font-medium text-destructive">
+                该接口已绑定为站点「{detail.site.name}」的默认接口
+              </span>
+            )}
           </>
         }
         confirmLabel="确定删除"
