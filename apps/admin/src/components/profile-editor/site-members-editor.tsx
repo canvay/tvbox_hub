@@ -9,7 +9,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowLeftRight, GripVertical, Plus, Settings, Trash2 } from "lucide-react";
 import type { ResourceSite, Site } from "@tvbox-hub/shared";
 import { JAR_LINK_SYMBOL } from "@tvbox-hub/shared";
-import { ConfirmDialog, StateEmpty, TruncatedText } from "@/components/common";
+import { ConfirmDialog, StateEmpty, TwoLineNameCell } from "@/components/common";
 import {
   DataTableBulkActions,
   DataTableRowActions,
@@ -116,6 +116,15 @@ export function SiteMembersEditor({
     () => new Map(spiderJars.map((j) => [j.id, j.name] as const)),
     [spiderJars],
   );
+  /** 各所属站点的上架接口数量（#191：仅超过 1 个上架接口时才出现切换按钮） */
+  const listedInterfaceCountByResourceSite = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const s of sites) {
+      if (s.siteId == null || s.listingStatus !== "listed") continue;
+      counts.set(s.siteId, (counts.get(s.siteId) ?? 0) + 1);
+    }
+    return counts;
+  }, [sites]);
 
   const rows: SiteEditRow[] = useMemo(
     () =>
@@ -368,12 +377,7 @@ export function SiteMembersEditor({
       accessorFn: (row) => `${row.name} ${row.siteName ?? ""}`,
       header: "名称",
       cell: ({ row }) => (
-        <div className="min-w-0">
-          <TruncatedText text={row.original.name} className="font-medium" />
-          {row.original.siteName && (
-            <TruncatedText text={row.original.siteName} className="text-xs text-muted-foreground" />
-          )}
-        </div>
+        <TwoLineNameCell name={row.original.name} subtitle={row.original.siteName} />
       ),
       meta: { label: "名称", className: columnWidth.name, tdClassName: "truncate" },
     },
@@ -382,7 +386,11 @@ export function SiteMembersEditor({
       accessorFn: (row) => row.url,
       header: "接口",
       cell: ({ row }) => {
-        const canSwap = row.original.resourceSiteId != null && row.original.url !== "";
+        const listedCount =
+          row.original.resourceSiteId == null
+            ? 0
+            : (listedInterfaceCountByResourceSite.get(row.original.resourceSiteId) ?? 0);
+        const canSwap = listedCount > 1 && row.original.url !== "";
         const content = (
           <>
             <span className="min-w-0 flex-1 truncate">{row.original.url || "—"}</span>
@@ -392,6 +400,8 @@ export function SiteMembersEditor({
             {canSwap && <ArrowLeftRight className="size-3.5 shrink-0 text-subtle" />}
           </>
         );
+        const cellClass =
+          "flex w-full min-w-0 items-center gap-2 px-2 py-2 text-left font-mono text-xs text-muted-foreground";
         return canSwap ? (
           <button
             type="button"
@@ -399,20 +409,21 @@ export function SiteMembersEditor({
             title="点击切换站点接口"
             data-testid={`site-interface-${row.original.id}`}
             onClick={() => openSwap(row.original)}
-            className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left font-mono text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className={cn(
+              cellClass,
+              "absolute inset-0 cursor-pointer rounded-sm hover:bg-primary/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            )}
           >
             {content}
           </button>
         ) : (
-          <div className="flex min-w-0 items-center gap-2 font-mono text-xs text-muted-foreground">
-            {content}
-          </div>
+          <div className={cellClass}>{content}</div>
         );
       },
       meta: {
         label: "接口",
         className: columnWidth.address,
-        tdClassName: "max-w-0 truncate font-mono text-xs text-muted-foreground",
+        tdClassName: "relative max-w-0 p-0 font-mono text-xs text-muted-foreground",
       },
     },
     {

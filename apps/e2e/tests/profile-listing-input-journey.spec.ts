@@ -81,6 +81,7 @@ test("#188 站点库 / 未管理站点 / 切换接口按上架状态限制并给
   const defaultDelisted = await mkInterface("e2e188默认已下架接口", siteA.host, siteA.id);
   const listedFirst = await mkInterface("e2e188已上架接口甲", siteA.host, siteA.id);
   const listedThird = await mkInterface("e2e188已上架接口丙", siteA.host, siteA.id);
+  const listedFourth = await mkInterface("e2e188已上架接口丁", siteA.host, siteA.id);
   // 站点 B：未上架，但接口已上架 → 原因「站点未上架」
   const siteB = await postJson<{ id: number }>(page, "/api/resource-sites", {
     host: "e2e188-site-b.example.com",
@@ -108,7 +109,13 @@ test("#188 站点库 / 未管理站点 / 切换接口按上架状态限制并给
     await setListingStatus(
       page,
       "/api/sites/batch/listing-status",
-      [listedFirst.id, listedThird.id, listedOnUnlistedSite.id, unmanagedListed.id],
+      [
+        listedFirst.id,
+        listedThird.id,
+        listedFourth.id,
+        listedOnUnlistedSite.id,
+        unmanagedListed.id,
+      ],
       "listed",
     );
     await setListingStatus(
@@ -171,6 +178,7 @@ test("#188 站点库 / 未管理站点 / 切换接口按上架状态限制并给
     const swap = page.getByRole("dialog", { name: /切换接口：e2e188上架站/ });
     await expect(swap.getByTestId(`swap-option-${listedFirst.id}`)).toBeVisible();
     await expect(swap.getByTestId(`swap-option-${listedThird.id}`)).toBeVisible();
+    await expect(swap.getByTestId(`swap-option-${listedFourth.id}`)).toBeVisible();
     await expect(swap.getByTestId(`swap-option-${defaultDelisted.id}`)).toHaveCount(0);
     await expect(swap.getByText("当前接口", { exact: true })).toBeVisible();
     await swap.getByRole("button", { name: "取消" }).click();
@@ -190,6 +198,7 @@ test("#188 站点库 / 未管理站点 / 切换接口按上架状态限制并给
     await expect(currentOption).toBeDisabled();
     await expect(currentOption.getByText("当前接口 · 已下架", { exact: true })).toBeVisible();
     await expect(swap2.getByTestId(`swap-option-${listedThird.id}`)).toBeEnabled();
+    await expect(swap2.getByTestId(`swap-option-${listedFourth.id}`)).toBeEnabled();
     await expect(swap2.getByTestId(`swap-option-${defaultDelisted.id}`)).toHaveCount(0);
 
     // 配置输出无后端门禁：已下架的当前成员仍照常输出
@@ -199,16 +208,20 @@ test("#188 站点库 / 未管理站点 / 切换接口按上架状态限制并给
     expect(cfg.sites.map((s) => s.name)).toContain("e2e188上架站");
     await swap2.getByRole("button", { name: "取消" }).click();
 
-    // 把所有候选接口下架：弹窗保留当前已下架接口，并给出无上架候选空态
-    await setListingStatus(page, "/api/sites/batch/listing-status", [listedThird.id], "unlisted");
+    // 把所有候选接口下架：按 #191 阈值，无上架接口时不再出现切换按钮，显示纯文本地址
+    await setListingStatus(
+      page,
+      "/api/sites/batch/listing-status",
+      [listedThird.id, listedFourth.id],
+      "unlisted",
+    );
     await page.reload();
     await selectProfile(page, "e2e188站点输入方案");
     await page.getByRole("tab", { name: "影视站点" }).click();
-    await page.getByLabel(`切换接口 ${listedFirst.name}`).click();
-    const swap3 = page.getByRole("dialog", { name: /切换接口：e2e188上架站/ });
-    await expect(swap3.getByTestId(`swap-option-${listedFirst.id}`)).toBeVisible();
-    await expect(swap3.getByText("该站点没有已上架的接口")).toBeVisible();
-    await expect(swap3.getByTestId("swap-confirm")).toBeDisabled();
+    await expect(page.getByLabel(`切换接口 ${listedFirst.name}`)).toHaveCount(0);
+    await expect(page.getByTestId(`site-row-${listedFirst.id}`)).toContainText(
+      `https://${siteA.host}/${encodeURIComponent(listedFirst.name)}.php/provide/vod`,
+    );
   } finally {
     await page.request.delete(`/api/profiles/${profileSlug}`).catch(() => {});
     for (const id of siteIds) await page.request.delete(`/api/sites/${id}`).catch(() => {});

@@ -6,7 +6,10 @@ import {
   MasterDetailLayout,
   notify,
   StateEmpty,
+  TwoLineNameCell,
 } from "@/components/common";
+import { columnWidth } from "@/components/data-table";
+import { cn } from "@/lib/utils";
 import { AlertTriangle, Copy, Layers, Pencil } from "lucide-react";
 import type {
   ListingStatus,
@@ -294,8 +297,8 @@ function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
       <Table className="table-auto">
         <TableHeader>
           <TableRow>
-            <TableHead className="w-48">名称</TableHead>
-            <TableHead className="max-w-0">接口</TableHead>
+            <TableHead className={columnWidth.name}>名称</TableHead>
+            <TableHead className={columnWidth.address}>接口</TableHead>
             <TableHead className="w-24">全局搜索</TableHead>
             <TableHead className="w-24">快捷搜索</TableHead>
             <TableHead className="w-24">菜单隐藏</TableHead>
@@ -304,11 +307,8 @@ function SiteReadonlyTable({ rows }: { rows: SiteReadonlyRow[] }) {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.key}>
-              <TableCell className="w-48 truncate">
-                <div className="font-medium">{row.name}</div>
-                {row.siteName && (
-                  <div className="text-xs text-muted-foreground">{row.siteName}</div>
-                )}
+              <TableCell className={cn(columnWidth.name, "truncate")}>
+                <TwoLineNameCell name={row.name} subtitle={row.siteName} />
               </TableCell>
               <TableCell className="max-w-0 truncate font-mono text-xs text-muted-foreground">
                 <div className="flex min-w-0 items-center gap-2">
