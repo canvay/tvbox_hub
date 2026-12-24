@@ -3,6 +3,7 @@ import {
   ConfirmDialog,
   formatSource,
   HealthBadge,
+  ListingStatusBadge,
   notify,
   SourceField,
   sourcePatch,
@@ -495,7 +496,7 @@ export function ResourceSiteDrawer({
                                 {`https://${detail.site.host}`}
                               </ExternalLink>
                             </dd>
-                            <dt className="text-muted-foreground">状态</dt>
+                            <dt className="text-muted-foreground">健康</dt>
                             <dd className="flex items-center gap-1.5">
                               <HealthBadge status={detail.site.healthStatus} />
                               {detail.site.lastCheck?.latencyMs != null && (
@@ -503,6 +504,10 @@ export function ResourceSiteDrawer({
                                   {detail.site.lastCheck.latencyMs}ms
                                 </span>
                               )}
+                            </dd>
+                            <dt className="text-muted-foreground">上架状态</dt>
+                            <dd>
+                              <ListingStatusBadge status={detail.site.listingStatus} />
                             </dd>
                             <dt className="text-muted-foreground">备注</dt>
                             <dd className="min-w-0 truncate">{detail.site.remark ?? "-"}</dd>
@@ -635,6 +640,10 @@ export function ResourceSiteDrawer({
                                       <Badge variant="outline" className="shrink-0 text-xs">
                                         {entry.type} · {SITE_TYPE_LABELS[entry.type]}
                                       </Badge>
+                                      <ListingStatusBadge
+                                        status={entry.listingStatus}
+                                        className="shrink-0 text-xs"
+                                      />
                                       {isEffectiveDefault && (
                                         <Badge variant="primary" className="shrink-0 text-xs">
                                           默认

@@ -41,6 +41,28 @@ const listingStatus = {
   enum: [...LISTING_STATUSES],
   description: "上架 / 下架状态：listed 上架、unlisted 下架；存量与新建默认下架",
 };
+const listingStatusQueryParam = {
+  name: "listingStatus",
+  in: "query",
+  required: false,
+  schema: listingStatus,
+  description: "按上架状态筛选：listed 上架、unlisted 下架",
+};
+const listingBatchRequestBody = {
+  required: true,
+  content: {
+    "application/json": {
+      schema: {
+        type: "object",
+        required: ["ids", "listingStatus"],
+        properties: {
+          ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 100 },
+          listingStatus,
+        },
+      },
+    },
+  },
+};
 
 export const openapiSpec: OpenApiDocument = {
   openapi: "3.1.0",
@@ -836,6 +858,7 @@ export const openapiSpec: OpenApiDocument = {
             description: "手动覆盖爬虫类型；URL 变化后按新地址重新推断",
           },
           source: dataSourceInput,
+          listingStatus,
         },
         example: { name: "改名后的站点", remark: "新备注" },
       },
@@ -950,6 +973,16 @@ export const openapiSpec: OpenApiDocument = {
         },
         example: { name: "央视" },
       },
+      LiveGroupUpdateInput: {
+        type: "object",
+        description: "部分更新：仅提供的字段生效，至少提供一个字段",
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 50, description: "分组名称" },
+          password: { type: "string", description: "可选分组密码" },
+          source: dataSourceInput,
+          listingStatus,
+        },
+      },
       LiveChannelInput: {
         type: "object",
         required: ["name", "urls"],
@@ -985,6 +1018,7 @@ export const openapiSpec: OpenApiDocument = {
             },
           },
           source: dataSourceInput,
+          listingStatus,
         },
         example: { urls: [{ url: "https://example.com/cctv1-hd.m3u8", name: "高清" }] },
       },
@@ -1460,6 +1494,7 @@ export const openapiSpec: OpenApiDocument = {
             schema: { type: "string" },
             description: "按站点名称模糊搜索",
           },
+          listingStatusQueryParam,
         ],
         responses: {
           "200": { description: "真实站点列表" },
@@ -1587,6 +1622,7 @@ export const openapiSpec: OpenApiDocument = {
                   name: { type: "string" },
                   remark: { type: ["string", "null"] },
                   source: dataSourceInput,
+                  listingStatus,
                 },
               },
             },
@@ -1686,6 +1722,7 @@ export const openapiSpec: OpenApiDocument = {
             schema: { type: "string", enum: ["asc", "desc"], default: "desc" },
             description: "排序方向，默认 desc",
           },
+          listingStatusQueryParam,
         ],
         responses: {
           "200": {
@@ -1952,6 +1989,90 @@ export const openapiSpec: OpenApiDocument = {
         },
       },
     },
+    "/api/resource-sites/batch/listing-status": {
+      post: {
+        tags: ["站点"],
+        operationId: "batchListingStatusResourceSites",
+        summary: "批量上架 / 下架真实站点",
+        description:
+          "按 ids 批量设置真实站点的上架状态，单次最多 100 条；返回 updated（实际变更）、skipped（已是目标状态）、missing（不存在）。",
+        requestBody: listingBatchRequestBody,
+        responses: {
+          "200": { description: "设置完成，返回 updated、skipped 与 missing" },
+          "400": {
+            description: "ids 或 listingStatus 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+    "/api/sites/batch/listing-status": {
+      post: {
+        tags: ["站点"],
+        operationId: "batchListingStatusSites",
+        summary: "批量上架 / 下架站点接口",
+        description:
+          "按 ids 批量设置站点接口的上架状态，单次最多 100 条；返回 updated、skipped 与 missing。",
+        requestBody: listingBatchRequestBody,
+        responses: {
+          "200": { description: "设置完成，返回 updated、skipped 与 missing" },
+          "400": {
+            description: "ids 或 listingStatus 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+    "/api/lives/batch/listing-status": {
+      post: {
+        tags: ["直播源"],
+        operationId: "batchListingStatusLiveGroups",
+        summary: "批量上架 / 下架频道组",
+        description:
+          "按 ids 批量设置频道组的上架状态，单次最多 100 条；返回 updated、skipped 与 missing。",
+        requestBody: listingBatchRequestBody,
+        responses: {
+          "200": { description: "设置完成，返回 updated、skipped 与 missing" },
+          "400": {
+            description: "ids 或 listingStatus 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
+    "/api/lives/channels/batch/listing-status": {
+      post: {
+        tags: ["直播源"],
+        operationId: "batchListingStatusLiveChannels",
+        summary: "批量上架 / 下架频道",
+        description:
+          "按 ids 批量设置直播频道的上架状态，单次最多 100 条；返回 updated、skipped 与 missing。",
+        requestBody: listingBatchRequestBody,
+        responses: {
+          "200": { description: "设置完成，返回 updated、skipped 与 missing" },
+          "400": {
+            description: "ids 或 listingStatus 非法",
+            content: { "application/json": { schema: errorResponse } },
+          },
+          "401": {
+            description: "未登录或会话已过期",
+            content: { "application/json": { schema: errorResponse } },
+          },
+        },
+      },
+    },
     "/api/resource-sites/{id}/health-records": {
       get: {
         tags: ["站点"],
@@ -2168,6 +2289,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "listLiveGroups",
         summary: "直播分组列表",
         description: "返回全部分组及其嵌套频道（频道按组内展示顺序排列）。",
+        parameters: [listingStatusQueryParam],
         responses: {
           "200": {
             description: "直播分组列表",
@@ -2227,6 +2349,7 @@ export const openapiSpec: OpenApiDocument = {
         summary: "频道库列表",
         description:
           "返回全库频道（含未归属任何组的频道）及其所属分组 id，供频道组详情页检索添加。",
+        parameters: [listingStatusQueryParam],
         responses: {
           "200": {
             description: "频道库列表",
@@ -2302,8 +2425,8 @@ export const openapiSpec: OpenApiDocument = {
       put: {
         tags: ["直播源"],
         operationId: "updateLiveGroup",
-        summary: "重命名直播分组",
-        description: "更新分组名称。",
+        summary: "更新直播分组",
+        description: "部分更新分组名称、密码、来源或上架状态。",
         parameters: [
           {
             name: "id",
@@ -2317,7 +2440,7 @@ export const openapiSpec: OpenApiDocument = {
           required: true,
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/LiveGroupInput" },
+              schema: { $ref: "#/components/schemas/LiveGroupUpdateInput" },
               example: { name: "央视" },
             },
           },

@@ -16,7 +16,13 @@ import {
 } from "@tanstack/react-table";
 import {
   ConfirmDialog,
+  LISTING_STATUS_FILTER_OPTIONS,
   NameCell,
+  applyListingStatus,
+  listingStatusColumn,
+  listingStatusQuery,
+  nextListingStatusFilter,
+  listingStatusRowAction,
   notify,
   PageHeader,
   sourceColumn,
@@ -25,7 +31,9 @@ import {
   sourceToFormValue,
   StateEmpty,
   timestampsColumn,
+  type ListingStatusFilter,
 } from "@/components/common";
+import { useLatestCallback } from "@/components/common/listing-status";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -34,8 +42,17 @@ import {
   DataTableView,
   columnWidth,
 } from "@/components/data-table";
-import { Check, ChevronsUpDown, Pencil, Plus, Trash2, X } from "lucide-react";
-import type { ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
+import {
+  Check,
+  ChevronsUpDown,
+  CircleCheck,
+  CircleMinus,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import type { ListingStatus, ResourceSite, Site, SpiderType } from "@tvbox-hub/shared";
 import {
   JAR_LINK_SYMBOL,
   SITE_TYPES,
@@ -133,6 +150,7 @@ function SitesPage() {
   const [search, setSearch] = useState("");
   const [selectedTypes, setSelectedTypes] = useState<number[]>([]);
   const [selectedSpiderTypes, setSelectedSpiderTypes] = useState<SpiderType[]>([]);
+  const [listingFilter, setListingFilter] = useState<ListingStatusFilter>("all");
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
@@ -163,8 +181,10 @@ function SitesPage() {
     if (search) p.set("search", search);
     selectedTypes.forEach((t) => p.append("type", String(t)));
     selectedSpiderTypes.forEach((s) => p.append("spiderType", s));
+    const listingStatus = listingStatusQuery(listingFilter);
+    if (listingStatus) p.set("listingStatus", listingStatus);
     return p.toString();
-  }, [search, selectedTypes, selectedSpiderTypes]);
+  }, [search, selectedTypes, selectedSpiderTypes, listingFilter]);
 
   /** Jar 包 id → 名称，供 Java 接口地址列展示所属 Jar */
   const jarNameById = useMemo(
@@ -438,6 +458,7 @@ function SitesPage() {
       enableSorting: false,
       meta: { label: "所属站点", className: columnWidth.medium, tdClassName: "truncate text-sm" },
     },
+    listingStatusColumn<Site>(),
     sourceColumn<Site>(),
     timestampsColumn<Site>(),
     {
@@ -450,6 +471,10 @@ function SitesPage() {
           <DataTableRowActions
             label={`操作 ${site.name}`}
             actions={[
+              listingStatusRowAction(
+                site.listingStatus,
+                (status) => void handleListingStatus([site.id], status),
+              ),
               { label: "编辑", icon: Pencil, onSelect: () => openEdit(site) },
               {
                 label: "删除",
@@ -491,7 +516,7 @@ function SitesPage() {
     table.setPageIndex(0);
     table.resetRowSelection();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, selectedTypes, selectedSpiderTypes]);
+  }, [search, selectedTypes, selectedSpiderTypes, listingFilter]);
 
   // 数据变少时修正越界的页码
   useEffect(() => {
@@ -500,6 +525,31 @@ function SitesPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageCount, pagination.pageIndex]);
+
+  const refreshAfterListingStatus = useLatestCallback(async () => {
+    table.resetRowSelection();
+    await load();
+  });
+
+  async function handleListingStatus(ids: number[], status: ListingStatus) {
+    const endpoint = "/api/sites/batch/listing-status";
+    await applyListingStatus({
+      endpoint,
+      ids,
+      status,
+      entityName: "接口",
+      onDone: refreshAfterListingStatus,
+      onUndo: async () => {
+        await applyListingStatus({
+          endpoint,
+          ids,
+          status: status === "listed" ? "unlisted" : "listed",
+          entityName: "接口",
+          onDone: refreshAfterListingStatus,
+        });
+      },
+    });
+  }
 
   async function handleBatchDelete() {
     const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
@@ -562,11 +612,47 @@ function SitesPage() {
                   setSelectedSpiderTypes(spiderTypes);
                 },
               }),
+              {
+                columnId: "listingStatus",
+                title: "上架状态",
+                options: LISTING_STATUS_FILTER_OPTIONS,
+                value: listingFilter === "all" ? [] : [listingFilter],
+                onValueChange: (values) => {
+                  setListingFilter(nextListingStatusFilter(listingFilter, values));
+                  table.resetRowSelection();
+                },
+              },
             ]}
           />
         }
       >
         <DataTableBulkActions table={table} entityName="接口">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              void handleListingStatus(
+                table.getFilteredSelectedRowModel().rows.map((row) => row.original.id),
+                "listed",
+              )
+            }
+          >
+            <CircleCheck className="size-4" />
+            批量上架
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              void handleListingStatus(
+                table.getFilteredSelectedRowModel().rows.map((row) => row.original.id),
+                "unlisted",
+              )
+            }
+          >
+            <CircleMinus className="size-4" />
+            批量下架
+          </Button>
           <Button
             variant="destructive"
             size="sm"

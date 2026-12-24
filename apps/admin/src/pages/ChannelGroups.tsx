@@ -8,7 +8,13 @@ import {
 } from "react";
 import {
   formatSource,
+  LISTING_STATUS_FILTER_OPTIONS,
   NameCell,
+  applyListingStatus,
+  listingStatusColumn,
+  listingStatusQuery,
+  nextListingStatusFilter,
+  listingStatusRowAction,
   notify,
   PageHeader,
   sourceColumn,
@@ -18,7 +24,9 @@ import {
   StateEmpty,
   ConfirmDialog,
   timestampsColumn,
+  type ListingStatusFilter,
 } from "@/components/common";
+import { useLatestCallback } from "@/components/common/listing-status";
 import {
   BulkActionsBar,
   DataTableBulkActions,
@@ -30,8 +38,18 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Copy, Download, Eye, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
-import type { LiveChannel, LiveGroup } from "@tvbox-hub/shared";
+import {
+  CircleCheck,
+  CircleMinus,
+  Copy,
+  Download,
+  Eye,
+  GripVertical,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import type { ListingStatus, LiveChannel, LiveGroup } from "@tvbox-hub/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -75,6 +93,7 @@ type ChannelLite = LiveChannel & { groupIds: number[] };
 function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [loading, setLoading] = useState(false);
+  const [listingFilter, setListingFilter] = useState<ListingStatusFilter>("all");
 
   /* 新建分组弹窗 */
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -124,7 +143,10 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/lives");
+      const params = new URLSearchParams();
+      const listingStatus = listingStatusQuery(listingFilter);
+      if (listingStatus) params.set("listingStatus", listingStatus);
+      const res = await fetch(`/api/lives?${params}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setGroups(((await res.json()) as { items: LiveGroup[] }).items);
     } catch (err) {
@@ -132,7 +154,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [listingFilter]);
 
   useEffect(() => {
     void load();
@@ -449,6 +471,31 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
     return table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
   }
 
+  const refreshAfterListingStatus = useLatestCallback(async () => {
+    table.resetRowSelection();
+    await load();
+  });
+
+  async function handleListingStatus(ids: number[], status: ListingStatus) {
+    const endpoint = "/api/lives/batch/listing-status";
+    await applyListingStatus({
+      endpoint,
+      ids,
+      status,
+      entityName: "分组",
+      onDone: refreshAfterListingStatus,
+      onUndo: async () => {
+        await applyListingStatus({
+          endpoint,
+          ids,
+          status: status === "listed" ? "unlisted" : "listed",
+          entityName: "分组",
+          onDone: refreshAfterListingStatus,
+        });
+      },
+    });
+  }
+
   async function handleBatchDelete() {
     const ids = selectedIds();
     if (ids.length === 0) return;
@@ -546,6 +593,7 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
       enableSorting: false,
       meta: { label: "密码", className: columnWidth.short },
     },
+    listingStatusColumn<LiveGroup>(),
     sourceColumn<LiveGroup>(),
     timestampsColumn<LiveGroup>(),
     {
@@ -558,6 +606,10 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
           <DataTableRowActions
             label={`操作 ${g.name}`}
             actions={[
+              listingStatusRowAction(
+                g.listingStatus,
+                (status) => void handleListingStatus([g.id], status),
+              ),
               {
                 label: "查看",
                 icon: Eye,
@@ -613,7 +665,23 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
         table={table}
         loading={loading}
         toolbar={
-          <DataTableToolbar table={table} searchKey="name" searchPlaceholder="按分组名称搜索" />
+          <DataTableToolbar
+            table={table}
+            searchKey="name"
+            searchPlaceholder="按分组名称搜索"
+            filters={[
+              {
+                columnId: "listingStatus",
+                title: "上架状态",
+                options: LISTING_STATUS_FILTER_OPTIONS,
+                value: listingFilter === "all" ? [] : [listingFilter],
+                onValueChange: (values) => {
+                  setListingFilter(nextListingStatusFilter(listingFilter, values));
+                  table.resetRowSelection();
+                },
+              },
+            ]}
+          />
         }
         empty={
           groups.length === 0 ? (
@@ -624,6 +692,22 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
         }
       >
         <DataTableBulkActions table={table} entityName="分组">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleListingStatus(selectedIds(), "listed")}
+          >
+            <CircleCheck className="size-4" />
+            批量上架
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleListingStatus(selectedIds(), "unlisted")}
+          >
+            <CircleMinus className="size-4" />
+            批量下架
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => openExport(selectedIds())}>
             <Download className="size-4" />
             导出所选

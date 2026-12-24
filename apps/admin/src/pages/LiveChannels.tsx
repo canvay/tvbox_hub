@@ -7,11 +7,19 @@ import {
   sourceToFormValue,
   StateEmpty,
   ConfirmDialog,
+  LISTING_STATUS_FILTER_OPTIONS,
   NameCell,
+  applyListingStatus,
+  listingStatusColumn,
+  listingStatusQuery,
+  nextListingStatusFilter,
+  listingStatusRowAction,
   notify,
   PageHeader,
   timestampsColumn,
+  type ListingStatusFilter,
 } from "@/components/common";
+import { useLatestCallback } from "@/components/common/listing-status";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -22,8 +30,8 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
+import { CircleCheck, CircleMinus, Pencil, Plus, Trash2 } from "lucide-react";
+import type { ListingStatus, LiveChannel, LiveGroup, LiveLine } from "@tvbox-hub/shared";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -54,6 +62,7 @@ function LiveChannelsPage() {
   const [groups, setGroups] = useState<LiveGroup[]>([]);
   const [rows, setRows] = useState<ChannelRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [listingFilter, setListingFilter] = useState<ListingStatusFilter>("all");
 
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [editingChannel, setEditingChannel] = useState<ChannelRow | null>(null);
@@ -75,9 +84,12 @@ function LiveChannelsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const params = new URLSearchParams();
+      const listingStatus = listingStatusQuery(listingFilter);
+      if (listingStatus) params.set("listingStatus", listingStatus);
       const [groupsRes, channelsRes] = await Promise.all([
         fetch("/api/lives"),
-        fetch("/api/lives/channels"),
+        fetch(`/api/lives/channels?${params}`),
       ]);
       if (!groupsRes.ok) throw new Error(`HTTP ${groupsRes.status}`);
       if (!channelsRes.ok) throw new Error(`HTTP ${channelsRes.status}`);
@@ -89,7 +101,7 @@ function LiveChannelsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [listingFilter]);
 
   useEffect(() => {
     void load();
@@ -154,116 +166,142 @@ function LiveChannelsPage() {
     await load();
   }
 
-  const columns = useMemo<ColumnDef<ChannelRow>[]>(
-    () => [
-      {
-        id: "select",
-        header: ({ table }) => (
-          <Checkbox
-            checked={
-              table.getIsAllPageRowsSelected() ||
-              (table.getIsSomePageRowsSelected() && "indeterminate")
-            }
-            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-            aria-label="全选本页"
-            className="translate-y-0.5"
-          />
-        ),
-        cell: ({ row }) => (
-          <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label={`选择 ${row.original.name}`}
-            className="translate-y-0.5"
-          />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-        meta: { className: columnWidth.select },
-      },
-      {
-        accessorKey: "name",
-        header: ({ column }) => <DataTableColumnHeader column={column} title="频道名" />,
-        cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
-        meta: { label: "频道名", className: columnWidth.name, tdClassName: "truncate" },
-      },
-      {
-        id: "groups",
-        accessorFn: (ch) =>
-          ch.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join(","),
-        header: ({ column }) => <DataTableColumnHeader column={column} title="频道分组" />,
-        cell: ({ row }) =>
-          row.original.groupIds.length === 0 ? (
-            <span className="text-xs text-muted-foreground">未分组</span>
-          ) : (
-            <span className="block truncate">
-              {row.original.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join("、")}
-            </span>
-          ),
-        enableSorting: false,
-        meta: { label: "频道分组", tdClassName: "truncate" },
-      },
-      {
-        id: "lines",
-        accessorFn: (ch) => ch.urls.length,
-        header: ({ column }) => <DataTableColumnHeader column={column} title="线路" />,
-        cell: ({ row }) => {
-          const lines = row.original.urls;
-          if (lines.length === 0) {
-            return <span className="text-xs text-muted-foreground">无线路</span>;
+  const columns: ColumnDef<ChannelRow>[] = [
+    {
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
           }
-          const firstLine = lines[0];
-          return (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-ms-1 h-auto max-w-full justify-start p-0 hover:bg-transparent"
-              title={lines.length > 1 ? `共 ${lines.length} 条线路，点击查看` : firstLine.url}
-              aria-label={`查看 ${row.original.name} 的线路列表`}
-              onClick={() => setViewLinesChannel(row.original)}
-            >
-              <span className="min-w-0 truncate">{lineInlineLabel(firstLine)}</span>
-              {lines.length > 1 && (
-                <span className="shrink-0 text-xs text-muted-foreground">等 {lines.length} 条</span>
-              )}
-            </Button>
-          );
-        },
-        enableSorting: false,
-        meta: { label: "线路", className: "w-72", tdClassName: "truncate" },
-      },
-      sourceColumn<ChannelRow>(),
-      timestampsColumn<ChannelRow>(),
-      {
-        id: "actions",
-        header: () => null,
-        meta: { className: columnWidth.actions },
-        cell: ({ row }) => (
-          <DataTableRowActions
-            label={`操作 ${row.original.name}`}
-            actions={[
-              {
-                label: "编辑",
-                icon: Pencil,
-                onSelect: () => openChannelModal(row.original),
-              },
-              {
-                label: "删除",
-                icon: Trash2,
-                destructive: true,
-                onSelect: () => setDeleteChannel(row.original),
-              },
-            ]}
-          />
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="全选本页"
+          className="translate-y-0.5"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={`选择 ${row.original.name}`}
+          className="translate-y-0.5"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { className: columnWidth.select },
+    },
+    {
+      accessorKey: "name",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="频道名" />,
+      cell: ({ row }) => <NameCell name={row.original.name} className="font-medium" />,
+      meta: { label: "频道名", className: columnWidth.name, tdClassName: "truncate" },
+    },
+    {
+      id: "groups",
+      accessorFn: (ch) => ch.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join(","),
+      header: ({ column }) => <DataTableColumnHeader column={column} title="频道分组" />,
+      cell: ({ row }) =>
+        row.original.groupIds.length === 0 ? (
+          <span className="text-xs text-muted-foreground">未分组</span>
+        ) : (
+          <span className="block truncate">
+            {row.original.groupIds.map((gid) => groupNameById.get(gid) ?? String(gid)).join("、")}
+          </span>
         ),
-        enableSorting: false,
-        enableHiding: false,
+      enableSorting: false,
+      meta: { label: "频道分组", tdClassName: "truncate" },
+    },
+    {
+      id: "lines",
+      accessorFn: (ch) => ch.urls.length,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="线路" />,
+      cell: ({ row }) => {
+        const lines = row.original.urls;
+        if (lines.length === 0) {
+          return <span className="text-xs text-muted-foreground">无线路</span>;
+        }
+        const firstLine = lines[0];
+        return (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ms-1 h-auto max-w-full justify-start p-0 hover:bg-transparent"
+            title={lines.length > 1 ? `共 ${lines.length} 条线路，点击查看` : firstLine.url}
+            aria-label={`查看 ${row.original.name} 的线路列表`}
+            onClick={() => setViewLinesChannel(row.original)}
+          >
+            <span className="min-w-0 truncate">{lineInlineLabel(firstLine)}</span>
+            {lines.length > 1 && (
+              <span className="shrink-0 text-xs text-muted-foreground">等 {lines.length} 条</span>
+            )}
+          </Button>
+        );
       },
-    ],
-    [groupNameById, openChannelModal],
-  );
+      enableSorting: false,
+      meta: { label: "线路", className: "w-72", tdClassName: "truncate" },
+    },
+    listingStatusColumn<ChannelRow>(),
+    sourceColumn<ChannelRow>(),
+    timestampsColumn<ChannelRow>(),
+    {
+      id: "actions",
+      header: () => null,
+      meta: { className: columnWidth.actions },
+      cell: ({ row }) => (
+        <DataTableRowActions
+          label={`操作 ${row.original.name}`}
+          actions={[
+            listingStatusRowAction(
+              row.original.listingStatus,
+              (status) => void handleListingStatus([row.original.id], status),
+            ),
+            {
+              label: "编辑",
+              icon: Pencil,
+              onSelect: () => openChannelModal(row.original),
+            },
+            {
+              label: "删除",
+              icon: Trash2,
+              destructive: true,
+              onSelect: () => setDeleteChannel(row.original),
+            },
+          ]}
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+    },
+  ];
 
   const { table } = useDataTable({ data: rows, columns, getRowId: (ch) => String(ch.id) });
+
+  const refreshAfterListingStatus = useLatestCallback(async () => {
+    table.resetRowSelection();
+    await load();
+  });
+
+  async function handleListingStatus(ids: number[], status: ListingStatus) {
+    const endpoint = "/api/lives/channels/batch/listing-status";
+    await applyListingStatus({
+      endpoint,
+      ids,
+      status,
+      entityName: "频道",
+      onDone: refreshAfterListingStatus,
+      onUndo: async () => {
+        await applyListingStatus({
+          endpoint,
+          ids,
+          status: status === "listed" ? "unlisted" : "listed",
+          entityName: "频道",
+          onDone: refreshAfterListingStatus,
+        });
+      },
+    });
+  }
 
   async function handleBatchDelete() {
     const ids = table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
@@ -308,7 +346,23 @@ function LiveChannelsPage() {
         table={table}
         loading={loading}
         toolbar={
-          <DataTableToolbar table={table} searchKey="name" searchPlaceholder="按频道名称搜索" />
+          <DataTableToolbar
+            table={table}
+            searchKey="name"
+            searchPlaceholder="按频道名称搜索"
+            filters={[
+              {
+                columnId: "listingStatus",
+                title: "上架状态",
+                options: LISTING_STATUS_FILTER_OPTIONS,
+                value: listingFilter === "all" ? [] : [listingFilter],
+                onValueChange: (values) => {
+                  setListingFilter(nextListingStatusFilter(listingFilter, values));
+                  table.resetRowSelection();
+                },
+              },
+            ]}
+          />
         }
         empty={
           rows.length === 0 ? (
@@ -319,6 +373,32 @@ function LiveChannelsPage() {
         }
       >
         <DataTableBulkActions table={table} entityName="频道">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              void handleListingStatus(
+                table.getFilteredSelectedRowModel().rows.map((row) => row.original.id),
+                "listed",
+              )
+            }
+          >
+            <CircleCheck className="size-4" />
+            批量上架
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              void handleListingStatus(
+                table.getFilteredSelectedRowModel().rows.map((row) => row.original.id),
+                "unlisted",
+              )
+            }
+          >
+            <CircleMinus className="size-4" />
+            批量下架
+          </Button>
           <Button
             variant="destructive"
             size="sm"
