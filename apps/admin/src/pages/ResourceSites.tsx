@@ -4,7 +4,13 @@ import {
   ConfirmDialog,
   HEALTH_STATUS_META,
   HealthBadge,
+  LISTING_STATUS_FILTER_OPTIONS,
   NameCell,
+  applyListingStatus,
+  listingStatusColumn,
+  listingStatusQuery,
+  nextListingStatusFilter,
+  listingStatusRowAction,
   notify,
   PageHeader,
   sourceColumn,
@@ -13,7 +19,9 @@ import {
   sourceToFormValue,
   StateEmpty,
   timestampsColumn,
+  type ListingStatusFilter,
 } from "@/components/common";
+import { useLatestCallback } from "@/components/common/listing-status";
 import {
   DataTableBulkActions,
   DataTableColumnHeader,
@@ -24,8 +32,8 @@ import {
   columnWidth,
 } from "@/components/data-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Activity, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
-import type { ResourceSite } from "@tvbox-hub/shared";
+import { Activity, CircleCheck, CircleMinus, Eye, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import type { ListingStatus, ResourceSite } from "@tvbox-hub/shared";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -72,6 +80,7 @@ function ResourceSitesPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [healthFilter, setHealthFilter] = useState("all");
+  const [listingFilter, setListingFilter] = useState<ListingStatusFilter>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof FormState | "form", string>>>(
@@ -97,6 +106,8 @@ function ResourceSitesPage() {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (healthFilter !== "all") params.set("health", healthFilter);
+      const listingStatus = listingStatusQuery(listingFilter);
+      if (listingStatus) params.set("listingStatus", listingStatus);
       const res = await fetch(`/api/resource-sites?${params}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as { items: ResourceSite[] };
@@ -106,7 +117,7 @@ function ResourceSitesPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, healthFilter]);
+  }, [search, healthFilter, listingFilter]);
 
   useEffect(() => {
     void load();
@@ -193,6 +204,31 @@ function ResourceSitesPage() {
 
   function selectedIds(): number[] {
     return table.getFilteredSelectedRowModel().rows.map((row) => row.original.id);
+  }
+
+  const refreshAfterListingStatus = useLatestCallback(async () => {
+    table.resetRowSelection();
+    await load();
+  });
+
+  async function handleListingStatus(ids: number[], status: ListingStatus) {
+    const endpoint = "/api/resource-sites/batch/listing-status";
+    await applyListingStatus({
+      endpoint,
+      ids,
+      status,
+      entityName: "站点",
+      onDone: refreshAfterListingStatus,
+      onUndo: async () => {
+        await applyListingStatus({
+          endpoint,
+          ids,
+          status: status === "listed" ? "unlisted" : "listed",
+          entityName: "站点",
+          onDone: refreshAfterListingStatus,
+        });
+      },
+    });
   }
 
   async function handleBatchCheck() {
@@ -336,7 +372,7 @@ function ResourceSitesPage() {
     {
       id: "health",
       accessorFn: (site) => site.healthStatus,
-      header: ({ column }) => <DataTableColumnHeader column={column} title="状态" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="健康" />,
       cell: ({ row }) => {
         const site = row.original;
         return (
@@ -358,8 +394,9 @@ function ResourceSitesPage() {
       },
       filterFn: healthFilterFn,
       enableSorting: false,
-      meta: { label: "状态", className: columnWidth.compact },
+      meta: { label: "健康", className: columnWidth.compact },
     },
+    listingStatusColumn<ResourceSite>(),
     // 网址列移除后由「来源」列吸收剩余宽度，保证名称列维持 columnWidth.name（w-48）限长
     {
       ...source,
@@ -376,6 +413,10 @@ function ResourceSitesPage() {
           <DataTableRowActions
             label={`操作 ${site.name}`}
             actions={[
+              listingStatusRowAction(
+                site.listingStatus,
+                (status) => void handleListingStatus([site.id], status),
+              ),
               {
                 label: "检测",
                 icon: Activity,
@@ -474,13 +515,26 @@ function ResourceSitesPage() {
             filters={[
               {
                 columnId: "health",
-                title: "状态",
+                title: "健康",
                 options: Object.entries(HEALTH_STATUS_META).map(([key, meta]) => ({
                   label: meta.label,
                   value: key,
                 })),
                 value: healthFilter === "all" ? [] : [healthFilter],
-                onValueChange: (values) => setHealthFilter(values[0] ?? "all"),
+                onValueChange: (values) => {
+                  setHealthFilter(values[0] ?? "all");
+                  table.resetRowSelection();
+                },
+              },
+              {
+                columnId: "listingStatus",
+                title: "上架状态",
+                options: LISTING_STATUS_FILTER_OPTIONS,
+                value: listingFilter === "all" ? [] : [listingFilter],
+                onValueChange: (values) => {
+                  setListingFilter(nextListingStatusFilter(listingFilter, values));
+                  table.resetRowSelection();
+                },
               },
             ]}
           />
@@ -488,6 +542,22 @@ function ResourceSitesPage() {
         empty={<StateEmpty description="还没有站点——点右上角「添加」添加一个互联网影视资源站" />}
       >
         <DataTableBulkActions table={table} entityName="站点">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleListingStatus(selectedIds(), "listed")}
+          >
+            <CircleCheck className="size-4" />
+            批量上架
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleListingStatus(selectedIds(), "unlisted")}
+          >
+            <CircleMinus className="size-4" />
+            批量下架
+          </Button>
           <Button
             variant="secondary"
             size="sm"

@@ -26,6 +26,7 @@ import {
   type SiteRow,
 } from "../db/schema.js";
 import { checkHostConnectivity } from "../health/check.js";
+import { handleListingStatusBatch, parseListingStatus } from "../listing-status.js";
 import { importParsedGroups } from "./lives.js";
 import { importExternalLiveSource } from "./external-live-sources.js";
 import { loadRuleText } from "../spider-host.js";
@@ -84,6 +85,8 @@ interface SiteInput {
   siteId?: number | null;
   /** 来源：null 清空；省略表示不改动（新建时省略记为手动添加） */
   source?: SourceColumns | null;
+  /** 上架 / 下架状态；省略则不改动 */
+  listingStatus?: ListingStatus;
 }
 
 /**
@@ -199,6 +202,12 @@ async function validateSiteInput(
     value.source = source.value;
   }
 
+  if (b.listingStatus !== undefined) {
+    const listingStatus = parseListingStatus(b.listingStatus);
+    if (!listingStatus) return { ok: false, error: "listingStatus 必须是 listed 或 unlisted" };
+    value.listingStatus = listingStatus;
+  }
+
   return { ok: true, value };
 }
 
@@ -307,6 +316,11 @@ export function registerSiteRoutes(
       if (!typeValues.length) conds.push(spiderCond);
       else if (otherTypes.length) conds.push(or(inArray(sites.type, otherTypes), spiderCond)!);
       else conds.push(spiderCond);
+    }
+    if (q.listingStatus) {
+      const listingStatus = parseListingStatus(q.listingStatus);
+      if (!listingStatus) return c.json({ error: "listingStatus 筛选值非法" }, 400);
+      conds.push(eq(sites.listingStatus, listingStatus));
     }
     const sortKey = (q.sort ?? "createdAt") as keyof typeof SORTABLE;
     if (!(sortKey in SORTABLE)) return c.json({ error: "sort 字段非法" }, 400);
@@ -460,6 +474,9 @@ export function registerSiteRoutes(
     if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return null;
     return [...new Set(ids)];
   }
+
+  // 批量上架 / 下架
+  router.post("/batch/listing-status", async (c) => handleListingStatusBatch(c, db, "sites"));
 
   // 批量删除：级联清理方案成员（检测记录已归属真实站点）
   router.post("/batch/delete", async (c) => {

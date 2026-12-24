@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import type { ExternalCheckStatus, HealthStatus } from "@tvbox-hub/shared";
+import type { ExternalCheckStatus, HealthStatus, ListingStatus } from "@tvbox-hub/shared";
 import { cn } from "@/lib/utils";
 import {
   EXTERNAL_CHECK_STATUS_META,
   HEALTH_STATUS_META,
+  LISTING_STATUS_META,
   type StatusTone,
 } from "./status-badge-meta";
 
@@ -32,6 +33,22 @@ export function StatusBadge({
 /** 健康状态标签：把共享 HealthStatus 映射为统一 tone 与文案。 */
 export function HealthBadge({ status, className }: { status: HealthStatus; className?: string }) {
   const meta = HEALTH_STATUS_META[status] ?? HEALTH_STATUS_META.unknown;
+  return (
+    <StatusBadge tone={meta.tone} className={className}>
+      {meta.label}
+    </StatusBadge>
+  );
+}
+
+/** 上架 / 下架状态标签：上架 = ok 绿、下架 = default 灰，文案集中定义。 */
+export function ListingStatusBadge({
+  status,
+  className,
+}: {
+  status: ListingStatus;
+  className?: string;
+}) {
+  const meta = LISTING_STATUS_META[status] ?? LISTING_STATUS_META.unlisted;
   return (
     <StatusBadge tone={meta.tone} className={className}>
       {meta.label}

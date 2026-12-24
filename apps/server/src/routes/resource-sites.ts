@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, like, max, sql } from "drizzle-orm";
 import type { AppDatabase } from "../db/index.js";
 import { healthChecks, resourceSites, sites } from "../db/schema.js";
 import { checkHostConnectivity } from "../health/check.js";
+import { handleListingStatusBatch, parseListingStatus } from "../listing-status.js";
 import { resolveSourceForCreate, resolveSourceInput, sourceSet, sourceToDto } from "../source.js";
 import type {
   HealthStatus,
@@ -174,6 +175,7 @@ export function registerResourceSiteRoutes(
   router.get("/", async (c) => {
     const search = c.req.query("search")?.trim();
     const health = c.req.query("health");
+    const listingStatusParam = c.req.query("listingStatus");
     const conds = [];
     if (search) conds.push(like(resourceSites.name, `%${search}%`));
     if (health) {
@@ -181,6 +183,11 @@ export function registerResourceSiteRoutes(
         return c.json({ error: "health 筛选值非法" }, 400);
       }
       conds.push(eq(resourceSites.healthStatus, health));
+    }
+    if (listingStatusParam) {
+      const listingStatus = parseListingStatus(listingStatusParam);
+      if (!listingStatus) return c.json({ error: "listingStatus 筛选值非法" }, 400);
+      conds.push(eq(resourceSites.listingStatus, listingStatus));
     }
     const rows = await db
       .select()
@@ -236,6 +243,11 @@ export function registerResourceSiteRoutes(
       results,
     });
   });
+
+  /** 批量上架 / 下架指定站点 */
+  router.post("/batch/listing-status", async (c) =>
+    handleListingStatusBatch(c, db, "resourceSites"),
+  );
 
   /** 批量删除指定站点（接口只解除关联，不删除） */
   router.post("/batch/delete", async (c) => {
@@ -360,6 +372,11 @@ export function registerResourceSiteRoutes(
         if (!api) return c.json({ error: "默认接口必须属于该站点" }, 400);
         patch.defaultInterfaceId = defaultInterfaceId;
       }
+    }
+    if (b.listingStatus !== undefined) {
+      const listingStatus = parseListingStatus(b.listingStatus);
+      if (!listingStatus) return c.json({ error: "listingStatus 必须是 listed 或 unlisted" }, 400);
+      patch.listingStatus = listingStatus;
     }
     if (Object.keys(patch).length === 0) {
       return c.json({ error: "没有需要更新的字段" }, 400);

@@ -1,8 +1,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import type { DataSource } from "@tvbox-hub/shared";
+import type { DataSource, ListingStatus } from "@tvbox-hub/shared";
 import { columnWidth } from "@/components/data-table/column-width";
 import { formatSource } from "./data-identity-utils";
 import { SourceCell, TimestampsCell } from "./data-identity";
+import { ListingStatusBadge } from "./status-badge";
+import { LISTING_STATUS_META } from "./status-badge-meta";
 
 /** 数据身份的列表列：「来源」与「时间」两列，各对象的列表页共用。 */
 
@@ -31,5 +33,19 @@ export function timestampsColumn<T extends { updatedAt: string }>(): ColumnDef<T
     cell: ({ row }) => <TimestampsCell updatedAt={row.original.updatedAt} />,
     enableSorting: false,
     meta: { label: "时间", className: columnWidth.compact },
+  };
+}
+
+/** 列表「上架状态」列：站点 / 站点接口 / 频道 / 频道组共用，默认可见 */
+export function listingStatusColumn<T extends { listingStatus: ListingStatus }>(): ColumnDef<T> {
+  return {
+    id: "listingStatus",
+    accessorFn: (row) => LISTING_STATUS_META[row.listingStatus].label,
+    header: "上架状态",
+    cell: ({ row }) => <ListingStatusBadge status={row.original.listingStatus} />,
+    filterFn: (row, id, value: unknown) =>
+      !Array.isArray(value) || value.length === 0 || value.includes(row.getValue(id)),
+    enableSorting: false,
+    meta: { label: "上架状态", className: columnWidth.short },
   };
 }

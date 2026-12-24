@@ -17,6 +17,7 @@ import {
 import type { AppDatabase } from "../db/index.js";
 import { liveChannelGroups, liveChannels, liveGroups } from "../db/schema.js";
 import { TVBOX_UA } from "../user-agent.js";
+import { handleListingStatusBatch, parseListingStatus } from "../listing-status.js";
 import {
   importedSource,
   resolveSourceForCreate,
@@ -94,8 +95,15 @@ async function nextChannelSortOrder(db: AppDatabase["db"], groupId: number): Pro
   return last ? last.sortOrder + 1 : 0;
 }
 
-async function loadGroups(db: AppDatabase["db"]): Promise<LiveGroup[]> {
-  const groups = await db.select().from(liveGroups).orderBy(asc(liveGroups.id));
+async function loadGroups(
+  db: AppDatabase["db"],
+  listingStatus?: ListingStatus,
+): Promise<LiveGroup[]> {
+  const groups = await db
+    .select()
+    .from(liveGroups)
+    .where(listingStatus ? eq(liveGroups.listingStatus, listingStatus) : undefined)
+    .orderBy(asc(liveGroups.id));
   if (groups.length === 0) return [];
   const channels = await db.select().from(liveChannels).orderBy(asc(liveChannels.id));
   const links = await db
@@ -397,8 +405,14 @@ export function registerLiveRoutes(
   }
 
   router.get("/", async (c) => {
-    return c.json({ items: await loadGroups(db) });
+    const param = c.req.query("listingStatus");
+    const listingStatus = param ? (parseListingStatus(param) ?? undefined) : undefined;
+    if (param && !listingStatus) return c.json({ error: "listingStatus 筛选值非法" }, 400);
+    return c.json({ items: await loadGroups(db, listingStatus) });
   });
+
+  // 批量上架 / 下架分组（注册在 /:id/* 动态路由之前）
+  router.post("/batch/listing-status", async (c) => handleListingStatusBatch(c, db, "liveGroups"));
 
   // 批量删除分组：只删归属关联，频道保留（注册在 /:id/* 动态路由之前）
   router.post("/batch/delete", async (c) => {
@@ -411,6 +425,11 @@ export function registerLiveRoutes(
       .returning({ id: liveGroups.id });
     return c.json({ deleted: rows.length, missing: ids.length - rows.length });
   });
+
+  // 批量上架 / 下架频道（注册在 /:id/* 动态路由之前）
+  router.post("/channels/batch/listing-status", async (c) =>
+    handleListingStatusBatch(c, db, "liveChannels"),
+  );
 
   // 批量删除频道：硬删，关联与方案成员随之级联移除
   router.post("/channels/batch/delete", async (c) => {
@@ -426,7 +445,14 @@ export function registerLiveRoutes(
 
   // 全库频道（含未归属任何组的频道），供频道组详情页「频道库」检索
   router.get("/channels", async (c) => {
-    const channels = await db.select().from(liveChannels).orderBy(asc(liveChannels.id));
+    const param = c.req.query("listingStatus");
+    const listingStatus = param ? (parseListingStatus(param) ?? undefined) : undefined;
+    if (param && !listingStatus) return c.json({ error: "listingStatus 筛选值非法" }, 400);
+    const channels = await db
+      .select()
+      .from(liveChannels)
+      .where(listingStatus ? eq(liveChannels.listingStatus, listingStatus) : undefined)
+      .orderBy(asc(liveChannels.id));
     const links = await db.select().from(liveChannelGroups);
     const groupsByChannel = new Map<number, number[]>();
     for (const link of links) {
@@ -503,20 +529,22 @@ export function registerLiveRoutes(
     );
   });
 
-  // 更新分组（改名 / 改密码 / 改来源）
+  // 更新分组（改名 / 改密码 / 改来源 / 改上架状态）
   router.put("/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的分组 id" }, 400);
     const body = await c.req
-      .json<{ name?: string; password?: string; source?: unknown }>()
+      .json<{ name?: string; password?: string; source?: unknown; listingStatus?: unknown }>()
       .catch(() => null);
-    const name = body?.name?.trim();
-    if (!name) return c.json({ error: "分组名称不能为空" }, 400);
-    if (name.length > 50) return c.json({ error: "分组名称不能超过 50 字" }, 400);
     const patch: Partial<typeof liveGroups.$inferInsert> & { updatedAt: Date } = {
-      name,
       updatedAt: new Date(),
     };
+    if (body?.name !== undefined) {
+      const name = body.name.trim();
+      if (!name) return c.json({ error: "分组名称不能为空" }, 400);
+      if (name.length > 50) return c.json({ error: "分组名称不能超过 50 字" }, 400);
+      patch.name = name;
+    }
     if (body?.password !== undefined) patch.password = body.password.trim() || null;
     // 来源可改：未传 source 时保持不变
     if (body?.source !== undefined) {
@@ -524,6 +552,13 @@ export function registerLiveRoutes(
       if (!source.ok) return c.json({ error: source.error }, 400);
       Object.assign(patch, sourceSet(source.value));
     }
+    if (body?.listingStatus !== undefined) {
+      const listingStatus = parseListingStatus(body.listingStatus);
+      if (!listingStatus) return c.json({ error: "listingStatus 必须是 listed 或 unlisted" }, 400);
+      patch.listingStatus = listingStatus;
+    }
+    const keys = Object.keys(patch).filter((key) => key !== "updatedAt");
+    if (keys.length === 0) return c.json({ error: "没有需要更新的字段" }, 400);
     const [row] = await db.update(liveGroups).set(patch).where(eq(liveGroups.id, id)).returning();
     if (!row) return c.json({ error: "分组不存在" }, 404);
     return c.json({
@@ -603,16 +638,21 @@ export function registerLiveRoutes(
     return c.json({ channelIds });
   });
 
-  // 更新频道（改名/改地址），不再接受 groupId；归属用 /channels/:id/groups
+  // 更新频道（改名/改地址/改来源/改上架状态），不再接受 groupId；归属用 /channels/:id/groups
   router.put("/channels/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "非法的频道 id" }, 400);
     const body = await c.req
-      .json<{ name?: string; urls?: unknown; source?: unknown }>()
+      .json<{ name?: string; urls?: unknown; source?: unknown; listingStatus?: unknown }>()
       .catch(() => null);
     const patch: Partial<typeof liveChannels.$inferInsert> & { updatedAt: Date } = {
       updatedAt: new Date(),
     };
+    if (body?.listingStatus !== undefined) {
+      const listingStatus = parseListingStatus(body.listingStatus);
+      if (!listingStatus) return c.json({ error: "listingStatus 必须是 listed 或 unlisted" }, 400);
+      patch.listingStatus = listingStatus;
+    }
     // 来源可改：未传 source 时保持不变
     if (body?.source !== undefined) {
       const source = await resolveSourceInput(db, body.source);
