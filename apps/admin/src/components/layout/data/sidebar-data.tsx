@@ -30,7 +30,7 @@ export const sidebarData: SidebarData = {
           title: "外部源",
           icon: Globe,
           items: [
-            { title: "外部配置源", url: "#/external", icon: Layers },
+            { title: "配置源", url: "#/external", icon: Layers },
             { title: "直播源", url: "#/externalLiveSources", icon: Rss },
           ],
         },

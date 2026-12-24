@@ -161,7 +161,7 @@ test("① 名称列：各管理端表格表头统一「名称」、宽度 ≤180
       ["频道分组", new RegExp(PREFIX), `${LONG_NAME}分组`],
       ["直播频道", new RegExp(PREFIX), `${LONG_NAME}频道`],
       ["直播源", new RegExp(PREFIX), `${LONG_NAME}直播源`],
-      ["外部配置源", new RegExp(PREFIX), `${LONG_NAME}配置源`],
+      ["配置源", new RegExp(PREFIX), `${LONG_NAME}配置源`],
       ["爬虫包", new RegExp(PREFIX), `${LONG_NAME}爬虫包`],
       ["视频解析", new RegExp(PREFIX), `${LONG_NAME}解析`],
     ] as const) {
@@ -212,7 +212,7 @@ test("② 地址列：表头统一「地址」、宽度一致，带搜索框的�
     const addressCases = [
       ["影视接口", `${PREFIX}地址接口`, "unique-api.php", "按名称或地址搜索"],
       ["直播源", `${PREFIX}地址直播源`, "unique-live.txt", "按名称或地址搜索"],
-      ["外部配置源", `${PREFIX}地址配置源`, "unique-cfg.json", "搜索..."],
+      ["配置源", `${PREFIX}地址配置源`, "unique-cfg.json", "搜索..."],
       ["爬虫包", `${PREFIX}地址爬虫包`, "unique-spider.jar", "按名称或地址搜索"],
     ] as const;
     const widths: number[] = [];
@@ -280,7 +280,7 @@ test("③④ 健康状态、筛选与列序：更新时间紧邻左侧、延迟�
   for (const [nav, hasUpdatedAt, filterTitle] of [
     ["影视站点", true, "健康状态"],
     ["直播源", true, "健康状态"],
-    ["外部配置源", true, "健康状态"],
+    ["配置源", true, "健康状态"],
     ["爬虫包", false, "健康状态"],
   ] as const) {
     await page.goto("/");
@@ -333,7 +333,7 @@ test("⑤ 操作菜单：查看（无「查看详情」）、编辑、检测、�
   await closeMenu(page);
 
   for (const [nav, rowName, prefix, hasListingStatus] of [
-    ["外部配置源", `${PREFIX}菜单配置源`, ["查看", "编辑", "检测"], false],
+    ["配置源", `${PREFIX}菜单配置源`, ["查看", "编辑", "检测"], false],
     ["直播源", `${PREFIX}菜单直播源`, ["查看", "编辑", "检测"], false],
     ["频道分组", `${PREFIX}菜单分组`, ["查看", "编辑"], true],
   ] as const) {
@@ -371,7 +371,7 @@ test("⑥ 备注列：外部配置源页彻底移除但字段仍入库并可编�
     };
     expect(list.items.find((c) => c.id === configId)?.remark).toBe("e2e212备注保留");
 
-    await clickNavLink(page, "外部配置源");
+    await clickNavLink(page, "配置源");
     const row = page.getByRole("row", { name: new RegExp(`${PREFIX}备注配置源`) });
     await expect(row).toBeVisible();
     await expect(row).not.toContainText("e2e212备注保留");
