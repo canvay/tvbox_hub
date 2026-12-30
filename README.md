@@ -149,6 +149,7 @@ pnpm format       # 全仓库 Prettier 格式化
 ## 目录结构
 
 ```
+DESIGN.md       项目视觉准则（色彩、排版、组件样式、布局与页面生成说明）
 apps/server     Hono + better-sqlite3 + Drizzle ORM，HTTP API 与配置输出
 apps/admin      React + Vite + Tailwind/shadcn 管理后台
 apps/e2e        Playwright 浏览器旅程
