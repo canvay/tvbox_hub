@@ -1,7 +1,6 @@
 // @ts-check
 // 说明：typescript-eslint@8.76 的 peer 范围是 TypeScript <6.1，pnpm 会为其自动安装
-// typescript@6.0.3 作为解析器依赖；项目自身编译仍使用 TS 7.1.2
-// （见 docs/specs/typescript-7.1-upgrade.md）。
+// typescript@6.0.3 作为解析器依赖；项目自身编译仍使用 TS 7.1.2。
 import js from "@eslint/js";
 import prettier from "eslint-config-prettier/flat";
 import reactHooks from "eslint-plugin-react-hooks";
