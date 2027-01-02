@@ -572,7 +572,6 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
             size="sm"
             className="h-auto min-w-0 max-w-full shrink justify-start p-0 font-normal"
             aria-label={`查看 ${row.original.name} 的频道`}
-            title={fullText}
             onClick={() => setChannelsGroupId(row.original.id)}
           >
             <TruncatedText text={fullText} />

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * 名称列的统一限长展示：超出以 `...` 省略、不换行撑高行高，悬停 tooltip 为完整名称。
- * 与列宽 token `columnWidth.name` 配套使用，避免长名称挤压其他列。
+ * 与列宽 token `columnWidth.name` / `columnWidth.channels` 配套使用，避免长名称挤压其他列。
  */
 
 /** 单行限长文本，供名称列与双行名称列复用 */
