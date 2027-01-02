@@ -15,7 +15,7 @@ export interface HealthCheckResult {
   reason?: string;
   /** js 爬虫源检测时解析出的资源站地址（供调用方落库） */
   host?: string | null;
-  /** 检测时从上游页面抓取到的站点名称（供调用方更新站点） */
+  /** 检测时从上游页面抓取到的站点名称（供调用方首次添加时填入名称） */
   siteName?: string | null;
   /** 检测时从上游页面抓取到的站点图标绝对地址（供调用方落库） */
   iconUrl?: string | null;

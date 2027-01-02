@@ -262,6 +262,9 @@ export function registerResourceSiteRoutes(
     const b = body as Record<string, unknown>;
     const host = normalizeHost(b.host);
     if (!host) return c.json({ error: "host 必须是域名[:端口]格式" }, 400);
+    if (b.name !== undefined && typeof b.name !== "string") {
+      return c.json({ error: "站点名称必须是字符串" }, 400);
+    }
     const explicitName = typeof b.name === "string" ? b.name.trim() : "";
     if (explicitName.length > NAME_MAX) {
       return c.json({ error: `站点名称不能超过 ${NAME_MAX} 字` }, 400);

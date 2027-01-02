@@ -98,8 +98,9 @@ describe("首次添加自动识别站点名称", () => {
 
 describe("后续检测不替换站点名称", () => {
   it("单站点、批量、全部检测均保留自动识别名与自定义名，健康状态与检测历史不受影响", async () => {
+    let title = "上游最新站名";
     const fetchFn: typeof fetch = async () =>
-      new Response("<html><title>上游最新站名</title></html>", { status: 200 });
+      new Response(`<html><title>${title}</title></html>`, { status: 200 });
     const { req } = await makeApp(fetchFn);
     const createSite = async (host: string, name?: string): Promise<ResourceSite> => {
       const res = await req("/api/resource-sites", {
@@ -118,6 +119,8 @@ describe("后续检测不替换站点名称", () => {
 
     const autoNamed = await createSite("auto.example.com");
     expect(autoNamed.name).toBe("上游最新站名");
+    // 后续检测时上游改名，用于验证已有名称不会被重新识别覆盖
+    title = "检测时变化的上游站名";
     const custom = await createSite("custom.example.com", "用户自定义名");
 
     const single = await req(`/api/resource-sites/${autoNamed.id}/check`, { method: "POST" });
@@ -132,11 +135,23 @@ describe("后续检测不替换站点名称", () => {
       body: JSON.stringify({ ids: [autoNamed.id, custom.id] }),
     });
     expect(batch.status).toBe(200);
-    expect((await batch.json()) as { checked: number }).toMatchObject({ checked: 2 });
+    const batchBody = (await batch.json()) as {
+      checked: number;
+      results: Array<{ siteId: number; name: string }>;
+    };
+    expect(batchBody.checked).toBe(2);
+    expect(batchBody.results.find((r) => r.siteId === autoNamed.id)!.name).toBe("上游最新站名");
+    expect(batchBody.results.find((r) => r.siteId === custom.id)!.name).toBe("用户自定义名");
 
     const all = await req("/api/resource-sites/check-all", { method: "POST" });
     expect(all.status).toBe(200);
-    expect((await all.json()) as { checked: number }).toMatchObject({ checked: 2 });
+    const allBody = (await all.json()) as {
+      checked: number;
+      results: Array<{ siteId: number; name: string }>;
+    };
+    expect(allBody.checked).toBe(2);
+    expect(allBody.results.find((r) => r.siteId === autoNamed.id)!.name).toBe("上游最新站名");
+    expect(allBody.results.find((r) => r.siteId === custom.id)!.name).toBe("用户自定义名");
 
     const items = ((await (await req("/api/resource-sites")).json()) as { items: ResourceSite[] })
       .items;
