@@ -1508,17 +1508,22 @@ export const openapiSpec: OpenApiDocument = {
         tags: ["站点"],
         operationId: "createResourceSite",
         summary: "新建真实站点",
-        description: "host（域名[:端口]，统一小写）不可重复；name（TVBox 列表展示名）允许重复。",
+        description:
+          "host（域名[:端口]，统一小写）不可重复；name（TVBox 列表展示名）允许重复，留空时首次添加自动识别上游名称（识别不到回退为 host），之后仅通过编辑改名。",
         requestBody: {
           required: true,
           content: {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["host", "name"],
+                required: ["host"],
                 properties: {
                   host: { type: "string", description: "资源站身份，域名[:端口]" },
-                  name: { type: "string", maxLength: 100, description: "展示名，允许重复" },
+                  name: {
+                    type: "string",
+                    maxLength: 100,
+                    description: "展示名，允许重复；省略或留空时自动识别",
+                  },
                   remark: { type: "string", maxLength: 500, description: "备注" },
                   source: dataSourceInput,
                 },
@@ -1549,7 +1554,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "checkAllResourceSites",
         summary: "检测全部真实站点",
         description:
-          "对所有真实站点并行探测 host 连通性并写入检测记录；只由手动请求触发，服务端不再定时自动检测。",
+          "对所有真实站点并行探测 host 连通性并写入检测记录；只由手动请求触发，服务端不再定时自动检测，不改写站点名称。",
         responses: {
           "200": { description: "检测完成，返回 checked 与逐条结果" },
           "401": {
@@ -1867,7 +1872,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "checkResourceSite",
         summary: "检测单个真实站点",
         description:
-          "只探测站点 host 的连通性（不看状态码与响应内容），写入检测记录并更新健康状态；接口不参与检测。",
+          "只探测站点 host 的连通性（不看状态码与响应内容），写入检测记录并更新健康状态；接口不参与检测，不改写站点名称。",
         parameters: [
           {
             name: "id",
@@ -1900,7 +1905,7 @@ export const openapiSpec: OpenApiDocument = {
         operationId: "batchCheckResourceSites",
         summary: "批量检测指定真实站点",
         description:
-          "只对 ids 指定的真实站点并行探测 host 连通性并写入检测记录，单次最多 100 条；不存在的 id 计入 missing。",
+          "只对 ids 指定的真实站点并行探测 host 连通性并写入检测记录，单次最多 100 条；不存在的 id 计入 missing，不改写站点名称。",
         requestBody: {
           required: true,
           content: {

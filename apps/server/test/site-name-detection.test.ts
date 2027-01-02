@@ -3,7 +3,6 @@ import { createApp } from "../src/app.js";
 import { createDb, migrateDb } from "../src/db/index.js";
 import { SESSION_COOKIE } from "../src/auth/index.js";
 import { extractSiteNameFromText, extractSiteIconFromText } from "../src/health/check.js";
-import { resourceSites } from "../src/db/schema.js";
 import type { ResourceSite } from "@tvbox-hub/shared";
 
 const authConfig = {
@@ -61,39 +60,168 @@ describe("站点名称提取", () => {
   });
 });
 
-describe("检测时更新站点名称", () => {
-  it("单个与批量检测都按 title 更新名称，允许与已有站点重名", async () => {
-    const fetchFn: typeof fetch = async () =>
-      new Response("<html><title>新站名</title></html>", { status: 200 });
-    const { req, appDb } = await makeApp(fetchFn);
+describe("首次添加自动识别站点名称", () => {
+  it("未显式提供名称时按上游页面识别并填入；识别不到回退为 host", async () => {
+    let html = "<html><title>首次识别站 - 影视</title></html>";
+    const fetchFn: typeof fetch = async () => new Response(html, { status: 200 });
+    const { req } = await makeApp(fetchFn);
+
     const created = await req("/api/resource-sites", {
       method: "POST",
-      body: JSON.stringify({ host: "detect.example.com", name: "旧名" }),
+      body: JSON.stringify({ host: "first.example.com" }),
+    });
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as ResourceSite).name).toBe("首次识别站-影视");
+
+    html = "<html>无标题页面</html>";
+    const fallback = await req("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "fallback.example.com", name: "" }),
+    });
+    expect(fallback.status).toBe(201);
+    expect(((await fallback.json()) as ResourceSite).name).toBe("fallback.example.com");
+  });
+
+  it("显式提供名称时保持用户填写的名称，不做自动覆盖", async () => {
+    const fetchFn: typeof fetch = async () =>
+      new Response("<html><title>自动识别名</title></html>", { status: 200 });
+    const { req } = await makeApp(fetchFn);
+
+    const created = await req("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "explicit.example.com", name: "自定义名称" }),
+    });
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as ResourceSite).name).toBe("自定义名称");
+  });
+});
+
+describe("后续检测不替换站点名称", () => {
+  it("单站点、批量、全部检测均保留自动识别名与自定义名，健康状态与检测历史不受影响", async () => {
+    let title = "上游最新站名";
+    const fetchFn: typeof fetch = async () =>
+      new Response(`<html><title>${title}</title></html>`, { status: 200 });
+    const { req } = await makeApp(fetchFn);
+    const createSite = async (host: string, name?: string): Promise<ResourceSite> => {
+      const res = await req("/api/resource-sites", {
+        method: "POST",
+        body: JSON.stringify({ host, ...(name === undefined ? {} : { name }) }),
+      });
+      expect(res.status).toBe(201);
+      return (await res.json()) as ResourceSite;
+    };
+    const recordsOf = async (id: number) =>
+      (
+        (await (await req(`/api/resource-sites/${id}/health-records`)).json()) as {
+          items: Array<{ ok: boolean }>;
+        }
+      ).items;
+
+    const autoNamed = await createSite("auto.example.com");
+    expect(autoNamed.name).toBe("上游最新站名");
+    // 后续检测时上游改名，用于验证已有名称不会被重新识别覆盖
+    title = "检测时变化的上游站名";
+    const custom = await createSite("custom.example.com", "用户自定义名");
+
+    const single = await req(`/api/resource-sites/${autoNamed.id}/check`, { method: "POST" });
+    expect(single.status).toBe(200);
+    expect((await single.json()) as { name: string; ok: boolean }).toMatchObject({
+      name: "上游最新站名",
+      ok: true,
+    });
+
+    const batch = await req("/api/resource-sites/batch/check", {
+      method: "POST",
+      body: JSON.stringify({ ids: [autoNamed.id, custom.id] }),
+    });
+    expect(batch.status).toBe(200);
+    const batchBody = (await batch.json()) as {
+      checked: number;
+      results: Array<{ siteId: number; name: string }>;
+    };
+    expect(batchBody.checked).toBe(2);
+    expect(batchBody.results.find((r) => r.siteId === autoNamed.id)!.name).toBe("上游最新站名");
+    expect(batchBody.results.find((r) => r.siteId === custom.id)!.name).toBe("用户自定义名");
+
+    const all = await req("/api/resource-sites/check-all", { method: "POST" });
+    expect(all.status).toBe(200);
+    const allBody = (await all.json()) as {
+      checked: number;
+      results: Array<{ siteId: number; name: string }>;
+    };
+    expect(allBody.checked).toBe(2);
+    expect(allBody.results.find((r) => r.siteId === autoNamed.id)!.name).toBe("上游最新站名");
+    expect(allBody.results.find((r) => r.siteId === custom.id)!.name).toBe("用户自定义名");
+
+    const items = ((await (await req("/api/resource-sites")).json()) as { items: ResourceSite[] })
+      .items;
+    expect(items.find((s) => s.id === autoNamed.id)!.name).toBe("上游最新站名");
+    expect(items.find((s) => s.id === custom.id)!.name).toBe("用户自定义名");
+    expect(items.find((s) => s.id === autoNamed.id)!.healthStatus).toBe("ok");
+    expect(items.find((s) => s.id === custom.id)!.healthStatus).toBe("ok");
+    expect(items.find((s) => s.id === autoNamed.id)!.iconUrl).toBe(
+      "https://auto.example.com/favicon.ico",
+    );
+    expect(await recordsOf(autoNamed.id)).toHaveLength(3);
+    expect(await recordsOf(custom.id)).toHaveLength(2);
+  });
+
+  it("检测失败时仍保留名称并写入失败健康状态与历史", async () => {
+    const fetchFn: typeof fetch = async () => {
+      throw new Error("连接拒绝");
+    };
+    const { req } = await makeApp(fetchFn);
+    const created = await req("/api/resource-sites", {
+      method: "POST",
+      body: JSON.stringify({ host: "offline.example.com", name: "离线自定义名" }),
     });
     const site = (await created.json()) as ResourceSite;
 
-    const checkRes = await req(`/api/resource-sites/${site.id}/check`, { method: "POST" });
-    expect(checkRes.status).toBe(200);
-    const result = (await checkRes.json()) as { name: string; ok: boolean };
-    expect(result.ok).toBe(true);
-    expect(result.name).toBe("新站名");
-    const rows = appDb.db.select().from(resourceSites).all();
-    expect(rows.find((r) => r.id === site.id)!.name).toBe("新站名");
-    expect(rows.find((r) => r.id === site.id)!.iconUrl).toBe(
-      "https://detect.example.com/favicon.ico",
-    );
+    const checked = await req(`/api/resource-sites/${site.id}/check`, { method: "POST" });
+    expect(checked.status).toBe(200);
+    expect((await checked.json()) as { name: string; ok: boolean }).toMatchObject({
+      name: "离线自定义名",
+      ok: false,
+    });
+    const detail = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+      site: ResourceSite;
+    };
+    expect(detail.site.name).toBe("离线自定义名");
+    expect(detail.site.healthStatus).toBe("failed");
+    const records = (
+      (await (await req(`/api/resource-sites/${site.id}/health-records`)).json()) as {
+        items: Array<{ ok: boolean }>;
+      }
+    ).items;
+    expect(records).toHaveLength(1);
+    expect(records[0]!.ok).toBe(false);
+  });
 
-    // 批量检测：另一个站点也返回同名 → 两个站点都更新为新站名（名称允许重复）
-    await req("/api/resource-sites", {
+  it("名称仅由用户显式编辑变更，之后检测也不再改写", async () => {
+    const fetchFn: typeof fetch = async () =>
+      new Response("<html><title>上游站名</title></html>", { status: 200 });
+    const { req } = await makeApp(fetchFn);
+    const created = await req("/api/resource-sites", {
       method: "POST",
-      body: JSON.stringify({ host: "detect2.example.com", name: "另一站" }),
+      body: JSON.stringify({ host: "edit.example.com", name: "初始名称" }),
     });
-    const list = (await (await req("/api/resource-sites")).json()) as { items: ResourceSite[] };
-    await req("/api/resource-sites/batch/check", {
-      method: "POST",
-      body: JSON.stringify({ ids: list.items.map((s) => s.id) }),
+    const site = (await created.json()) as ResourceSite;
+
+    const updated = await req(`/api/resource-sites/${site.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name: "手动编辑的名称" }),
     });
-    const after = appDb.db.select().from(resourceSites).all();
-    expect(after.filter((r) => r.name === "新站名")).toHaveLength(2);
+    expect(updated.status).toBe(200);
+    expect(((await updated.json()) as ResourceSite).name).toBe("手动编辑的名称");
+
+    const checked = await req(`/api/resource-sites/${site.id}/check`, { method: "POST" });
+    expect(checked.status).toBe(200);
+    expect((await checked.json()) as { name: string }).toMatchObject({
+      name: "手动编辑的名称",
+    });
+    const detail = (await (await req(`/api/resource-sites/${site.id}`)).json()) as {
+      site: ResourceSite;
+    };
+    expect(detail.site.name).toBe("手动编辑的名称");
   });
 });
