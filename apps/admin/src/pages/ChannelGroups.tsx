@@ -81,6 +81,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { reorder } from "@/components/sortable-list";
 
@@ -800,9 +801,10 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => {
-                  void navigator.clipboard.writeText(exportText);
-                  notify.success("已复制全部内容");
+                onClick={async () => {
+                  const copied = await copyText(exportText);
+                  if (copied) notify.success("已复制全部内容");
+                  else notify.error("复制失败，请手动复制导出内容");
                 }}
               >
                 <Copy />
