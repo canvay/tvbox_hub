@@ -116,20 +116,6 @@ export function registerResourceSiteRoutes(
     return toDto(effective, count.get(row.id) ?? 0, lastChecks.get(row.id) ?? null);
   }
 
-  /** 抓取到的站点名称落库：仅当名称非空且与当前不同时更新（名称允许重复） */
-  async function applyDetectedName(
-    row: typeof resourceSites.$inferSelect,
-    name: string | null | undefined,
-  ): Promise<string> {
-    const detected = name?.trim();
-    if (!detected || detected === row.name) return row.name;
-    await db
-      .update(resourceSites)
-      .set({ name: detected, updatedAt: new Date() })
-      .where(eq(resourceSites.id, row.id));
-    return detected;
-  }
-
   /** 抓取到的站点图标地址落库：非空且与当前不同时更新 */
   async function applyDetectedIcon(
     row: typeof resourceSites.$inferSelect,
@@ -143,10 +129,9 @@ export function registerResourceSiteRoutes(
       .where(eq(resourceSites.id, row.id));
   }
 
-  /** 检测一个站点：记录历史 + 更新站点健康状态与名称 + 滚动裁剪 */
+  /** 检测一个站点：记录历史 + 更新站点健康状态与图标 + 滚动裁剪；不改写站点名称 */
   async function checkSite(row: typeof resourceSites.$inferSelect) {
     const result = await checkHostConnectivity(row.host, fetchFn);
-    const finalName = await applyDetectedName(row, result.siteName);
     await applyDetectedIcon(row, result.iconUrl);
     await db.insert(healthChecks).values({
       siteId: row.id,
@@ -165,7 +150,7 @@ export function registerResourceSiteRoutes(
         )`);
     return {
       siteId: row.id,
-      name: finalName,
+      name: row.name,
       ok: result.ok,
       latencyMs: result.latencyMs,
       reason: result.reason,
@@ -277,9 +262,8 @@ export function registerResourceSiteRoutes(
     const b = body as Record<string, unknown>;
     const host = normalizeHost(b.host);
     if (!host) return c.json({ error: "host 必须是域名[:端口]格式" }, 400);
-    const name = typeof b.name === "string" ? b.name.trim() : "";
-    if (!name) return c.json({ error: "站点名称不能为空" }, 400);
-    if (name.length > NAME_MAX) {
+    const explicitName = typeof b.name === "string" ? b.name.trim() : "";
+    if (explicitName.length > NAME_MAX) {
       return c.json({ error: `站点名称不能超过 ${NAME_MAX} 字` }, 400);
     }
     const remark = typeof b.remark === "string" ? b.remark.trim() : "";
@@ -299,6 +283,14 @@ export function registerResourceSiteRoutes(
     // 不带来源时记为管理员手动添加；新建默认下架（列默认值）
     const source = await resolveSourceForCreate(db, b.source);
     if (!source.ok) return c.json({ error: source.error }, 400);
+
+    // 首次添加且未显式填名时识别一次上游名称；识别不到回退为 host，此后仅显式编辑可改名
+    let name = explicitName;
+    if (!name) {
+      const detected = await checkHostConnectivity(host, fetchFn);
+      const detectedName = detected.siteName?.trim();
+      name = detectedName && detectedName.length <= NAME_MAX ? detectedName : host;
+    }
     const [row] = await db
       .insert(resourceSites)
       .values({

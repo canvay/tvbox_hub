@@ -86,9 +86,7 @@ function ResourceSitesPage() {
   const [listingFilter, setListingFilter] = useState<ListingStatusFilter>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [formErrors, setFormErrors] = useState<Partial<Record<keyof FormState | "form", string>>>(
-    {},
-  );
+  const [formErrors, setFormErrors] = useState<Partial<Record<"host" | "form", string>>>({});
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ResourceSite | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
@@ -137,7 +135,6 @@ function ResourceSitesPage() {
     const host = form.host.trim().toLowerCase();
     if (!host) errors.host = "请输入 host";
     else if (!HOST_PATTERN.test(host)) errors.host = "host 必须是域名[:端口]格式";
-    if (!form.name.trim()) errors.name = "请输入站点名称";
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   }
@@ -152,7 +149,7 @@ function ResourceSitesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           host: form.host.trim(),
-          name: form.name.trim(),
+          name: form.name.trim() || undefined,
           remark: form.remark.trim() || undefined,
           ...sourcePatch(null, form.source),
         }),
@@ -609,25 +606,15 @@ function ResourceSitesPage() {
                   <FieldError id="resource-site-host-error">{formErrors.host}</FieldError>
                 )}
               </Field>
-              <Field data-invalid={!!formErrors.name}>
+              <Field>
                 <FieldLabel htmlFor="resource-site-name">站点名称</FieldLabel>
                 <Input
                   id="resource-site-name"
-                  placeholder="显示在 TVBox 站点列表中"
+                  placeholder="显示在 TVBox 站点列表中，留空则自动识别"
                   maxLength={100}
                   value={form.name}
-                  onChange={(e) => {
-                    setForm({ ...form, name: e.target.value });
-                    if (formErrors.name) {
-                      setFormErrors((prev) => ({ ...prev, name: undefined }));
-                    }
-                  }}
-                  aria-invalid={!!formErrors.name}
-                  aria-describedby={formErrors.name ? "resource-site-name-error" : undefined}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
                 />
-                {formErrors.name && (
-                  <FieldError id="resource-site-name-error">{formErrors.name}</FieldError>
-                )}
               </Field>
               <SourceField
                 id="resource-site-source"
