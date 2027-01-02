@@ -23,6 +23,7 @@ import {
   sourceToFormValue,
   StateEmpty,
   ConfirmDialog,
+  TruncatedText,
   timestampsColumn,
   type ListingStatusFilter,
 } from "@/components/common";
@@ -569,17 +570,17 @@ function ChannelGroupsPage({ initialGroupId }: { initialGroupId?: string }) {
           <Button
             variant="link"
             size="sm"
-            className="h-auto max-w-full justify-start p-0 font-normal"
+            className="h-auto min-w-0 max-w-full shrink justify-start p-0 font-normal"
             aria-label={`查看 ${row.original.name} 的频道`}
             title={fullText}
             onClick={() => setChannelsGroupId(row.original.id)}
           >
-            <span className="min-w-0 truncate">{fullText}</span>
+            <TruncatedText text={fullText} />
           </Button>
         );
       },
       enableSorting: false,
-      meta: { label: "频道", className: "w-96", tdClassName: "truncate" },
+      meta: { label: "频道", className: columnWidth.channels, tdClassName: "truncate" },
     },
     {
       accessorKey: "password",
