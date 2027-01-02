@@ -643,7 +643,9 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
 
   async function loadTxt(sub: LiveSubscription) {
     setTxtContent("加载中…");
-    const res = await fetch(address(sub));
+    // 原文视图固定读取该订阅自身的 TXT；默认订阅的展示地址 /api/config/live.txt 来自默认方案输出，
+    // 两者内容并不等价，直接拉取会导致默认订阅已加入频道组后「查看内容」为空（#225）。
+    const res = await fetch(`/api/live/s/${sub.slug}.txt`);
     setTxtContent(res.ok ? await res.text() : `加载失败：HTTP ${res.status}`);
   }
 
@@ -740,7 +742,8 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       meta: {
         label: "名称",
         className: columnWidth.name,
-        stickyClassName: stickyPosition.nameAfterWideSelect,
+        // 只读态没有勾选列，名称列贴左固定，不预留 56px 编辑位（#225）
+        stickyClassName: editing ? stickyPosition.nameAfterWideSelect : stickyPosition.nameOnly,
         tdClassName: "truncate",
       },
       cell: ({ row }) => {
@@ -786,7 +789,7 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
       accessorFn: (row) =>
         row.kind === "group" ? row.group.channels.length : row.channel.urls.length,
       header: "频道数 / 线路数",
-      meta: { label: "频道数 / 线路数", className: columnWidth.address, thClassName: "text-right" },
+      meta: { label: "频道数 / 线路数", className: columnWidth.countText },
       cell: ({ row }) => {
         if (row.original.kind === "group") {
           return (
