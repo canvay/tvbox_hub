@@ -1,5 +1,7 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { notify } from "@/components/common/notify";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -108,10 +110,10 @@ function CodeBlockCopyButton({
         className={cn(className)}
         onClick={(event) => {
           onClick?.(event);
-          navigator.clipboard
-            .writeText(value)
-            .then(() => setCopied(true))
-            .catch(() => {});
+          void copyText(value).then((copied) => {
+            if (copied) setCopied(true);
+            else notify.error("复制失败，请手动复制");
+          });
         }}
         {...props}
       >

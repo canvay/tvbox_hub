@@ -10,6 +10,7 @@ import {
   TwoLineNameCell,
 } from "@/components/common";
 import { columnWidth } from "@/components/data-table";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, Copy, Layers, Pencil } from "lucide-react";
 import type {
@@ -1100,9 +1101,12 @@ function ProfilesPage() {
             variant="secondary"
             size="sm"
             className="h-8 shrink-0"
-            onClick={() => {
-              void navigator.clipboard.writeText(outputUrls?.json ?? "");
-              notify.success("配置地址已复制");
+            disabled={!outputUrls}
+            onClick={async () => {
+              if (!outputUrls) return;
+              const copied = await copyText(outputUrls.json);
+              if (copied) notify.success("配置地址已复制");
+              else notify.error("复制失败，请手动复制配置地址");
             }}
           >
             <Copy />

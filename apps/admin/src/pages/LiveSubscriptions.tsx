@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { SortableRows, reorder } from "@/components/sortable-list";
+import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
 interface BasicForm {
@@ -1037,9 +1038,10 @@ function LiveSubscriptionsPage({ initialId }: { initialId?: string }) {
                       variant="secondary"
                       size="sm"
                       className="h-8 shrink-0"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(address(current));
-                        notify.success("订阅地址已复制");
+                      onClick={async () => {
+                        const copied = await copyText(address(current));
+                        if (copied) notify.success("订阅地址已复制");
+                        else notify.error("复制失败，请手动复制订阅地址");
                       }}
                     >
                       <Copy />
