@@ -22,6 +22,8 @@ export const columnWidth = {
   owner: "w-44 max-w-45",
   /** 名称列：统一 180px 固定宽并配合 truncate，避免长名称挤压其他列（#212 / #194 事项 49） */
   name: "w-45 min-w-45 max-w-45",
+  /** 频道列表等次级长文本列：最大 256px 并配合 truncate，避免长频道名挤压其他列（#224） */
+  channels: "w-64 min-w-0 max-w-64",
   /** 固定长度的长字段列（如 md5） */
   wide: "w-64",
   /** 地址等长文本列：最小 256px 并吸收剩余宽度，不撑破表格 */
